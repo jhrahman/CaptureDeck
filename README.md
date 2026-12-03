@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-14213D">
+  <img alt="Version 0.3.0" src="https://img.shields.io/badge/version-0.3.0-14213D">
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-lightgrey?logo=apple">
   <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white">
   <img alt="Universal binary" src="https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-success">
@@ -82,8 +82,9 @@ I started CaptureDeck as a weekend project because I kept opening a second app e
 
 - **Captures what you point at.** The screen freezes first, and the window you are about to grab gets a red frame.
 - **Scrolls for you.** Click a long page and it glides down (or sideways) on its own and stitches one tall or wide image. You choose the speed, and your pointer stays free to click **Done**.
-- **Edits right away.** Add what you need, and pick any object later to move or restyle it.
-- **Picks colors properly.** Right-click any color box to take a color from anywhere on screen. See HEX and RGB values, or fill an area with the paint bucket, even with transparency.
+- **Edits right away.** Every tool sits in one ribbon with its name under the icon. Add what you need, and pick any object later to move or restyle it from the small bar that floats beside it.
+- **Selects smoothly.** Hold `⇧` for a square and `⌥` to draw from the center. Moving and resizing an area only repaints that area, so it stays fast on large screenshots.
+- **Picks colors properly.** Right-click any color box to take a color from anywhere on screen, or type a HEX code. Recent colors are one click away. See HEX and RGB values, nudge the magnifier pixel by pixel with the arrow keys, or fill an area with the paint bucket, even with transparency.
 - **Hides secrets.** Click words to blur, pixelate or cover them, or paint over anything with the redact brush. For real secrets, use a solid cover.
 
 <p align="center">
@@ -140,10 +141,10 @@ The menu bar icon shows what is happening at a glance. While recording, only its
 
 ## ⚙️ Settings you can actually find
 
-A sidebar in the brand's navy, search across every page (`⌘F`), and nothing changes until you press **Apply**. Many recording options can be changed while you record.
+A solid sidebar with a page for each area, search across every page (`⌘F`), and nothing changes until you press **Apply**. Settings that can change while you record are marked **Applies while recording**. The window follows light and dark mode, like the editor.
 
 <p align="center">
-  <img src="docs/images/settings.png" alt="CaptureDeck Settings: navy sidebar with search, and the Recording page" width="760">
+  <img src="docs/images/settings.png" alt="CaptureDeck Settings: sidebar with search, and the Recording page" width="760">
 </p>
 
 ---
@@ -243,9 +244,11 @@ flowchart TD
 | `EditorEngine` | Document model, shapes, rendering, OCR, code reading, searchable PDF |
 | `EditorUI` | Canvas and tools in AppKit |
 | `Settings`, `SettingsUI` | One registry of settings, and the window built from it |
-| `Platform`, `DesignSystem`, `CoreModels` | System services, the brand and theme, shared types |
+| `Platform`, `DesignSystem`, `CoreModels` | System services, the brand, the editor's colors and dotted canvas, shared types |
 
 The parts I enjoyed most: stitching scroll captures by matching overlapping rows, live blur and pixelate previews while you paint, and tests that drive the real editor to catch the focus and input bugs unit tests miss. There are more than 470 of them.
+
+It is also light on your Mac: idle, the app uses no CPU and about 20 MB of memory, and the editor redraws only the part of the picture that changed.
 
 Brand artwork lives in [`CaptureDeck-brand-assets`](CaptureDeck-brand-assets).
 

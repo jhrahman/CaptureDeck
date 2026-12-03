@@ -37,6 +37,27 @@ private struct RightClickCatcher: NSViewRepresentable {
     }
 }
 
+/// The colours used lately (picked from the picture, the screen, the palette or typed), newest first, kept between launches.
+/// Shared by every colour button and the Pick Color bar, so a colour found once is one click away everywhere.
+@MainActor
+enum RecentColors {
+    static var defaults = UserDefaults.standard
+    private static let key = "editor.recentColors"
+    static let limit = 8
+
+    static var all: [RGBAColor] {
+        (defaults.stringArray(forKey: key) ?? []).compactMap { RGBAColor(hex: $0) }
+    }
+
+    static func add(_ color: RGBAColor) {
+        guard color.alpha > 0 else { return }
+        let opaque = RGBAColor(red: color.red, green: color.green, blue: color.blue, alpha: 1)
+        var list = all.filter { $0 != opaque }
+        list.insert(opaque, at: 0)
+        defaults.set(list.prefix(limit).map(\.hex), forKey: key)
+    }
+}
+
 /// A colour button that opens a palette of ready colours (one click), with the full colour panel one step further.
 /// Right-click it to pick a colour from the screen straight into it.
 struct ColorSwatchButton: View {
@@ -45,7 +66,14 @@ struct ColorSwatchButton: View {
     var help: String
     /// What "no colour" is called: "No fill" for a shape's inside, "Transparent" for the paint bucket.
     var clearTitle = "No fill"
+    /// Called after a colour was chosen with one deliberate action (a swatch, a recent colour, a typed code, the screen), but not
+    /// while a custom colour is still being dragged around. Lets a bar apply the colour straight away.
+    var onChosen: (() -> Void)?
     @State private var open = false
+    @State private var recents: [RGBAColor] = []
+    @State private var hexText = ""
+    @State private var openedWith: RGBAColor?
+    @FocusState private var hexFocused: Bool
 
     static let palette: [RGBAColor] = [
         "#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#00C7BE", "#0A84FF", "#5E5CE6", "#BF5AF2",
@@ -69,6 +97,13 @@ struct ColorSwatchButton: View {
         .overlay(RightClickCatcher { pickFromScreen() })
         .help("\(help) · click for colors, right-click to pick one from the screen").accessibilityLabel(help)
         .popover(isPresented: $open, arrowEdge: .bottom) { palettePanel }
+        .onChange(of: open) { isOpen in
+            if isOpen {
+                recents = RecentColors.all; hexText = ColorText.hex(color); openedWith = color
+            } else if let openedWith, openedWith != color {
+                RecentColors.add(color)                  // also remembers a colour dragged around in the custom panel
+            }
+        }
     }
 
     private var palettePanel: some View {
@@ -76,7 +111,7 @@ struct ColorSwatchButton: View {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(24), spacing: 6), count: 8), spacing: 6) {
                 ForEach(Array(Self.palette.enumerated()), id: \.offset) { _, swatch in
                     Button {
-                        use(swatch)
+                        use(swatch); open = false
                     } label: {
                         RoundedRectangle(cornerRadius: 5).fill(swiftUIColor(swatch))
                             .frame(width: 24, height: 24)
@@ -86,8 +121,29 @@ struct ColorSwatchButton: View {
                     .accessibilityLabel(swatch.hex)
                 }
             }
-            Button { pickFromScreen() } label: {
-                Label("Pick from screen", systemImage: "eyedropper").frame(maxWidth: .infinity)
+            if !recents.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Recent").font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        ForEach(Array(recents.enumerated()), id: \.offset) { _, swatch in
+                            Button { use(swatch); open = false } label: {
+                                Circle().fill(swiftUIColor(swatch)).frame(width: 18, height: 18)
+                                    .overlay(Circle().stroke(Color.primary.opacity(isCurrent(swatch) ? 0.9 : 0.3), lineWidth: isCurrent(swatch) ? 2 : 1))
+                            }
+                            .buttonStyle(.plain)
+                            .help(swatch.hex.prefix(7).uppercased()).accessibilityLabel(String(swatch.hex.prefix(7)))
+                        }
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                TextField("#RRGGBB", text: $hexText)
+                    .textFieldStyle(.roundedBorder).font(.system(size: 12, design: .monospaced)).frame(width: 96)
+                    .focused($hexFocused).onSubmit { commitHex() }
+                    .help("Type or paste a color code, then press Return")
+                Button { pickFromScreen() } label: {
+                    Label("Pick from screen", systemImage: "eyedropper").frame(maxWidth: .infinity)
+                }
             }
             .controlSize(.regular)
             HStack(spacing: 8) {
@@ -103,10 +159,28 @@ struct ColorSwatchButton: View {
         .padding(12)
     }
 
+    /// A deliberate choice: apply it, remember it, and tell the bar.
     private func use(_ chosen: RGBAColor) {
         var new = chosen
         if color.alpha > 0 && color.alpha < 1 { new.alpha = color.alpha }      // keep the current transparency
         color = new
+        hexText = ColorText.hex(new)
+        RecentColors.add(new)
+        openedWith = new                              // already remembered: closing the popover must not add it again
+        onChosen?()
+    }
+
+    /// Return in the code field: accepts "#RRGGBB", "RRGGBB" and the short "#RGB".
+    private func commitHex() {
+        var text = hexText.trimmingCharacters(in: .whitespaces)
+        if text.hasPrefix("#") { text.removeFirst() }
+        if text.count == 3 { text = text.map { "\($0)\($0)" }.joined() }
+        guard text.count == 6, let parsed = RGBAColor(hex: text) else {
+            hexText = ColorText.hex(color)                                       // not a colour: put the current one back
+            return
+        }
+        use(parsed)
+        open = false
     }
 
     private func pickFromScreen() {

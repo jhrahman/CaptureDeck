@@ -17,8 +17,8 @@ final class ZoomScrollView: NSScrollView {
         hasHorizontalScroller = true
         autohidesScrollers = true
         allowsMagnification = true
-        drawsBackground = true
-        backgroundColor = Theme.canvasBackground.withAlphaComponent(0.6)      // a little glass shows through around the picture
+        drawsBackground = false                                // the dotted pasteboard behind shows around the picture
+        contentView.drawsBackground = false
         registerForDraggedTypes([.fileURL])
     }
 

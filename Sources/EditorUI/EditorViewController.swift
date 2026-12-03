@@ -31,6 +31,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
     private var textEditor: (view: NSTextView, annotationID: UUID?, rect: CGRect, style: AnnotationStyle, kind: TextEditKind)?
     private var optionsBar: NSHostingView<ToolOptionsView>?
     private var optionsHeight: NSLayoutConstraint?
+    private var objectBar: NSHostingView<ObjectActionBar>?
     /// A burst of style edits (dragging a slider) becomes one undo step, committed shortly after the last edit.
     private var pendingStyleEdit: (original: [Annotation], work: DispatchWorkItem)?
     private var didInitialFit = false
@@ -52,56 +53,51 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
 
     override func loadView() {
         let container = NSView()
-        // The window's glass: the desktop blurs through behind everything, tinted by light or dark mode.
-        let glass = NSVisualEffectView()
-        glass.material = Glass.windowMaterial
-        glass.blendingMode = .behindWindow
-        glass.state = .active
-        glass.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(glass)
+        // The dotted pasteboard fills the whole editor; the bars sit on top of it and the picture floats above it.
+        let backdrop = DotGridView()
+        backdrop.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(backdrop)
         NSLayoutConstraint.activate([
-            glass.topAnchor.constraint(equalTo: container.topAnchor), glass.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            glass.leadingAnchor.constraint(equalTo: container.leadingAnchor), glass.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            backdrop.topAnchor.constraint(equalTo: container.topAnchor), backdrop.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            backdrop.leadingAnchor.constraint(equalTo: container.leadingAnchor), backdrop.trailingAnchor.constraint(equalTo: container.trailingAnchor),
         ])
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.documentView = canvas
 
-        let bar = StatusBarBackground()
-        bar.translatesAutoresizingMaskIntoConstraints = false
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        statusLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        statusLabel.textColor = Theme.textSecondary
-        bar.addSubview(statusLabel)
+        // The picture's size (and the selection's), bottom-left.
+        let chip = StatusChip(label: statusLabel)
+        chip.translatesAutoresizingMaskIntoConstraints = false
 
-        // Zoom control, bottom-left.
+        // Zoom control, bottom-right.
         zoomModel.onSlide = { [weak self] percent in self?.scrollView.zoom(toPercent: percent, animated: false) }
         zoomModel.onStep = { [weak self] zoomIn in self?.scrollView.zoom(by: zoomIn ? 1.25 : 0.8) }
         zoomModel.onFit = { [weak self] in self?.scrollView.zoomToFit(animated: true) }
         zoomModel.onPercent = { [weak self] percent in self?.scrollView.zoom(toPercent: percent) }
         let zoomHost = NSHostingView(rootView: ZoomBar(model: zoomModel))
         zoomHost.translatesAutoresizingMaskIntoConstraints = false
-        bar.addSubview(zoomHost)
 
         let options = NSHostingView(rootView: ToolOptionsView(model: optionsModel))
         options.translatesAutoresizingMaskIntoConstraints = false
         options.sizingOptions = []          // the bar's height is ours to set; its content must not push back
         optionsBar = options
-        let height = options.heightAnchor.constraint(equalToConstant: 38)
+        let height = options.heightAnchor.constraint(equalToConstant: Self.optionsHeightOneLine)
         optionsHeight = height
 
         let ribbon = NSHostingView(rootView: ToolRibbonView(model: ribbonModel))
         ribbon.translatesAutoresizingMaskIntoConstraints = false
         ribbon.sizingOptions = []
+        let ribbonHeight = ribbon.heightAnchor.constraint(equalToConstant: ToolRibbonView.height)
 
         container.addSubview(ribbon)
         container.addSubview(options)
         container.addSubview(scrollView)
-        container.addSubview(bar)
+        container.addSubview(chip)
+        container.addSubview(zoomHost)
         NSLayoutConstraint.activate([
             ribbon.topAnchor.constraint(equalTo: container.topAnchor),
             ribbon.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             ribbon.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            ribbon.heightAnchor.constraint(equalToConstant: 42),
+            ribbonHeight,
             options.topAnchor.constraint(equalTo: ribbon.bottomAnchor),
             options.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             options.trailingAnchor.constraint(equalTo: container.trailingAnchor),
@@ -109,18 +105,26 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
             scrollView.topAnchor.constraint(equalTo: options.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: bar.topAnchor),
-            bar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            bar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            bar.heightAnchor.constraint(equalToConstant: 30),
-            zoomHost.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
-            zoomHost.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            statusLabel.leadingAnchor.constraint(equalTo: zoomHost.trailingAnchor, constant: 14),
-            statusLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            chip.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            chip.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -14),
+            zoomHost.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            zoomHost.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -14),
         ])
+
+        // Floats beside the selected object; positioned by hand (see `updateObjectBar`).
+        let objectBar = NSHostingView(rootView: ObjectActionBar(perform: { [weak self] action in self?.perform(action) }))
+        objectBar.sizingOptions = []
+        objectBar.frame = NSRect(origin: .zero, size: ObjectActionBar.size)
+        objectBar.isHidden = true
+        container.addSubview(objectBar)
+        self.objectBar = objectBar
         view = container
     }
+
+    /// The options bar's height: one line, or two when the controls do not fit the window's width.
+    private static let optionsHeightOneLine: CGFloat = 48
+    private static let optionsHeightTwoLines: CGFloat = 92
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -143,6 +147,9 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         optionsModel.$wraps.removeDuplicates()
             .sink { [weak self] wraps in self?.applyOptionsHeight(wraps: wraps) }.store(in: &cancellables)
         canvas.onToolStatusChanged = { [weak self] in self?.syncOptions() }
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.publisher(for: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+            .sink { [weak self] _ in self?.updateObjectBar() }.store(in: &cancellables)
         // Extract Text reads the picture as it looks: after anything on it changes (an undo, say), it reads again.
         document.$annotations.map { _ in () }.merge(with: document.$workingImage.map { _ in () })
             .receive(on: DispatchQueue.main)
@@ -190,6 +197,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         optionsModel.onStyleEdited = { [weak self] style in self?.styleEdited(style) }
         optionsModel.onAction = { [weak self] action in self?.perform(action) }
         optionsModel.onAreaFillColor = { [weak self] color in self?.setBucketColor(color) }
+        optionsModel.onRecentColor = { [weak self] color in self?.pickedColor(color, remember: false) }
         syncOptions()
 
         settings?.changes
@@ -374,8 +382,12 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
 
     /// Pick Color picked a colour. It is only shown (with its values); nothing else changes until the user chooses what to
     /// do with it in the bar.
-    func pickedColor(_ color: RGBAColor) {
-        lastPicked = RGBAColor(red: color.red, green: color.green, blue: color.blue, alpha: 1)
+    func pickedColor(_ color: RGBAColor) { pickedColor(color, remember: true) }
+
+    private func pickedColor(_ color: RGBAColor, remember: Bool) {
+        let opaque = RGBAColor(red: color.red, green: color.green, blue: color.blue, alpha: 1)
+        lastPicked = opaque
+        if remember { RecentColors.add(opaque) }
         syncOptions()
     }
 
@@ -385,10 +397,19 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         ToastView.show("Copied \(text)", symbol: "doc.on.doc", in: view.window)
     }
 
+    /// With an area selected the picked colour paints that area right away; otherwise it arms the Paint Bucket.
     private func fillWithPickedColor() {
         guard let color = lastPicked else { return }
         setBucketColor(color)
-        selectTool(id: EditorToolRegistry.fill.id)
+        if case .rect(let area)? = document.selection, area != document.imageBounds {
+            fillArea()
+            ToastView.show("Filled with \(ColorText.hex(color))", symbol: "paintbrush.fill", in: view.window)
+        } else if case .freehand? = document.selection {
+            fillArea()
+            ToastView.show("Filled with \(ColorText.hex(color))", symbol: "paintbrush.fill", in: view.window)
+        } else {
+            selectTool(id: EditorToolRegistry.fill.id)
+        }
     }
 
     /// Option-click inside a colour tool: the picked colour becomes that tool's own colour.
@@ -458,6 +479,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         field.layer?.borderWidth = 1 / max(scrollView.magnification, 0.01)
 
         textEditor = (field, annotationID, rect, style, kind)
+        updateObjectBar()
         canvas.hiddenAnnotationIDs = annotationID.map { [$0] } ?? []
         canvas.addSubview(field)
         view.window?.makeFirstResponder(field)
@@ -468,6 +490,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
     func finishTextEditing() {
         guard let editor = textEditor else { return }
         textEditor = nil                                  // first, so losing focus below cannot finish twice
+        defer { updateObjectBar() }
         let content = editor.view.string
         editor.view.removeFromSuperview()
         canvas.hiddenAnnotationIDs = []
@@ -562,12 +585,38 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         // The bar stays put for every tool, so the canvas does not jump when you switch tools or select.
         optionsBar?.isHidden = false
         applyOptionsHeight()
+        updateObjectBar()
+    }
+
+    // MARK: Floating object bar
+
+    /// Puts the duplicate / order / delete bar just above the selected object (below it when there is no room above), kept inside the
+    /// visible part of the picture so it never scrolls out of reach. Called whenever the selection, the zoom or the layout changes.
+    private func updateObjectBar() {
+        guard let bar = objectBar else { return }
+        let chosen = canvas.annotations.filter { canvas.selectedAnnotationIDs.contains($0.id) }
+        guard !chosen.isEmpty, textEditor == nil, activeTool.descriptor.kind != .pixelSelection, view.window != nil else {
+            bar.isHidden = true
+            return
+        }
+        let box = chosen.dropFirst().reduce(chosen[0].bounds) { $0.union($1.bounds) }
+        let object = canvas.convert(box, to: view).insetBy(dx: -12, dy: -12)
+        let visible = view.convert(scrollView.bounds, from: scrollView).insetBy(dx: 8, dy: 8)
+        guard visible.width > ObjectActionBar.size.width, visible.height > ObjectActionBar.size.height else { bar.isHidden = true; return }
+
+        let size = ObjectActionBar.size
+        var y = object.maxY + 6                                    // the view is not flipped: larger is higher
+        if y + size.height > visible.maxY { y = object.minY - size.height - 6 }
+        y = min(max(y, visible.minY + 44), visible.maxY - size.height)   // clear of the zoom control below
+        let x = min(max(object.midX - size.width / 2, visible.minX), visible.maxX - size.width)
+        bar.frame = NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
+        bar.isHidden = false
     }
 
     /// One line normally; two when the controls do not fit the window's width.
     private func applyOptionsHeight(wraps: Bool? = nil) {
         let visible = true
-        optionsHeight?.constant = visible ? ((wraps ?? optionsModel.wraps) && !optionsModel.properties.isEmpty ? 74 : 38) : 0
+        optionsHeight?.constant = visible ? ((wraps ?? optionsModel.wraps) && !optionsModel.properties.isEmpty ? Self.optionsHeightTwoLines : Self.optionsHeightOneLine) : 0
     }
 
     /// The user changed something in the bar: restyle the selected objects and remember it as the tool's look.
@@ -669,6 +718,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
             didInitialFit = true
             scrollView.zoomToFit()
         }
+        updateObjectBar()
     }
 
     private func show(_ image: CGImage) {
@@ -696,36 +746,41 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
 }
 
 
-/// The strip along the bottom of the editor: frosted glass like the bars above the picture (it follows light and dark
-/// mode), with a hairline on top, so the zoom control and the picture's size read clearly on it.
-final class StatusBarBackground: NSVisualEffectView {
-    private let hairline = NSView()
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        material = .headerView
-        blendingMode = .behindWindow
-        state = .active
-        hairline.translatesAutoresizingMaskIntoConstraints = false
-        hairline.wantsLayer = true
-        addSubview(hairline)
+/// The picture's size, in a small rounded chip floating over the bottom-left of the canvas.
+final class StatusChip: NSView {
+    init(label: NSTextField) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        label.textColor = EditorTheme.muted
+        label.lineBreakMode = .byTruncatingTail
+        addSubview(label)
         NSLayoutConstraint.activate([
-            hairline.leadingAnchor.constraint(equalTo: leadingAnchor),
-            hairline.trailingAnchor.constraint(equalTo: trailingAnchor),
-            hairline.topAnchor.constraint(equalTo: topAnchor),
-            hairline.heightAnchor.constraint(equalToConstant: 1),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            label.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
         ])
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        setAccessibilityElement(false)
+        viewDidChangeEffectiveAppearance()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        effectiveAppearance.performAsCurrentDrawingAppearance { hairline.layer?.backgroundColor = Glass.stroke.cgColor }
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = EditorTheme.panel.withAlphaComponent(0.88).cgColor
+            layer?.borderColor = EditorTheme.border.cgColor
+            layer?.borderWidth = 1
+        }
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        effectiveAppearance.performAsCurrentDrawingAppearance { hairline.layer?.backgroundColor = Glass.stroke.cgColor }
+        viewDidChangeEffectiveAppearance()
     }
 }

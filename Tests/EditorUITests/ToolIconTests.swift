@@ -47,9 +47,9 @@ struct ToolRibbonRenderingTests {
     /// Draws the real ribbon view offscreen. Set RIBBON_PNG=/path/file.png to keep a picture of it.
     private func renderRibbon(dark: Bool) throws -> NSBitmapImageRep {
         let model = ToolRibbonModel()
-        model.selectedID = EditorToolRegistry.ellipse.id
+        model.selectedID = ""                      // the selected tool is drawn in the accent colour; the rest must be neutral
         let host = NSHostingView(rootView: ToolRibbonView(model: model))
-        host.frame = NSRect(x: 0, y: 0, width: 1100, height: 42)
+        host.frame = NSRect(x: 0, y: 0, width: ToolRibbonView.rowWidth, height: ToolRibbonView.height)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         host.layoutSubtreeIfNeeded()
         let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
@@ -63,9 +63,9 @@ struct ToolRibbonRenderingTests {
             if let path = ProcessInfo.processInfo.environment["RIBBON_PNG"], let png = rep.representation(using: .png, properties: [:]) {
                 try png.write(to: URL(fileURLWithPath: path.replacingOccurrences(of: ".png", with: dark ? "-dark.png" : "-light.png")))
             }
-            // The selected tool's highlight is blue, so only count strongly colored pixels outside that button.
+            // With nothing selected, no part of the ribbon is strongly coloured.
             var colored = 0
-            for y in 0..<rep.pixelsHigh { for x in 0..<rep.pixelsWide where x < 420 || x > 560 {
+            for y in 0..<rep.pixelsHigh { for x in 0..<rep.pixelsWide {
                 guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
                 var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
                 c.getHue(&h, saturation: &s, brightness: &b, alpha: &a)

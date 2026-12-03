@@ -29,6 +29,8 @@ final class ToolOptionsModel: ObservableObject {
     /// Whether the main colour box offers "Transparent" (paint bucket fills).
     @Published var offersTransparent = false
     var onAreaFillColor: ((RGBAColor) -> Void)?
+    /// Pick Color: a recent colour was clicked.
+    var onRecentColor: ((RGBAColor) -> Void)?
     /// Extract Text: whether that tool is active, and whether it has found text to copy.
     @Published var isTextTool = false
     @Published var hasRecognizedText = false
@@ -80,22 +82,14 @@ struct ToolOptionsView: View {
             controlsBody
                 // May be narrower than one long line of controls: the bar then still measures the window's width (not the
                 // overflowing line's), and so knows to wrap.
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .center)
                 .background(widthProbe(ideal: true))
-            if model.selectionCount > 0 && !model.isAreaTool {
-                HStack(spacing: 2) {
-                    iconButton("plus.square.on.square", "Duplicate (⌘J)") { model.onAction?(.duplicate) }
-                    iconButton("square.3.layers.3d.top.filled", "Bring to Front") { model.onAction?(.bringToFront) }
-                    iconButton("square.3.layers.3d.bottom.filled", "Send to Back") { model.onAction?(.sendToBack) }
-                    iconButton("trash", "Delete (⌫)") { model.onAction?(.delete) }
-                }
-                .frame(height: 38)
-            }
         }
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color(Theme.surface))          // solid, so the tools read clearly
-        .glassEdge(.bottom)
+        .tint(Color(editor: EditorTheme.accent))
+        .background(Color(editor: EditorTheme.panelRaised))
+        .overlay(alignment: .bottom) { Rectangle().fill(Color(editor: EditorTheme.border)).frame(height: 1) }
         .onPreferenceChange(IdealWidthKey.self) { ideal in
             // Re-measured whenever the controls change; one line is preferred.
             if let ideal { measuredIdeal = ideal; recompute() }
@@ -108,7 +102,7 @@ struct ToolOptionsView: View {
     @State private var available: CGFloat = 10_000
 
     private func recompute() {
-        let reserved: CGFloat = model.selectionCount > 0 ? 130 : 24
+        let reserved: CGFloat = 24
         let wraps = measuredIdeal + reserved > available
         if wraps != model.wraps { model.wraps = wraps }
     }
@@ -122,7 +116,7 @@ struct ToolOptionsView: View {
 
     private var controlsRow: some View {
         HStack(spacing: 10) {
-            Text(model.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            Text(model.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text)).lineLimit(1).fixedSize()
             ForEach(model.properties, id: \.self) { control(for: $0) }
             toolExtras
         }
@@ -137,7 +131,7 @@ struct ToolOptionsView: View {
     /// Pick Color: what was picked, its values to copy, and what to do with it next.
     private var pickBar: some View {
         HStack(spacing: 10) {
-            Text(model.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+            Text(model.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text))
             if let color = model.picked {
                 RoundedRectangle(cornerRadius: 5).fill(swiftUIColor(color)).frame(width: 34, height: 22)
                     .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.35), lineWidth: 1))
@@ -150,13 +144,29 @@ struct ToolOptionsView: View {
                 Text("Click any pixel of the picture to see its color.").font(.caption).foregroundStyle(.secondary)
             }
             actionButton("eyedropper", "Pick from screen") { model.onAction?(.pickFromScreen) }
+            recentChips
+        }
+    }
+
+    /// Colours picked or chosen lately: click one to bring it back into the bar (to copy it or fill with it).
+    @ViewBuilder private var recentChips: some View {
+        let recent = RecentColors.all.prefix(6)
+        if !recent.isEmpty {
+            Divider().frame(height: 16)
+            ForEach(Array(recent.enumerated()), id: \.offset) { _, swatch in
+                Button { model.onRecentColor?(swatch) } label: {
+                    Circle().fill(swiftUIColor(swatch)).frame(width: 16, height: 16)
+                        .overlay(Circle().stroke(Color.primary.opacity(0.3), lineWidth: 1))
+                }
+                .buttonStyle(.plain).help("\(ColorText.hex(swatch)) · click to use it").accessibilityLabel(ColorText.hex(swatch))
+            }
         }
     }
 
     /// Extract Text: what to do next, and buttons for the whole picture's text.
     private var textBar: some View {
         HStack(spacing: 10) {
-            Text(model.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            Text(model.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text)).lineLimit(1).fixedSize()
             actionButton("doc.on.doc", "Copy All Text") { model.onAction?(.copyAllText) }.disabled(!model.hasRecognizedText)
             actionButton("text.alignleft", "View & Edit…") { model.onAction?(.showText) }.disabled(!model.hasRecognizedText)
             actionButton("doc.richtext", "Save PDF…") { model.onAction?(.savePDF) }
@@ -166,7 +176,7 @@ struct ToolOptionsView: View {
 
     private var areaBar: some View {
         HStack(spacing: 10) {
-            Text(model.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+            Text(model.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text))
             if let r = model.areaSelection {
                 Text("\(Int(r.width)) × \(Int(r.height)) px  at  \(Int(r.minX)), \(Int(r.minY))")
                     .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
@@ -176,7 +186,8 @@ struct ToolOptionsView: View {
                 actionButton("trash", "Delete") { model.onAction?(.eraseArea) }
                 actionButton("paintbrush.fill", "Fill") { model.onAction?(.fillArea) }
                 ColorSwatchButton(color: Binding(get: { model.areaFillColor }, set: { model.onAreaFillColor?($0) }),
-                                  allowsClear: true, help: "Color that Fill paints with", clearTitle: "Transparent")
+                                  allowsClear: true, help: "Color that Fill paints with. Choosing one fills the area.", clearTitle: "Transparent",
+                                  onChosen: { model.onAction?(.fillArea) })
                 actionButton("xmark.circle", "Deselect") { model.onAction?(.deselectArea) }
             } else {
                 Text("Drag on the picture to choose an area, then crop, copy, delete or fill it.").font(.caption).foregroundStyle(.secondary)
@@ -193,27 +204,27 @@ struct ToolOptionsView: View {
     @ViewBuilder private var controlsBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             if model.isTextTool && model.properties.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) { textBar }.frame(height: 38)
+                ScrollView(.horizontal, showsIndicators: false) { textBar }.frame(height: 48)
             } else if model.isPickTool && model.properties.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) { pickBar }.frame(height: 38)
+                ScrollView(.horizontal, showsIndicators: false) { pickBar }.frame(height: 48)
             } else if let hint = model.hint, model.properties.isEmpty {
                 HStack(spacing: 10) {
-                    Text(model.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    Text(model.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text))
                     Text(hint).font(.caption).foregroundStyle(.secondary)
                 }
-                .frame(height: 38)
+                .frame(height: 48)
             } else if model.isAreaTool {
                 // Scrolls sideways in a window too narrow for all the buttons, so none is ever squeezed or cut off.
-                ScrollView(.horizontal, showsIndicators: false) { areaBar.fixedSize() }.frame(height: 38)
+                ScrollView(.horizontal, showsIndicators: false) { areaBar.fixedSize() }.frame(height: 48)
             } else if model.wraps {
                 WrapLayout(spacing: 10, rowSpacing: 4) {
-                    Text(model.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    Text(model.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text))
                     ForEach(model.properties, id: \.self) { control(for: $0) }
                     toolExtras
                 }
                 .padding(.vertical, 6)
             } else {
-                controlsRow.frame(height: 38)
+                controlsRow.frame(height: 48)
             }
         }
     }
@@ -227,6 +238,7 @@ struct ToolOptionsView: View {
         switch property {
         case .stroke:
             labelled(model.title(.stroke, default: "Color")) {
+                QuickColors(color: Binding(get: { model.style.strokeColor }, set: { c in model.edit { $0.strokeColor = c } }))
                 ColorSwatchButton(color: Binding(get: { model.style.strokeColor }, set: { c in model.edit { $0.strokeColor = c } }),
                                   allowsClear: model.offersTransparent, help: model.title(.stroke, default: "Color"), clearTitle: "Transparent")
             }
@@ -237,14 +249,19 @@ struct ToolOptionsView: View {
             }
         case .width:
             labelled(model.title(.width, default: "Width")) {
+                if model.title(.width, default: "Width") == "Width" {
+                    WidthPresets(width: Binding(get: { model.style.lineWidth }, set: { v in model.edit { $0.lineWidth = v } }))
+                }
                 Slider(value: Binding(get: { model.style.lineWidth }, set: { v in model.edit { $0.lineWidth = v.rounded() } }), in: 1...40)
                     .frame(width: 64)
+                    .accessibilityLabel(model.title(.width, default: "Width"))
                 Text("\(Int(model.style.lineWidth))").monospacedDigit().frame(width: 22, alignment: .trailing).font(.caption)
             }
         case .opacity:
             labelled("Opacity") {
                 Slider(value: Binding(get: { model.style.opacity }, set: { v in model.edit { $0.opacity = v } }), in: 0.05...1)
                     .frame(width: 56)
+                    .accessibilityLabel("Opacity")
                 Text("\(Int((model.style.opacity * 100).rounded()))%").monospacedDigit().frame(width: 32, alignment: .trailing).font(.caption)
             }
         case .dash:
@@ -268,6 +285,7 @@ struct ToolOptionsView: View {
             labelled(model.title(.fontSize, default: "Size")) {
                 Slider(value: Binding(get: { model.style.fontSize }, set: { v in model.edit { $0.fontSize = v.rounded() } }), in: 8...200)
                     .frame(width: 64)
+                    .accessibilityLabel(model.title(.fontSize, default: "Size"))
                 Text("\(Int(model.style.fontSize))").monospacedDigit().frame(width: 22, alignment: .trailing).font(.caption)
             }
         case .bold:
@@ -287,6 +305,7 @@ struct ToolOptionsView: View {
             labelled(model.title(.strength, default: "Strength")) {
                 Slider(value: Binding(get: { model.style.strength }, set: { v in model.edit { $0.strength = v.rounded() } }), in: 1...60)
                     .frame(width: 80)
+                    .accessibilityLabel(model.title(.strength, default: "Strength"))
                 Text("\(Int(model.style.strength))").monospacedDigit().frame(width: 24, alignment: .trailing).font(.caption)
             }
             .help(model.offersTransparent ? "How different a neighboring color may be and still get filled. Higher fills more." : "")
@@ -310,12 +329,14 @@ struct ToolOptionsView: View {
             labelled(model.title(.zoom, default: "Zoom")) {
                 Slider(value: Binding(get: { model.style.strength }, set: { v in model.edit { $0.strength = v.rounded() } }), in: 2...8, step: 1)
                     .frame(width: 64)
+                    .accessibilityLabel(model.title(.zoom, default: "Zoom"))
                 Text("\(Int(model.style.strength))×").monospacedDigit().frame(width: 26, alignment: .trailing).font(.caption)
             }
         case .cornerRadius:
             labelled("Corners") {
                 Slider(value: Binding(get: { model.style.cornerRadius }, set: { v in model.edit { $0.cornerRadius = v.rounded() } }), in: 0...100)
                     .frame(width: 56)
+                    .accessibilityLabel("Corners")
             }
         }
     }
@@ -330,6 +351,72 @@ struct ToolOptionsView: View {
             // that really is too narrow moves to two lines instead.
             Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
             content()
+        }
+    }
+}
+
+/// Six ready colours one click away, next to the full colour button. Keeps a half-transparent colour's transparency.
+struct QuickColors: View {
+    @Binding var color: RGBAColor
+
+    private static let colors: [(name: String, hex: String)] = [
+        ("Red", "#E5383B"), ("Amber", "#FFB020"), ("Green", "#2FBF71"), ("Teal", "#1D87A9"), ("White", "#FFFFFF"), ("Ink", "#14181C"),
+    ]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Self.colors, id: \.hex) { entry in
+                if let swatch = RGBAColor(hex: entry.hex) {
+                    let current = isCurrent(swatch)
+                    Button { choose(swatch) } label: {
+                        Circle().fill(swiftUIColor(swatch)).frame(width: 18, height: 18)
+                            .overlay(Circle().stroke(Color(editor: EditorTheme.border), lineWidth: 1))
+                            .padding(3)
+                            .overlay(Circle().stroke(Color(editor: EditorTheme.accentText), lineWidth: current ? 2 : 0))
+                            .frame(width: 28, height: 28).contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(entry.name).accessibilityLabel(entry.name)
+                    .accessibilityAddTraits(current ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private func isCurrent(_ swatch: RGBAColor) -> Bool {
+        abs(color.red - swatch.red) < 0.01 && abs(color.green - swatch.green) < 0.01 && abs(color.blue - swatch.blue) < 0.01 && color.alpha > 0
+    }
+
+    private func choose(_ swatch: RGBAColor) {
+        var new = swatch
+        if color.alpha > 0 && color.alpha < 1 { new.alpha = color.alpha }
+        color = new
+        RecentColors.add(new)
+    }
+}
+
+/// Thin, medium and thick in one click; the slider next to it is for anything in between.
+struct WidthPresets: View {
+    @Binding var width: Double
+
+    private static let presets: [(name: String, width: Double, height: CGFloat)] = [("Thin", 2, 2), ("Medium", 5, 4), ("Thick", 10, 7)]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Self.presets, id: \.name) { preset in
+                let current = abs(width - preset.width) < 0.5
+                Button { width = preset.width } label: {
+                    RoundedRectangle(cornerRadius: 2).fill(current ? Color(editor: EditorTheme.accentText) : Color(editor: EditorTheme.muted))
+                        .frame(width: 16, height: preset.height)
+                        .frame(width: 30, height: 26)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(current ? Color(editor: EditorTheme.selection) : Color(editor: EditorTheme.chip).opacity(0.6)))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(current ? Color(editor: EditorTheme.accent) : .clear, lineWidth: 1))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("\(preset.name) line").accessibilityLabel("\(preset.name) line")
+                .accessibilityAddTraits(current ? .isSelected : [])
+            }
         }
     }
 }

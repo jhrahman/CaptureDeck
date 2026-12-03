@@ -145,7 +145,7 @@ struct ReadmeShots {
         add(doc, EditorToolRegistry.step, StepShape(center: CGPoint(x: 982, y: 128), radius: 20, number: 1))
         add(doc, EditorToolRegistry.step, StepShape(center: CGPoint(x: 606, y: 574), radius: 20, number: 2))
         doc.clearAnnotationSelection()
-        try Self.shoot(doc, width: 940, height: 600, name: "annotate") { $0.selectTool(id: EditorToolRegistry.pointer.id) }
+        try Self.shoot(doc, width: ToolRibbonView.rowWidth, height: 720, name: "annotate") { $0.selectTool(id: EditorToolRegistry.pointer.id) }
     }
 
     @Test func hideShot() throws {
@@ -159,6 +159,6 @@ struct ReadmeShots {
         add(doc, EditorToolRegistry.redactBrush, RedactBrushShape(points: [CGPoint(x: 128, y: 453), CGPoint(x: 420, y: 453)])) { $0.redaction = .pixelate; $0.lineWidth = 38; $0.strength = 12 }
         add(doc, EditorToolRegistry.callout, CalloutShape(rect: CGRect(x: 900, y: 300, width: 250, height: 84), text: "Hidden before I share it", tip: CGPoint(x: 700, y: 343)))
         doc.clearAnnotationSelection()
-        try Self.shoot(doc, width: 940, height: 560, name: "hide") { $0.selectTool(id: EditorToolRegistry.redactBrush.id) }
+        try Self.shoot(doc, width: ToolRibbonView.rowWidth, height: 700, name: "hide") { $0.selectTool(id: EditorToolRegistry.redactBrush.id) }
     }
 }

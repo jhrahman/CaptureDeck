@@ -23,10 +23,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         self.store = store
         self.viewController = EditorViewController(document: editorDocument, settings: store.settings)
 
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 760),
+        // Wide enough for the whole tool ribbon when the screen has room; the ribbon scrolls in anything narrower.
+        let visible = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
+        let size = NSSize(width: min(ToolRibbonView.rowWidth, visible.width - 40), height: min(800, visible.height - 40))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.contentViewController = viewController
-        window.setContentSize(NSSize(width: 1100, height: 760))
+        window.setContentSize(size)
         window.minSize = NSSize(width: 520, height: 340)
         window.isReleasedWhenClosed = false
         window.tabbingMode = .preferred
@@ -43,8 +46,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         toolbar.displayMode = .iconOnly
         window.toolbar = toolbar
         window.toolbarStyle = .unified
-        window.isOpaque = false                     // glass: the desktop shows through the window's materials
-        window.backgroundColor = Theme.surface      // shows only in the title bar and toolbar strip, which stay solid
+        window.isOpaque = true
+        window.backgroundColor = EditorTheme.panel   // the title bar and toolbar strip: one surface with the tool ribbon below
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none        // the title bar and the glass ribbon read as one surface
 
@@ -349,12 +352,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     ]
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.undo, .redo, .space, .cropSelection, .rotateLeft, .rotateRight, .flipH, .flipV, .space,
-         .zoomOut, .zoomIn, .zoomFit, .zoomActual, .flexibleSpace, .copy, .save]
+        // Zoom lives in the pill at the bottom right of the picture (and the View menu), so the title bar stays calm.
+        [.undo, .redo, .space, .cropSelection, .rotateLeft, .rotateRight, .flipH, .flipV, .flexibleSpace, .copy, .save]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
+        toolbarDefaultItemIdentifiers(toolbar) + [.zoomOut, .zoomIn, .zoomFit, .zoomActual]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
@@ -364,7 +367,24 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         item.label = entry.label
         item.paletteLabel = entry.label
         item.toolTip = entry.label
-        item.image = ToolIcons.image(symbols: entry.symbols, color: RGBAColor(hex: entry.color) ?? .black, description: entry.label)
+        let image = ToolIcons.image(symbols: entry.symbols, color: RGBAColor(hex: entry.color) ?? .black, description: entry.label)
+        if identifier == .copy || identifier == .save {
+            // Copy and Save are the two things people finish with: named buttons, Save in the accent colour.
+            let primary = identifier == .save
+            let button = NSButton(title: entry.label, image: image ?? NSImage(), target: self, action: entry.action)
+            button.bezelStyle = .rounded
+            button.imagePosition = .imageLeading
+            if primary {
+                button.bezelColor = EditorTheme.primary
+                button.contentTintColor = .white
+                button.attributedTitle = NSAttributedString(string: entry.label, attributes: [
+                    .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)])
+            }
+            button.toolTip = primary ? "Save (⌘S)" : "Copy (⌘C)"
+            item.view = button
+            return item
+        }
+        item.image = image
         item.target = self
         item.action = entry.action
         item.isBordered = true

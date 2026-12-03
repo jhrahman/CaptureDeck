@@ -22,14 +22,14 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
             let host = NSHostingController(rootView: SettingsView(store: store))
             let window = NSWindow(contentViewController: host)
             window.title = "CaptureDeck Settings"
-            // The brand sidebar runs the full height, under the close buttons; the title is kept for the window menu and VoiceOver.
+            // The sidebar runs the full height, under the close buttons; the title is kept for the window menu and VoiceOver.
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             window.titleVisibility = .hidden
             window.setContentSize(Self.defaultSize)
             window.contentMinSize = Self.minimumSize
             window.isReleasedWhenClosed = false
-            window.isOpaque = false                  // glass: the desktop shows through the window
-            window.backgroundColor = .clear
+            window.isOpaque = true
+            window.backgroundColor = EditorTheme.background
             window.titlebarAppearsTransparent = true
             window.titlebarSeparatorStyle = .none
             window.delegate = self

@@ -21,6 +21,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var subscription: AnyCancellable?
     private var appearanceObservation: NSKeyValueObservation?
     private var blinkChanges: AnyCancellable?
+    /// What the icon last showed. AppKit re-announces the button's appearance whenever its image is set, which used to set the image
+    /// again, in a loop that kept a CPU core busy. Nothing is touched unless this changes.
+    private var shownIconKey: String?
     private let blinkingDot = MenuBarBlinkingDot()
 
     init(coordinator: CaptureCoordinator, recording: RecordingCoordinator, panel: CapturePanelController, store: SettingsStore, editor: EditorStore, openSettings: @escaping () -> Void) {
@@ -186,7 +189,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         case .idle, .starting, .finishing: .idle
         }
         let dark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        if icon == .recording, store.bool(SettingID.recMenuBarBlink), let base = icon.bundledImage(darkMenuBar: dark) {
+        let blinks = icon == .recording && store.bool(SettingID.recMenuBarBlink)
+        let key = "\(icon)|\(dark)|\(blinks ? store.string(SettingID.recBlinkStyle) + store.string(SettingID.recBlinkSpeed) : "-")"
+        guard key != shownIconKey else { return }
+        shownIconKey = key
+        if blinks, let base = icon.bundledImage(darkMenuBar: dark) {
             let blink = RecordingBlink(style: BlinkStyle(rawValue: store.string(SettingID.recBlinkStyle)) ?? .smooth,
                                        period: Double(store.string(SettingID.recBlinkSpeed)) ?? 1.4)
             blinkingDot.show(blink, base: base, key: icon.resourceName(darkMenuBar: dark), on: button)

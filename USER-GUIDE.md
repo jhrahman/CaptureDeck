@@ -4,7 +4,7 @@
 
 <h1 align="center">CaptureDeck User Guide</h1>
 
-<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.2.0</b> on macOS 13 or later.</p>
+<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.3.0</b> on macOS 13 or later.</p>
 
 ---
 
@@ -162,7 +162,13 @@ To throw it away, click **Cancel** or press `Esc`. It also stops by itself at th
   <img src="docs/images/annotate.png" alt="The editor with numbered steps, a highlight, a box, an arrow and a speech bubble" width="760">
 </p>
 
-The editor has three parts: the **tool ribbon** along the top, the **options bar** under it, and your picture. The options bar changes to show what the current tool can do.
+The editor has three parts: the **tool ribbon** along the top, the **options bar** under it, and your picture on a dotted background. The window follows light and dark mode.
+
+- **The ribbon** shows every tool with its name under the icon, in groups: select, selection areas, shapes, lines, text and numbers, then paint, privacy and capture. The editor opens wide enough for all of it. In a narrower window the ribbon scrolls, and arrows at its ends take you to the first or last tools. Hover a tool to see its name and key.
+- **The options bar** changes to show what the current tool can do. Colors come with six ready choices next to the full color box, and line width has **thin**, **medium** and **thick** buttons next to its slider.
+- **Along the bottom** the picture's size is at the left (with the selection's size when an area is selected), and the **zoom** control is at the right.
+
+**Undo, redo, rotate, flip, Crop, Copy and Save** are in the window's title bar. **Copy** and **Save** are named buttons, and Save is the colored one.
 
 Press a tool's letter to switch to it. `Tab` moves to the next tool, and `Esc` leaves a drawing tool.
 
@@ -177,6 +183,10 @@ Press a tool's letter to switch to it. `Tab` moves to the next tool, and `Esc` l
 **Quick crop:** a new capture opens with everything selected. Drag an edge or corner inward and let go. Made a mistake? Press `⌘Z`.
 
 With an area selected, the options bar offers **Crop**, **Copy**, **Copy Text**, **Delete** and **Fill**. For a rectangle, the arrow keys move it, `⇧` + arrows change its size, and `⌥` makes bigger steps.
+
+**Drawing an area:** hold `⇧` to keep it square, or `⌥` to grow it from the point where you pressed. You can press either key while dragging. A very small area can still be moved by dragging its middle.
+
+**Fill:** choose a color in the color box next to **Fill** and the area is filled straight away. **Fill** fills it again. **Transparent** only sets the color, so nothing is erased until you press **Fill**.
 
 ### Draw and explain
 
@@ -208,11 +218,13 @@ With an area selected, the options bar offers **Crop**, **Copy**, **Copy Text**,
 | More choices | Right-click the object |
 | Undo / redo | `⌘Z` / `⇧⌘Z` |
 
+When something is selected, a small bar floats just above it with **Duplicate**, **Bring to Front**, **Send to Back** and **Delete**. It moves with the object and stays inside the visible picture.
+
 ### Change the whole picture
 
 Use the **Image** menu: rotate right (`⌘R`) or left (`⌘L`), rotate by any angle, flip, **Resize Image** (`⇧⌘R`), **Canvas Size** (`⇧⌘C`), or quickly resize to 25, 50, 75 or 200% (`⌃⌘1` to `⌃⌘4`).
 
-**Zoom:** `⌘=` in, `⌘-` out, `⌘9` fit to window, `⌘0` actual size.
+**Zoom:** `⌘=` in, `⌘-` out, `⌘9` fit to window, `⌘0` actual size. The zoom control at the bottom right has a slider, plus and minus buttons, and a menu of presets (the percentage).
 
 ---
 
@@ -307,7 +319,7 @@ Always check important numbers, names and codes: reading text from pictures can 
 
 Every color box works the same way:
 
-- **Click** it to choose from the palette.
+- **Click** it to choose from the palette. Your **recent colors** are in a row below it, and you can type or paste a **HEX code** (`#RRGGBB`, `RRGGBB` or `#RGB`) and press `↩`.
 - **Right-click** it, or choose **Pick from screen**, to take a color from anywhere on your screen.
 
 While using a drawing tool, you can also hold `⌥` and click the picture to borrow its color.
@@ -315,10 +327,10 @@ While using a drawing tool, you can also hold `⌥` and click the picture to bor
 ### Pick Color (`Y`): find a color's values
 
 1. Choose **Pick Color**. A magnifier follows your pointer.
-2. Click the exact pixel you want.
-3. The options bar shows the color with its **HEX** and **RGB** values. From there you can:
+2. Click the exact pixel you want. For a precise pick, use the arrow keys to move the magnifier one pixel (`⌥` for ten), then press `↩`.
+3. The options bar shows the color with its **HEX** and **RGB** values, and your recent colors as small circles. Click one to bring it back. From there you can:
    - **Copy HEX** or **Copy RGB**
-   - **Fill with this color**, which takes you to the Paint Bucket
+   - **Fill with this color**. If an area is selected, it fills that area. Otherwise it takes you to the Paint Bucket.
    - **Pick from screen**, for a color outside the picture
 
 ### Paint Bucket (`I`): fill an area of similar color
@@ -334,7 +346,7 @@ While using a drawing tool, you can also hold `⌥` and click the picture to bor
 | **Opacity** | Makes the fill see-through. |
 | **Transparent** | Choose it as the fill color to erase the area. A checkerboard shows the empty part. Opacity does not apply here. |
 
-**To fill a box instead:** select it with **Rectangle Select**, check the color box next to **Fill**, then click **Fill**.
+**To fill a box instead:** select it with **Rectangle Select**, then choose a color in the color box next to **Fill**. The area is filled at once. Use **Fill** to fill it again.
 
 ---
 
@@ -516,16 +528,16 @@ Prefer to skip this window? Turn off **Settings > Recording > Saving > Review be
 Open **Settings…** from the menu bar icon.
 
 <p align="center">
-  <img src="docs/images/settings.png" alt="CaptureDeck Settings with a navy sidebar and the Recording page" width="720">
+  <img src="docs/images/settings.png" alt="CaptureDeck Settings with a sidebar and the Recording page" width="720">
 </p>
 
-1. Choose a page in the sidebar, or press `⌘F` and **search**. For example, type `sound` or `color`.
+1. Choose a page in the sidebar, or press `⌘F` and **search**. For example, type `sound` or `color`. Results appear a moment after you stop typing, with each setting's page named above it.
 2. Make your changes. Changed settings are marked in orange.
 3. Click **Apply**. Nothing changes until you do.
 
 **Revert** forgets changes you have not applied. **Reset This Page** and **Reset All Settings…** prepare the default values; click **Apply** to use them.
 
-Groups marked **LIVE** can be changed during a recording. A few items in them wait until the next recording, and their descriptions say so.
+Groups marked **Applies while recording** can be changed during a recording. A few items in them wait until the next recording, and their descriptions say so.
 
 | Page | What you will find |
 | --- | --- |

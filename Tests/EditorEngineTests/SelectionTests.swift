@@ -7,6 +7,35 @@ import Testing
 private let bounds = CGRect(x: 0, y: 0, width: 100, height: 60)
 
 struct RectSelectionEditingTests {
+    @Test func shiftMakesASquareAndStaysInsideThePicture() {
+        // Dragged 30 wide by 10 tall: the longer side wins.
+        #expect(RectSelectionEditing.rect(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 40, y: 20), within: bounds, square: true, fromCenter: false)
+                == CGRect(x: 10, y: 10, width: 30, height: 30))
+        // Up and to the left works too.
+        #expect(RectSelectionEditing.rect(from: CGPoint(x: 50, y: 40), to: CGPoint(x: 30, y: 38), within: bounds, square: true, fromCenter: false)
+                == CGRect(x: 30, y: 20, width: 20, height: 20))
+        // The picture is 60 tall: a square dragged far right still fits.
+        let capped = RectSelectionEditing.rect(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 99, y: 12), within: bounds, square: true, fromCenter: false)
+        #expect(capped?.width == capped?.height)
+        #expect(capped.map { bounds.contains($0) } == true)
+    }
+
+    @Test func optionGrowsFromTheCentre() {
+        #expect(RectSelectionEditing.rect(from: CGPoint(x: 50, y: 30), to: CGPoint(x: 60, y: 40), within: bounds, square: false, fromCenter: true)
+                == CGRect(x: 40, y: 20, width: 20, height: 20))
+        let both = RectSelectionEditing.rect(from: CGPoint(x: 50, y: 30), to: CGPoint(x: 90, y: 32), within: bounds, square: true, fromCenter: true)
+        #expect(both?.width == both?.height)
+        #expect(both.map { bounds.contains($0) } == true)
+        #expect(both.map { CGPoint(x: $0.midX, y: $0.midY) } == CGPoint(x: 50, y: 30))
+    }
+
+    @Test func smallSelectionsCanStillBeMoved() {
+        let tiny = CGRect(x: 20, y: 20, width: 12, height: 12)
+        // The grab zone shrinks with the selection, so its middle is "move", not an edge.
+        #expect(RectSelectionEditing.hitTest(rect: tiny, point: CGPoint(x: 26, y: 26), tolerance: 8) == .move)
+        #expect(RectSelectionEditing.hitTest(rect: tiny, point: CGPoint(x: 20, y: 20), tolerance: 8) == .topLeft)
+    }
+
     @Test func rectFromTwoPointsAnyDirectionSnapsToPixelsAndClamps() {
         #expect(RectSelectionEditing.rect(from: CGPoint(x: 10.4, y: 5.2), to: CGPoint(x: 30.6, y: 25.1), within: bounds)
                 == CGRect(x: 10, y: 5, width: 21, height: 21))

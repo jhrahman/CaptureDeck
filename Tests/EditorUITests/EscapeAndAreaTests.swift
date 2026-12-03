@@ -121,23 +121,35 @@ struct EscapeAndAreaTests {
         #expect(try #require(pixel(doc.workingImage.cgImage, 25, 70)).a == 1)           // beside it
     }
 
-    @Test func theDeleteKeyErasesTheSelectedAreaAndTheBucketCanThenFillIt() async throws {
+    @Test func theDeleteKeyErasesTheSelectedAreaAndThePickedColorThenFillsIt() async throws {
         let (controller, doc, _) = editor()
         doc.setSelection(.rect(CGRect(x: 50, y: 40, width: 100, height: 60)))
         controller.simulateKey(delete)
         #expect(try #require(pixel(doc.workingImage.cgImage, 100, 70)).a == 0)
-        // Pick the colour, then the Paint Bucket fills the transparent hole (it is a region of its own).
+        // With the area still selected, "Fill with this color" paints that area straight away.
         controller.pickedColor(RGBAColor(red: 0, green: 0, blue: 1))
         controller.simulateAction(.fillWithPicked)
+        let hole = try #require(pixel(doc.flattenedImage().cgImage, 100, 70))
+        #expect(hole.b > 0.99 && hole.a == 1, "the area was not filled with the picked colour: \(hole)")
+        let outside = try #require(pixel(doc.flattenedImage().cgImage, 10, 10))
+        #expect(outside.r > 0.99)                                                       // the orange around it stays orange
+        #expect(controller.activeToolID != EditorToolRegistry.fill.id)                  // the tool did not change
+    }
+
+    @Test func theBucketThenFillsTheErasedHoleWithoutASelection() async throws {
+        let (controller, doc, _) = editor()
+        doc.setSelection(.rect(CGRect(x: 50, y: 40, width: 100, height: 60)))
+        controller.simulateKey(delete)
         doc.clearSelection()
+        // No area selected: the picked colour arms the Paint Bucket instead.
+        controller.pickedColor(RGBAColor(red: 0, green: 0, blue: 1))
+        controller.simulateAction(.fillWithPicked)
+        #expect(controller.activeToolID == EditorToolRegistry.fill.id)
         let tool = FillTool()
         let context = ToolContext(document: doc, zoom: 2, style: controller.currentStyle)
         tool.mouseUp(at: CGPoint(x: 100, y: 70), context: context)
-        let flattened = doc.flattenedImage().cgImage
-        let hole = try #require(pixel(flattened, 100, 70))
+        let hole = try #require(pixel(doc.flattenedImage().cgImage, 100, 70))
         #expect(hole.b > 0.99 && hole.a == 1, "the hole was not filled with the picked colour: \(hole)")
-        let outside = try #require(pixel(flattened, 10, 10))
-        #expect(outside.r > 0.99)                                                       // the orange around it stays orange
     }
 
     @Test func theSelectionBarOffersDeleteAndFill() {

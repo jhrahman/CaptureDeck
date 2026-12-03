@@ -80,7 +80,28 @@ final class EyedropperTool: OverlayTool {
         context.host?.pickedColor(color)
     }
 
-    func keyDown(_ event: NSEvent, context: ToolContext) -> Bool { false }
+    /// Arrow keys move the magnifier one pixel (ten with Option) for an exact pick; Return picks the pixel under it.
+    func keyDown(_ event: NSEvent, context: ToolContext) -> Bool {
+        let step: CGFloat = event.modifierFlags.contains(.option) ? 10 : 1
+        var delta = CGPoint.zero
+        switch event.keyCode {
+        case 123: delta.x = -step
+        case 124: delta.x = step
+        case 125: delta.y = step
+        case 126: delta.y = -step
+        case 36, 76:                                              // Return, Enter
+            guard let hover, let color = sampler?.color(at: hover) else { return false }
+            context.host?.pickedColor(color)
+            return true
+        default: return false
+        }
+        guard let hover else { return false }
+        prepare(context: context)
+        track(CGPoint(x: min(max(hover.x.rounded(.down) + 0.5 + delta.x, imageBounds.minX), imageBounds.maxX - 0.5),
+                      y: min(max(hover.y.rounded(.down) + 0.5 + delta.y, imageBounds.minY), imageBounds.maxY - 0.5)), context: context)
+        overlayChanged?()
+        return true
+    }
 
     func deactivate() { hover = nil; lastHex = "" }
 

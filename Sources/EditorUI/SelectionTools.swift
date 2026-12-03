@@ -59,7 +59,11 @@ final class SelectRectTool: EditorTool {
         switch state {
         case .idle: break
         case .creating(let anchor):
-            document.setSelection(RectSelectionEditing.rect(from: anchor, to: point, within: document.imageBounds).map { .rect($0) })
+            // Shift keeps it square, Option grows it from where you pressed: read live, so they can be pressed mid-drag.
+            let modifiers = NSEvent.modifierFlags
+            document.setSelection(RectSelectionEditing.rect(from: anchor, to: point, within: document.imageBounds,
+                                                            square: modifiers.contains(.shift), fromCenter: modifiers.contains(.option))
+                .map { .rect($0) })
         case .editing(let handle, let start, let from):
             let delta = CGSize(width: point.x - from.x, height: point.y - from.y)
             document.setSelection(.rect(RectSelectionEditing.dragged(start, handle: handle, by: delta, within: document.imageBounds)))

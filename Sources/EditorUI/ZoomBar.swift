@@ -63,9 +63,10 @@ struct ZoomBar: View {
             .fixedSize()
             .help("Choose a zoom level")
         }
-        .padding(.horizontal, 7)
-        .frame(height: 22)
-        .background(Capsule().fill(Color(Glass.fill)))
-        .overlay(Capsule().strokeBorder(Color(Glass.strongStroke)))
+        .tint(Color(editor: EditorTheme.accent))
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(editor: EditorTheme.panel)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(editor: EditorTheme.border)))
     }
 }

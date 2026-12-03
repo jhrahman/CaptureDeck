@@ -10,6 +10,9 @@ struct SettingsView: View {
     @ObservedObject var store: SettingsStore
     @AppStorage("settings.selectedTab") private var selectedTab = SettingsSection.general.id
     @State private var search = ""
+    /// The search the results show: follows `search` a moment after typing stops, so each keystroke is not a whole page of controls.
+    @State private var shownQuery = ""
+    @State private var queryTask: Task<Void, Never>?
     @FocusState private var searchFocused: Bool
     @State private var confirmResetAll = false
     /// Short message shown after Apply / Revert, so there is always feedback that something happened.
@@ -23,7 +26,9 @@ struct SettingsView: View {
     private var section: SettingsSection {
         store.registry.sections.first { $0.id == selectedTab } ?? store.registry.sections.first ?? .general
     }
-    private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// The results page replaces the section page only once there are results to show for what was typed, so a keystroke never
+    /// flashes an empty "nothing matches" page while the search catches up.
+    private var isSearching: Bool { !shownQuery.isEmpty }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -32,17 +37,25 @@ struct SettingsView: View {
                 .frame(width: Self.sidebarWidth)
             VStack(spacing: 0) {
                 if isSearching {
-                    SearchPage(store: store, query: search)
+                    SearchPage(store: store, query: shownQuery)
                 } else {
                     SectionPage(store: store, section: section).id(section.id)       // each page starts at its top
                 }
                 footer
             }
-            .background(Color(Brand.page))
+            .background(Color(editor: EditorTheme.background))
         }
         .ignoresSafeArea()
-        .tint(Color(Theme.accent))
-        .glassWindow()
+        .onChange(of: search) { value in
+            queryTask?.cancel()
+            if value.trimmingCharacters(in: .whitespaces).isEmpty { shownQuery = ""; return }
+            queryTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 140_000_000)
+                if !Task.isCancelled { shownQuery = value }
+            }
+        }
+        .tint(Color(editor: EditorTheme.accent))
+        .background(Color(editor: EditorTheme.background))
         .frame(minWidth: 820, minHeight: 580)
         .background {
             Button("Search Settings") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).hidden()
@@ -69,28 +82,35 @@ struct SettingsView: View {
                 .help("Throw away the changes you have not applied")
             Button("Apply") { apply() }
                 .buttonStyle(.borderedProminent)
+                .tint(Color(editor: EditorTheme.primary))
                 // Return applies, except while searching, where it must not save anything by surprise.
                 .keyboardShortcut(searchFocused ? nil : .defaultAction)
                 .disabled(!store.hasPending)
                 .help("Save the changes and start using them")
         }
         .controlSize(.large)
-        .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(Color(store.hasPending ? Theme.accent : .clear).opacity(0.08))
-        .background(Color(Brand.bar))
-        .glassEdge(.top)
+        .padding(.horizontal, 32)
+        .frame(height: 64)
+        .background(Color(editor: EditorTheme.panel))
+        .overlay(alignment: .top) { Rectangle().fill(Color(editor: EditorTheme.border)).frame(height: 1) }
     }
 
     @ViewBuilder private var status: some View {
         if store.hasPending {
-            Label("\(store.pending.count) unsaved \(store.pending.count == 1 ? "change" : "changes")", systemImage: "circle.fill")
-                .labelStyle(.titleAndIcon).font(.callout.weight(.medium)).foregroundStyle(.orange)
+            statusLine("\(store.pending.count) unsaved \(store.pending.count == 1 ? "change" : "changes")",
+                       dot: .orange, text: Color(editor: EditorTheme.text))
         } else if let feedback {
-            Label(feedback.text, systemImage: feedback.good ? "checkmark.circle.fill" : "info.circle.fill")
-                .font(.callout).foregroundStyle(feedback.good ? Color.green : Color.secondary)
+            statusLine(feedback.text, dot: feedback.good ? .green : Color(editor: EditorTheme.muted), text: Color(editor: EditorTheme.text))
                 .transition(.opacity)
         } else {
-            Text("No unsaved changes").font(.callout).foregroundStyle(.secondary)
+            statusLine("No unsaved changes", dot: Color(editor: EditorTheme.border), text: Color(editor: EditorTheme.muted))
+        }
+    }
+
+    private func statusLine(_ text: String, dot: Color, text color: Color) -> some View {
+        HStack(spacing: 8) {
+            Circle().fill(dot).frame(width: 8, height: 8).accessibilityHidden(true)
+            Text(text).font(.system(size: 14)).foregroundStyle(color)
         }
     }
 
@@ -121,7 +141,7 @@ private extension View {
     func neutralButton() -> some View { tint(Color(nsColor: .labelColor)) }
 }
 
-/// A navy column, the same in light and dark mode: the logo, a search box and the pages.
+/// A solid column: the logo, a search box and the pages. It follows light and dark mode.
 private struct SettingsSidebar: View {
     @ObservedObject var store: SettingsStore
     let selected: String
@@ -131,18 +151,18 @@ private struct SettingsSidebar: View {
     let resetAll: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
                 BrandMark().frame(width: 40, height: 40)
-                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.14)))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("CaptureDeck").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                    Text("Settings").font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.6))
+                    Text("CaptureDeck").font(.system(size: 16, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text))
+                    Text("Settings").font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted))
                 }
             }
-            .padding(.top, 44).padding(.horizontal, 16).padding(.bottom, 16)      // below the window's close buttons
+            .padding(.top, 28).padding(.horizontal, 8)      // below the window's close buttons
+            .accessibilityElement(children: .combine)
 
-            searchBox.padding(.horizontal, 12).padding(.bottom, 10)
+            searchBox
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 2) {
@@ -153,40 +173,41 @@ private struct SettingsSidebar: View {
                         }
                     }
                 }
-                .padding(.horizontal, 10)
             }
 
             VStack(alignment: .leading, spacing: 6) {
                 Button(action: resetAll) {
-                    Label("Reset All Settings…", systemImage: "arrow.counterclockwise").font(.system(size: 11.5))
+                    Label("Reset All Settings…", systemImage: "arrow.counterclockwise").font(.system(size: 13))
                 }
-                .buttonStyle(.plain).foregroundStyle(.white.opacity(0.75))
-                Text(AppInfo.nameAndVersion).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.45))
+                .buttonStyle(.plain).foregroundStyle(Color(editor: EditorTheme.muted))
+                Text(AppInfo.nameAndVersion).font(.system(size: 12)).foregroundStyle(Color(editor: EditorTheme.muted))
             }
-            .padding(16)
+            .padding(.horizontal, 8)
         }
+        .padding(.horizontal, 12).padding(.bottom, 16)
         .frame(maxHeight: .infinity)
-        .background(Color(Brand.navy).opacity(0.94))
-        .background(GlassBackground(material: .sidebar))
-        .environment(\.colorScheme, .dark)
+        .background(Color(editor: EditorTheme.panel))
+        .overlay(alignment: .trailing) { Rectangle().fill(Color(editor: EditorTheme.border)).frame(width: 1) }
     }
 
     private var searchBox: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(Color(editor: EditorTheme.muted))
             TextField("Search settings", text: $search)
-                .textFieldStyle(.plain).font(.system(size: 12.5)).foregroundStyle(.white)
+                .textFieldStyle(.plain).font(.system(size: 14)).foregroundStyle(Color(editor: EditorTheme.text))
                 .focused(searchFocused)
                 .onExitCommand { search = "" }
+                .accessibilityLabel("Search settings")
             if !search.isEmpty {
-                Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.55)) }
+                Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color(editor: EditorTheme.muted)) }
                     .buttonStyle(.plain).accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 9).frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(searchFocused.wrappedValue ? Color(Brand.recordRed) : Color.white.opacity(0.12)))
+        .padding(.horizontal, 12).frame(height: 36)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(editor: EditorTheme.panelRaised)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(searchFocused.wrappedValue ? Color(editor: EditorTheme.accent) : Color(editor: EditorTheme.border),
+                          lineWidth: searchFocused.wrappedValue ? 2 : 1))
     }
 }
 
@@ -200,25 +221,26 @@ private struct SidebarRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
-                Image(systemName: section.symbol).font(.system(size: 13, weight: .medium)).frame(width: 20)
-                Text(section.title).font(.system(size: 13, weight: selected ? .semibold : .regular))
+            HStack(spacing: 12) {
+                Image(systemName: section.symbol).font(.system(size: 14, weight: .medium)).frame(width: 20)
+                Text(section.title).font(.system(size: 14, weight: .medium))
                 Spacer(minLength: 4)
                 if changes > 0 {
-                    Text("\(changes)").font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(.black)
-                        .padding(.horizontal, 5).padding(.vertical, 1)
+                    Text("\(changes)").font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(.black)
+                        .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(Capsule().fill(Color.orange))
                         .help("\(changes) not applied yet")
                 }
             }
-            .foregroundStyle(Color.white.opacity(selected ? 1 : 0.82))
-            .padding(.horizontal, 9).frame(height: 32)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(selected ? Color(Brand.recordRed) : Color.white.opacity(hovering ? 0.10 : 0)))
+            .foregroundStyle(Color(editor: selected ? EditorTheme.accentText : (hovering ? EditorTheme.text : EditorTheme.muted)))
+            .padding(.horizontal, 12).frame(height: 40)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(selected ? Color(editor: EditorTheme.selection) : (hovering ? Color(editor: EditorTheme.chip) : .clear)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -231,20 +253,21 @@ private struct PageHeader<Accessory: View>: View {
     @ViewBuilder let accessory: Accessory
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 38, height: 38)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(Brand.navy)))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.14)))
+        HStack(spacing: 16) {
+            Image(systemName: symbol).font(.system(size: 21, weight: .medium)).foregroundStyle(Color(editor: EditorTheme.accentText))
+                .frame(width: 48, height: 48)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(editor: EditorTheme.selection)))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 20, weight: .bold)).accessibilityAddTraits(.isHeader)
-                Text(summary).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(title).font(.system(size: 24, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text))
+                    .accessibilityAddTraits(.isHeader)
+                Text(summary).font(.system(size: 14)).foregroundStyle(Color(editor: EditorTheme.muted))
             }
             Spacer()
             accessory
         }
-        .padding(.horizontal, 22).padding(.top, 30).padding(.bottom, 14)
-        .glassEdge(.bottom)
+        .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 20)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color(editor: EditorTheme.border)).frame(height: 1) }
     }
 }
 
@@ -256,30 +279,29 @@ private struct SettingsCard: View {
     let definitions: [SettingDefinition]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 10) {
             if !title.isEmpty {
-                HStack(spacing: 8) {
-                    RoundedRectangle(cornerRadius: 1.5).fill(Color(Theme.accent)).frame(width: 3, height: 13)
-                    Text(title).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                HStack(spacing: 10) {
+                    Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text))
+                        .accessibilityAddTraits(.isHeader)
                     if isLive {
-                        Text("LIVE").font(.system(size: 9, weight: .heavy)).foregroundStyle(Color(Theme.accent))
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Capsule().strokeBorder(Color(Theme.accent).opacity(0.6)))
+                        Text("Applies while recording").font(.system(size: 12, weight: .medium)).foregroundStyle(Color(editor: EditorTheme.accentText))
+                            .padding(.horizontal, 9).padding(.vertical, 1)
+                            .background(Capsule().strokeBorder(Color(editor: EditorTheme.accent)))
                             .help("These also take effect in the middle of a recording, when you press Apply.")
-                            .accessibilityLabel("Applies while recording")
                     }
                 }
                 .padding(.leading, 2)
             }
             VStack(spacing: 0) {
                 ForEach(Array(definitions.enumerated()), id: \.element.id) { index, definition in
-                    if index > 0 { Rectangle().fill(Color(Brand.divider)).frame(height: 1).padding(.leading, 14) }
+                    if index > 0 { Rectangle().fill(Color(editor: EditorTheme.border)).frame(height: 1) }
                     SettingRow(store: store, definition: definition)
                 }
             }
-            .background(Color(Brand.card))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(Brand.cardBorder)))
+            .background(Color(editor: EditorTheme.panel))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(editor: EditorTheme.border)))
         }
     }
 }
@@ -305,14 +327,14 @@ private struct SectionPage: View {
                     .help("Put this page's settings back to their defaults (then press Apply)")
             }
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(spacing: 28) {
                     ForEach(grouped(definitions), id: \.group) { entry in
                         let heading = SettingsHeading(entry.group)
                         SettingsCard(store: store, title: heading.title, isLive: heading.isLive, definitions: entry.definitions)
                     }
                 }
-                .frame(maxWidth: 720)
-                .padding(.horizontal, 22).padding(.vertical, 18)
+                .frame(maxWidth: 760)
+                .padding(.horizontal, 32).padding(.vertical, 24)
                 .frame(maxWidth: .infinity)
             }
         }
@@ -332,7 +354,7 @@ private struct SearchPage: View {
                 EmptyView()
             }
             ScrollView {
-                VStack(spacing: 18) {
+                LazyVStack(spacing: 28) {
                     ForEach(store.registry.sections) { section in
                         ForEach(grouped(matches.filter { $0.section == section }), id: \.group) { entry in
                             let heading = SettingsHeading(entry.group)
@@ -344,8 +366,8 @@ private struct SearchPage: View {
                         Text("Try a shorter word, such as “sound”, “color” or “folder”.").font(.callout).foregroundStyle(.secondary).padding(.top, 30)
                     }
                 }
-                .frame(maxWidth: 720)
-                .padding(.horizontal, 22).padding(.vertical, 18)
+                .frame(maxWidth: 760)
+                .padding(.horizontal, 32).padding(.vertical, 24)
                 .frame(maxWidth: .infinity)
             }
         }
@@ -362,7 +384,8 @@ private struct SettingRow: View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(definition.title).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                    Text(definition.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Color(editor: EditorTheme.text))
+                        .fixedSize(horizontal: false, vertical: true)
                     // Marks a row changed since the last Apply.
                     if changed {
                         Circle().fill(Color.orange).frame(width: 7, height: 7).help("Changed: press Apply to save")
@@ -370,10 +393,11 @@ private struct SettingRow: View {
                     }
                 }
                 if let help = definition.help {
-                    Text(help).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(help).font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted)).lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let note = store.notes[definition.id] {
-                    Text(note).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    Text(note).font(.system(size: 13)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .layoutPriority(1)
@@ -381,10 +405,10 @@ private struct SettingRow: View {
             control
         }
         // A setting that depends on a switch sits a step in from it.
-        .padding(.leading, definition.dependsOn == nil ? 0 : 18)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(minHeight: 42)
+        .padding(.leading, definition.dependsOn == nil ? 0 : 20)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .frame(minHeight: 52)
         .background(changed ? Color.orange.opacity(0.07) : .clear)
         .opacity(enabled ? 1 : 0.45)
         .disabled(!enabled)

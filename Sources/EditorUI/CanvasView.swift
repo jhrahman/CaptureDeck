@@ -17,7 +17,12 @@ final class CanvasView: NSView {
     private var hasTransparency = false
 
     /// The selected area (image pixels) drawn over the picture, and what to do with the mouse and keys.
-    var selection: EditorSelection? { didSet { needsDisplay = true } }
+    var selection: EditorSelection? {
+        didSet {
+            guard selection != oldValue else { return }
+            invalidateSelection(old: oldValue, new: selection)
+        }
+    }
     var showSelectionSize = true { didSet { needsDisplay = true } }
     var annotations: [Annotation] = [] { didSet { needsDisplay = true } }
     var selectedAnnotationIDs: [UUID] = [] { didSet { needsDisplay = true } }
@@ -128,6 +133,18 @@ final class CanvasView: NSView {
         }
     }
 
+    /// Redraws only the part of the picture the selection touched: its old and new outline, handles and size label. Dragging a
+    /// selection over a large picture then costs the same as over a small one. (Appearing or vanishing redraws everything.)
+    private func invalidateSelection(old: EditorSelection?, new: EditorSelection?) {
+        guard let old, let new else { needsDisplay = true; return }
+        let unit = 1 / max(enclosingScrollView?.magnification ?? 1, 0.0001)
+        func area(_ selection: EditorSelection) -> CGRect {
+            // Room for the handles (half of 9 points), the line, and the size label above or below the box.
+            selection.bounds.insetBy(dx: -12 * unit, dy: -34 * unit)
+        }
+        setNeedsDisplay(area(old).union(area(new)))
+    }
+
     /// Redraws only what the overlay covered and covers now, when it can say so (the eyedropper's magnifier), else everything.
     private func invalidateOverlay(before: CGRect?, overlay: OverlayTool) {
         if let before, let after = overlay.overlayRect { setNeedsDisplay(before.union(after)) } else { needsDisplay = true }
@@ -175,6 +192,10 @@ final class CanvasView: NSView {
         tool.mouseDragged(to: imagePoint(event), context: context)
         if let overlay = tool as? OverlayTool, overlay.overlayRect != nil || overlayBefore != nil, previewRect() == nil {
             invalidateOverlay(before: overlayBefore, overlay: overlay)
+            autoscroll(with: event)
+            return
+        }
+        if tool is SelectRectTool || tool is SelectFreehandTool {          // the selection redraws just its own area when it changes
             autoscroll(with: event)
             return
         }

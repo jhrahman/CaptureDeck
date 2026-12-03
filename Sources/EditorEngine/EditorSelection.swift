@@ -39,9 +39,34 @@ public enum RectSelectionEditing {
         return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
     }
 
+    /// Like `rect(from:to:within:)` with the usual modifier behaviour: `square` keeps width and height equal (Shift), and
+    /// `fromCenter` treats `a` as the centre instead of a corner (Option). A square is limited so it still fits in `bounds`.
+    public static func rect(from a: CGPoint, to b: CGPoint, within bounds: CGRect, square: Bool, fromCenter: Bool) -> CGRect? {
+        guard square || fromCenter else { return rect(from: a, to: b, within: bounds) }
+        var dx = b.x - a.x, dy = b.y - a.y
+        if square {
+            // Room on the side the pointer is dragged towards (both sides when growing from the centre).
+            func room(_ delta: CGFloat, origin: CGFloat, low: CGFloat, high: CGFloat) -> CGFloat {
+                let toward = delta < 0 ? origin - low : high - origin
+                let away = delta < 0 ? high - origin : origin - low
+                return fromCenter ? min(toward, away) : toward
+            }
+            let side = min(max(abs(dx), abs(dy)),
+                           room(dx, origin: a.x, low: bounds.minX, high: bounds.maxX),
+                           room(dy, origin: a.y, low: bounds.minY, high: bounds.maxY))
+            dx = (dx < 0 ? -1 : 1) * max(side, 0)
+            dy = (dy < 0 ? -1 : 1) * max(side, 0)
+        }
+        let far = CGPoint(x: a.x + dx, y: a.y + dy)
+        let near = fromCenter ? CGPoint(x: a.x - dx, y: a.y - dy) : a
+        return rect(from: near, to: far, within: bounds)
+    }
+
     /// Which part of `rect` is under `point`: corners first, then edges, then the inside (move).
-    /// `tolerance` is in image pixels (callers convert from screen pixels using the zoom).
-    public static func hitTest(rect: CGRect, point: CGPoint, tolerance: CGFloat) -> SelectionHandle? {
+    /// `tolerance` is in image pixels (callers convert from screen pixels using the zoom). On a small selection the grab zone
+    /// shrinks, so there is always some inside left to move it by.
+    public static func hitTest(rect: CGRect, point: CGPoint, tolerance fullTolerance: CGFloat) -> SelectionHandle? {
+        let tolerance = min(fullTolerance, max(1, min(rect.width, rect.height) / 3))
         let nearLeft = abs(point.x - rect.minX) <= tolerance
         let nearRight = abs(point.x - rect.maxX) <= tolerance
         let nearTop = abs(point.y - rect.minY) <= tolerance
