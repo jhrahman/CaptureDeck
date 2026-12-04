@@ -8,6 +8,8 @@ import SwiftUI
 /// Everything on the pages is generated from the registry.
 struct SettingsView: View {
     @ObservedObject var store: SettingsStore
+    /// Controls the app draws itself, by the name a `.custom` setting gives.
+    var customControls: [String: () -> AnyView] = [:]
     @AppStorage("settings.selectedTab") private var selectedTab = SettingsSection.general.id
     @State private var search = ""
     /// The search the results show: follows `search` a moment after typing stops, so each keystroke is not a whole page of controls.
@@ -45,6 +47,7 @@ struct SettingsView: View {
             }
             .background(Color(editor: EditorTheme.background))
         }
+        .environment(\.customControls, customControls)
         .ignoresSafeArea()
         .onChange(of: search) { value in
             queryTask?.cancel()
@@ -374,9 +377,19 @@ private struct SearchPage: View {
     }
 }
 
+/// The views the app supplies for `.custom` settings, reachable from any row.
+private struct CustomControlsKey: EnvironmentKey { nonisolated(unsafe) static let defaultValue: [String: () -> AnyView] = [:] }
+private extension EnvironmentValues {
+    var customControls: [String: () -> AnyView] {
+        get { self[CustomControlsKey.self] }
+        set { self[CustomControlsKey.self] = newValue }
+    }
+}
+
 private struct SettingRow: View {
     @ObservedObject var store: SettingsStore
     let definition: SettingDefinition
+    @Environment(\.customControls) private var customControls
 
     var body: some View {
         let enabled = definition.dependsOn.map { store.draftBool($0) } ?? true
@@ -482,6 +495,9 @@ private struct SettingRow: View {
 
         case .hidden:
             EmptyView()
+
+        case .custom(let key):
+            if let make = customControls[key] { make() }
         }
     }
 

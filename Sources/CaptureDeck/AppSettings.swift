@@ -11,6 +11,8 @@ import Settings
 
 /// Stable setting keys used by the app. (A key is also its UserDefaults key: never rename without a migration.)
 enum SettingID {
+    static let updatesAutomatic = "updates.automatic"
+    static let updatesLastChecked = "updates.lastChecked"
     static let launchAtLogin = "general.launchAtLogin"
     static let startMinimized = "general.startMinimized"
     static let captureSound = "general.captureSound"
@@ -239,6 +241,13 @@ enum AppSettings {
             .init(id: SettingID.startMinimized, section: .general, group: "Startup", title: "Start minimized in the menu bar",
                   help: "Opens with only the menu bar icon. The capture panel stays hidden until you show it (from the menu bar icon or its hotkey).",
                   defaultValue: .bool(false), control: .toggle, order: 1),
+            .init(id: SettingID.updatesAutomatic, section: .general, group: "Updates", title: "Update CaptureDeck automatically",
+                  help: "Installs new releases from GitHub when CaptureDeck is idle or next quits.",
+                  defaultValue: .bool(false), control: .toggle, order: 0),
+            .init(id: "updates.status", section: .general, group: "Updates", title: "Version",
+                  defaultValue: .bool(false), control: .custom("updates"), order: 1),
+            .init(id: SettingID.updatesLastChecked, section: .general, title: "Last update check",
+                  defaultValue: .double(0), control: .hidden),
             .init(id: SettingID.captureSound, section: .general, group: "Feedback", title: "Play a sound after each capture",
                   defaultValue: .bool(true), control: .toggle, order: 0),
             .init(id: SettingID.soundName, section: .general, group: "Feedback", title: "Capture sound",
@@ -298,8 +307,8 @@ enum AppSettings {
                   defaultValue: .string(FilenameTemplate.defaultTemplate), control: .text(placeholder: FilenameTemplate.defaultTemplate),
                   order: 1),
             .init(id: SettingID.format, section: .output, group: "Format", title: "Image format",
-                  defaultValue: .string("png"), control: .choice([.init("png", "PNG"), .init("jpeg", "JPEG"), .init("tiff", "TIFF")]), order: 0),
-            .init(id: SettingID.jpegQuality, section: .output, group: "Format", title: "JPEG quality",
+                  defaultValue: .string("png"), control: .choice(ImageFileFormat.available.map { .init($0.rawValue, $0.displayName) }), order: 0),
+            .init(id: SettingID.jpegQuality, section: .output, group: "Format", title: "Quality (JPEG, HEIC, AVIF)",
                   defaultValue: .double(0.9), control: .slider(0.3...1.0, step: 0.05), order: 1),
         ]
 
@@ -371,12 +380,26 @@ enum AppSettings {
         ]
 
         let recognition = "Text recognition (OCR)"
-        let languages = TextReadingOptions.supportedLanguages().map { code in
+        let supported = TextReadingOptions.supportedLanguages()
+        var languages = supported.map { code in
             SettingDefinition.Choice(code, Locale.current.localizedString(forIdentifier: code) ?? code)
         }
+        // Urdu is written in the Arabic script: the Arabic reader gets its words, with some letters read as Arabic ones.
+        // Exactly, when the optional Tesseract reader is installed; otherwise as an approximation.
+        languages.append(.init(TextReadingOptions.urduIdentifier,
+                               TesseractEngine.canRead("ur") ? "Urdu" : "Urdu (approximate: read as Arabic)"))
+        // Scripts Apple's reader lacks are read by Tesseract. They are listed either way, so it is clear what is possible.
+        for (code, name) in [("bn", "Bengali"), ("hi", "Hindi"), ("si", "Sinhala"), ("ta", "Tamil")]
+        where !supported.contains(where: { $0.hasPrefix(code + "-") }) {
+            languages.append(.init(code, TesseractEngine.canRead(code) ? name : "\(name) (needs Tesseract)"))
+        }
+        languages.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        // Say plainly what this Mac cannot read, rather than let a user wonder why a picture gives nothing.
+        let unsupported = TextReadingOptions.unsupportedWishes(supported: supported).filter { !TesseractEngine.canRead($0.code) }.map(\.name)
+        let limits = unsupported.isEmpty ? "" : " To read \(unsupported.joined(separator: ", ")), run scripts/install-ocr-languages.sh once (it adds the open-source Tesseract reader; everything stays on this Mac)."
         defs += [
             .init(id: TextReadingSetting.language, section: .editor, group: recognition, title: "Language",
-                  help: "Automatic suits most pictures. Choose a language if its text is misread.",
+                  help: "Automatic suits most pictures, including Thai, Arabic and Malay. Choose a language if its text is misread." + limits,
                   defaultValue: .string(""), control: .choice([.init("", "Automatic")] + languages), order: 0),
             .init(id: TextReadingSetting.keepsLineBreaks, section: .editor, group: recognition, title: "Keep line breaks",
                   help: "On: copied text has the same lines as the picture. Off: the lines of each paragraph are joined.",

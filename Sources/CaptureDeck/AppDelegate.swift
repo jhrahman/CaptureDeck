@@ -7,6 +7,8 @@ import EditorUI
 import Platform
 import Settings
 import SettingsUI
+import SwiftUI
+import Updates
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -18,8 +20,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: CapturePanelController!
     private var editor: EditorStore!
     private var settingsWindow: SettingsWindowController!
+    private var updates: UpdateController?
     private var statusItem: StatusItemController!
     private var subscriptions = Set<AnyCancellable>()
+
+    /// Double-clicking a picture or an editable project (.deck) in Finder, or dropping one on the app, opens it in the editor.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        editor.open(urls: urls)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Composition root. Capture modes are registered here; hotkeys, menu items, panel buttons and
@@ -46,8 +54,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.textDelivery = TextCaptureDelivery(store: store)
         recording = RecordingCoordinator(store: store, selector: overlay)
         recording.isScreenshotRunning = { [weak coordinator] in coordinator?.isCapturing ?? false }
-        settingsWindow = SettingsWindowController(store: store)
+        // Updates: needs the editor and recording to know when nothing would be lost by restarting, so it is made after them.
+        settingsWindow = SettingsWindowController(store: store, customControls: ["updates": { [weak self] in self?.updates?.settingsRow() ?? AnyView(EmptyView()) }])
         editor = EditorStore(settings: store)
+        updates = UpdateController(store: store, canRestartNow: { [weak self] in
+            guard let self else { return false }
+            // Idle: no recording, no open editor, no capture under way, and Settings is not open.
+            return self.recording?.isActive != true && self.coordinator?.isCapturing != true && !self.editor.hasOpenEditors
+                && self.settingsWindow?.isVisible != true
+        })
         editor.openSettings = { [weak self] in self?.settingsWindow.show() }
 
         appearance.set(AppearancePreference(rawValue: store.string(SettingID.appearance)) ?? .system)
@@ -97,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.bind(settingID: SettingID.togglePanelHotkey) { [panel] in panel?.toggle() }
         hotkeys.start()
 
+        updates?.start()
         panel.showAtLaunch(minimized: store.bool(SettingID.startMinimized))
         recording.recoverUnsaved()
 
@@ -110,6 +126,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// A running recording is closed properly before quitting, never cut off.
+    func applicationWillTerminate(_ notification: Notification) { updates?.willTerminate() }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard recording?.isActive == true else { return .terminateNow }
         Task {

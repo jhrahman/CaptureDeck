@@ -25,6 +25,8 @@ let package = Package(
         .target(name: "Platform", dependencies: ["CoreModels"]),
         // Settings registry and typed store: the only code that touches UserDefaults. Features read values through it.
         .target(name: "Settings", dependencies: ["CoreModels"]),
+        // Checking GitHub for a newer release, proving the download is genuine, and swapping it in. Foundation only.
+        .target(name: "Updates"),
         // The tabbed Settings window, generated from the registry.
         .target(name: "SettingsUI", dependencies: ["Settings", "CoreModels", "DesignSystem", "Platform"]),
         // Editor document model, image operations, commands (undo/redo). No UI.
@@ -34,8 +36,9 @@ let package = Package(
         // App shell and composition root.
         .executableTarget(
             name: "CaptureDeck",
-            dependencies: ["CoreModels", "CaptureEngine", "Platform", "DesignSystem", "EditorUI", "Settings", "SettingsUI", "RecordingEngine", "RecordingUI"]
+            dependencies: ["CoreModels", "CaptureEngine", "Platform", "DesignSystem", "EditorUI", "Settings", "SettingsUI", "RecordingEngine", "RecordingUI", "Updates"]
         ),
+        .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
         .testTarget(name: "CoreModelsTests", dependencies: ["CoreModels"]),
         .testTarget(name: "DesignSystemTests", dependencies: ["DesignSystem"]),
         .testTarget(name: "CaptureEngineTests", dependencies: ["CaptureEngine", "CoreModels"]),

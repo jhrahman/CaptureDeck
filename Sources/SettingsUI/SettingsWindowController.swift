@@ -12,14 +12,21 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     private static let defaultSize = NSSize(width: 900, height: 660)
     private static let minimumSize = NSSize(width: 820, height: 580)
 
-    public init(store: SettingsStore) {
+    private let customControls: [String: () -> AnyView]
+
+    /// `customControls` supplies the views of any `.custom` settings, by name.
+    public init(store: SettingsStore, customControls: [String: () -> AnyView] = [:]) {
         self.store = store
+        self.customControls = customControls
         super.init()
     }
 
+    /// Whether the Settings window is on screen now.
+    public var isVisible: Bool { window?.isVisible == true }
+
     public func show() {
         if window == nil {
-            let host = NSHostingController(rootView: SettingsView(store: store))
+            let host = NSHostingController(rootView: SettingsView(store: store, customControls: customControls))
             let window = NSWindow(contentViewController: host)
             window.title = "CaptureDeck Settings"
             // The sidebar runs the full height, under the close buttons; the title is kept for the window menu and VoiceOver.

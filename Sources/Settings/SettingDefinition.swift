@@ -57,6 +57,8 @@ public struct SettingDefinition: Sendable, Identifiable {
         case sizeList
         /// Stored state that is not shown in the window (last used size, "already asked" flags...).
         case hidden
+        /// A row whose control the app supplies (the update status and its button). Nothing is stored for it.
+        case custom(String)
     }
 
     /// Stable key (also the UserDefaults key). Never rename one without a migration.
