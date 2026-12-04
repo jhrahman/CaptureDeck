@@ -30,19 +30,19 @@ final class ShapeDragTool: EditorTool {
         start = point
         current = point
         style = context.style
-        snap = NSEvent.modifierFlags.contains(.shift)
+        snap = Keys.current.contains(.shift)
     }
 
     func mouseDragged(to point: CGPoint, context: ToolContext) {
         guard start != nil else { return }
         current = point
-        snap = NSEvent.modifierFlags.contains(.shift)
+        snap = Keys.current.contains(.shift)
     }
 
     func mouseUp(at point: CGPoint, context: ToolContext) {
         defer { start = nil }
         guard let start else { return }
-        let shape = make(start, point, NSEvent.modifierFlags.contains(.shift))
+        let shape = make(start, point, Keys.current.contains(.shift))
         let box = shape.geometryBounds
         guard max(box.width, box.height) >= 3 else { return }              // a stray click draws nothing
         context.document.addAnnotation(Annotation(shape: shape, style: style))
@@ -104,7 +104,7 @@ class FreehandTool: EditorTool {
     private var stabilizer = StrokeSmoothing.Stabilizer(start: .zero)
     private var style = AnnotationStyle.default
     /// Whether Shift is held (replaceable in tests).
-    var shiftHeld: () -> Bool = { NSEvent.modifierFlags.contains(.shift) }
+    var shiftHeld: () -> Bool = { Keys.current.contains(.shift) }
 
     init(_ descriptor: EditorToolDescriptor, undoName: String? = nil, makeShape: @escaping ([CGPoint]) -> any AnnotationShape) {
         self.descriptor = descriptor
@@ -219,7 +219,11 @@ final class PointerTool: EditorTool {
         case tail(original: Annotation, index: Int)
         case moving(from: CGPoint, originals: [Annotation])
         case resizing(handle: SelectionHandle, startBounds: CGRect, originals: [Annotation])
+        case rotating(original: Annotation)
+        case movingLabel(original: Annotation, from: CGPoint)
     }
+    /// How far above the box the turn handle sits, in screen points.
+    static let rotationReach: CGFloat = 26
     private var state = State.idle
     /// The rubber band while dragging on empty space.
     private var band: CGRect?
@@ -246,7 +250,32 @@ final class PointerTool: EditorTool {
         guard let bounds = context.document.selectedAnnotationBounds else { return nil }
         let selected = context.document.selectedAnnotations
         if selected.count == 1, selected[0].shape.handlesReplaceBounds { return nil }
-        return RectSelectionEditing.handleHit(rect: bounds, point: point, tolerance: context.imagePixels(forScreenPoints: 7))
+        let tolerance = context.imagePixels(forScreenPoints: 7)
+        // One turned object is resized along its own edges: its handles are where they show on the turned box.
+        if selected.count == 1, selected[0].isRotated { return ObjectTransform.handle(at: point, of: selected[0], tolerance: tolerance) }
+        return RectSelectionEditing.handleHit(rect: bounds, point: point, tolerance: tolerance)
+    }
+
+    /// A measurement whose label is under the pointer: the label can be dragged on its own, away from the ruler.
+    private func labelUnder(_ point: CGPoint, context: ToolContext) -> Annotation? {
+        let slop = context.imagePixels(forScreenPoints: 3)
+        return context.document.annotations.last { annotation in
+            guard let ruler = annotation.shape as? MeasureShape else { return false }
+            return ruler.labelRect(style: annotation.style).insetBy(dx: -slop, dy: -slop).contains(point)
+        }
+    }
+
+    /// The selected object, when it is the only one and can be turned: the turn handle belongs to it.
+    private func turnable(_ context: ToolContext) -> Annotation? {
+        let selected = context.document.selectedAnnotations
+        guard selected.count == 1, selected[0].shape.supportsRotation else { return nil }
+        return selected[0]
+    }
+
+    private func rotationHandle(at point: CGPoint, context: ToolContext) -> Annotation? {
+        guard let annotation = turnable(context) else { return nil }
+        let spot = ObjectTransform.rotationHandle(of: annotation, distance: context.imagePixels(forScreenPoints: Self.rotationReach))
+        return hypot(point.x - spot.x, point.y - spot.y) <= context.imagePixels(forScreenPoints: 9) ? annotation : nil
     }
 
     /// A shape's own handle (a bubble's tail tip) under the pointer: only when exactly one object is selected.
@@ -262,7 +291,19 @@ final class PointerTool: EditorTool {
 
     /// True when the point is on a handle of the selected object, or on the object itself, so any drawing tool can hand the gesture over.
     func grabs(_ point: CGPoint, context: ToolContext) -> Bool {
-        extraHandle(at: point, context: context) != nil || handle(at: point, context: context) != nil || objectBody(at: point, context: context)
+        extraHandle(at: point, context: context) != nil || rotationHandle(at: point, context: context) != nil
+            || labelUnder(point, context: context) != nil
+            || handle(at: point, context: context) != nil || objectBody(at: point, context: context)
+    }
+
+    /// Whether the point is inside the box of an object that is already selected (a line is aimed by its ends, so not those). Dragging
+    /// there moves the object, even when it is an unfilled shape that would otherwise let the press fall through to what is underneath.
+    private func insideSelectedBody(_ point: CGPoint, context: ToolContext) -> Bool {
+        let tolerance = context.imagePixels(forScreenPoints: 3)
+        return context.document.selectedAnnotations.contains { annotation in
+            guard !annotation.shape.handlesReplaceBounds else { return false }
+            return annotation.bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(annotation.unrotated(point))
+        }
     }
 
     /// Shapes that cover an area of the picture (effects). Their whole surface can't be a grab target, or the user could
@@ -275,6 +316,7 @@ final class PointerTool: EditorTool {
     private func objectBody(at point: CGPoint, context: ToolContext) -> Bool {
         let document = context.document
         let tolerance = context.imagePixels(forScreenPoints: 5)
+        if insideSelectedBody(point, context: context) { return true }
         if let hit = document.annotation(at: point, tolerance: tolerance), !Self.areaEffects.contains(hit.shape.shapeType) { return true }
         for annotation in document.annotations.reversed() where Self.areaEffects.contains(annotation.shape.shapeType) {
             let box = annotation.bounds
@@ -287,7 +329,8 @@ final class PointerTool: EditorTool {
     }
 
     func cursor(at point: CGPoint, context: ToolContext) -> NSCursor {
-        if extraHandle(at: point, context: context) != nil { return .crosshair }
+        if extraHandle(at: point, context: context) != nil || rotationHandle(at: point, context: context) != nil { return .crosshair }
+        if labelUnder(point, context: context) != nil { return .openHand }
         if let handle = handle(at: point, context: context) {
             switch handle {
             case .left, .right: return .resizeLeftRight
@@ -304,13 +347,27 @@ final class PointerTool: EditorTool {
             state = .tail(original: hit.annotation, index: hit.index)
             return
         }
+        if extraHandle(at: point, context: context) == nil, let owner = labelUnder(point, context: context) {
+            document.selectAnnotations([owner.id])
+            state = .movingLabel(original: owner, from: point)
+            return
+        }
+        if let turning = rotationHandle(at: point, context: context) {
+            state = .rotating(original: turning)
+            return
+        }
         if let handle = handle(at: point, context: context), let bounds = document.selectedAnnotationBounds {
             state = .resizing(handle: handle, startBounds: bounds, originals: document.selectedAnnotations)
             return
         }
-        guard let hit = document.annotation(at: point, tolerance: context.imagePixels(forScreenPoints: 5)) else {
+        let found = document.annotation(at: point, tolerance: context.imagePixels(forScreenPoints: 5))
+        if found == nil, insideSelectedBody(point, context: context), !Keys.current.contains(.shift) {
+            state = .moving(from: point, originals: document.selectedAnnotations)       // inside the selected shape: pick it up
+            return
+        }
+        guard let hit = found else {
             // Empty space: drag to rubber-band several objects. Shift keeps the current selection and adds to it.
-            let keep = NSEvent.modifierFlags.contains(.shift) ? document.selectedAnnotationIDs : []
+            let keep = Keys.current.contains(.shift) ? document.selectedAnnotationIDs : []
             if keep.isEmpty { document.clearAnnotationSelection() }
             state = .marquee(from: point, additive: keep)
             return
@@ -330,12 +387,17 @@ final class PointerTool: EditorTool {
                 return
             }
         }
-        if NSEvent.modifierFlags.contains(.shift) {                       // Shift-click adds to / removes from the selection
+        if Keys.current.contains(.shift) {                       // Shift-click adds to / removes from the selection
             var ids = document.selectedAnnotationIDs
             if let index = ids.firstIndex(of: hit.id) { ids.remove(at: index); document.selectAnnotations(ids); state = .idle; return }
             document.selectAnnotations(ids + [hit.id])
         } else if !document.selectedAnnotationIDs.contains(hit.id) {
             document.selectAnnotations([hit.id])
+        }
+        if Keys.current.contains(.option), descriptor.kind == .object {
+            // Option-drag copies the object: the copy is what gets dragged, the original stays where it was.
+            let copies = document.duplicateAnnotations(ids: document.selectedAnnotationIDs, offset: .zero)
+            if !copies.isEmpty { state = .moving(from: point, originals: document.selectedAnnotations); return }
         }
         state = .moving(from: point, originals: document.selectedAnnotations)
     }
@@ -347,19 +409,31 @@ final class PointerTool: EditorTool {
         case .marquee(let from, let keep):
             let rect = CGRect(x: min(from.x, point.x), y: min(from.y, point.y), width: abs(point.x - from.x), height: abs(point.y - from.y))
             band = rect
-            let inside = document.annotations.filter { $0.bounds.intersects(rect) }.map(\.id)
+            let inside = document.annotations.filter { $0.visualBounds.intersects(rect) }.map(\.id)
             document.selectAnnotations(keep + inside.filter { !keep.contains($0) })
         case .tail(let original, let index):
             var target = point
             // Shift snaps a line to 0°, 45°, 90°… around its other end.
-            if NSEvent.modifierFlags.contains(.shift), let line = original.shape as? LineShape {
+            if Keys.current.contains(.shift), let line = original.shape as? LineShape {
                 target = Self.snapped(point, around: index == 0 ? line.end : line.start)
             }
-            document.previewAnnotations([Annotation(id: original.id, shape: original.shape.movingHandle(index, to: target), style: original.style)])
+            document.previewAnnotations([Annotation(id: original.id, shape: original.shape.movingHandle(index, to: target), style: original.style, rotation: original.rotation)])
         case .moving(let from, let originals):
             let move = CGAffineTransform(translationX: (point.x - from.x).rounded(), y: (point.y - from.y).rounded())
             document.previewAnnotations(originals.map { $0.applying(move) })
+        case .movingLabel(let original, let from):
+            if let ruler = original.shape as? MeasureShape {
+                let moved = ruler.movingLabel(by: CGSize(width: point.x - from.x, height: point.y - from.y))
+                document.previewAnnotations([Annotation(id: original.id, shape: moved, style: original.style)])
+            }
+        case .rotating(let original):
+            let angle = ObjectTransform.angle(of: original, towards: point, snap: Keys.current.contains(.shift))
+            document.previewAnnotations([original.rotated(to: angle)])
         case .resizing(let handle, let start, let originals):
+            if originals.count == 1, originals[0].isRotated {
+                document.previewAnnotations([ObjectTransform.resized(originals[0], handle: handle, pointer: point, keepProportions: Keys.current.contains(.shift))])
+                return
+            }
             let delta = CGSize(width: point.x - handle.anchor(in: start).x, height: point.y - handle.anchor(in: start).y)
             let target = RectSelectionEditing.dragged(start, handle: handle, by: delta, within: Self.huge)
             let transform = RectSelectionEditing.transform(from: start, to: target)
@@ -374,6 +448,8 @@ final class PointerTool: EditorTool {
         case .tail(let original, _): context.document.commitAnnotationEdit(from: [original], name: "Move Tail")
         case .moving(_, let originals): context.document.commitAnnotationEdit(from: originals, name: "Move")
         case .resizing(_, _, let originals): context.document.commitAnnotationEdit(from: originals, name: "Resize")
+        case .rotating(let original): context.document.commitAnnotationEdit(from: [original], name: "Rotate")
+        case .movingLabel(let original, _): context.document.commitAnnotationEdit(from: [original], name: "Move Label")
         }
     }
 
@@ -389,7 +465,7 @@ final class PointerTool: EditorTool {
         case 123, 124, 125, 126:                                          // arrows nudge the selection
             let selected = document.selectedAnnotations
             guard !selected.isEmpty else { return false }
-            let step: CGFloat = event.modifierFlags.contains(.option) ? 10 : 1
+            let step: CGFloat = event.modifierFlags.contains(.option) || event.modifierFlags.contains(.shift) ? 10 : 1
             let dx: CGFloat = event.keyCode == 123 ? -step : (event.keyCode == 124 ? step : 0)
             let dy: CGFloat = event.keyCode == 126 ? -step : (event.keyCode == 125 ? step : 0)
             let move = CGAffineTransform(translationX: dx, y: dy)
@@ -400,23 +476,6 @@ final class PointerTool: EditorTool {
     }
 
     func deactivate() { state = .idle; band = nil }
-}
-
-extension SelectionHandle {
-    /// The point of `rect` this handle grabs (so a drag delta is measured from where the handle really is).
-    func anchor(in rect: CGRect) -> CGPoint {
-        switch self {
-        case .topLeft: CGPoint(x: rect.minX, y: rect.minY)
-        case .top: CGPoint(x: rect.midX, y: rect.minY)
-        case .topRight: CGPoint(x: rect.maxX, y: rect.minY)
-        case .right: CGPoint(x: rect.maxX, y: rect.midY)
-        case .bottomRight: CGPoint(x: rect.maxX, y: rect.maxY)
-        case .bottom: CGPoint(x: rect.midX, y: rect.maxY)
-        case .bottomLeft: CGPoint(x: rect.minX, y: rect.maxY)
-        case .left: CGPoint(x: rect.minX, y: rect.midY)
-        case .move: CGPoint(x: rect.midX, y: rect.midY)
-        }
-    }
 }
 
 // MARK: - Step numbers and letters

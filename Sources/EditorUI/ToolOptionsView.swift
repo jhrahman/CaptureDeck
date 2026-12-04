@@ -37,6 +37,15 @@ final class ToolOptionsModel: ObservableObject {
     /// A status line and an extra button supplied by the active tool (Hide Text: how many words were found, and Hide All).
     @Published var toolStatus: String?
     @Published var toolButton: (title: String, symbol: String)?
+    /// One line on what the active tool does, shown beside its name while nothing is selected.
+    @Published var toolHint = ""
+    /// Measure: the unit distances are shown in, and whether the scale has been calibrated.
+    @Published var isMeasureTool = false
+    @Published var measureUnit = MeasureUnit.px
+    @Published var measureIsCalibrated = false
+    @Published var isCalibrating = false
+    var onMeasureUnit: ((MeasureUnit) -> Void)?
+    var onSetScale: (() -> Void)?
 
     /// Called whenever the user changes something in the bar.
     var onStyleEdited: ((AnnotationStyle) -> Void)?
@@ -117,6 +126,9 @@ struct ToolOptionsView: View {
     private var controlsRow: some View {
         HStack(spacing: 10) {
             Text(model.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text)).lineLimit(1).fixedSize()
+            if !model.toolHint.isEmpty, model.selectionCount == 0 {
+                Text("·  \(model.toolHint)").font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted)).lineLimit(1).fixedSize()
+            }
             ForEach(model.properties, id: \.self) { control(for: $0) }
             toolExtras
         }
@@ -124,8 +136,27 @@ struct ToolOptionsView: View {
 
     /// What the active tool adds to the bar: a status line and a button (Hide Text).
     @ViewBuilder private var toolExtras: some View {
+        if model.isMeasureTool && model.selectionCount == 0 { measureControls }
         if let button = model.toolButton { actionButton(button.symbol, button.title) { model.onAction?(.toolButton) } }
         if let status = model.toolStatus { Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+    }
+
+    /// Measure: the unit, and the way to calibrate against something of known size.
+    private var measureControls: some View {
+        HStack(spacing: 6) {
+            Divider().frame(height: 16)
+            ForEach(MeasureUnit.allCases, id: \.self) { unit in
+                ChipButton(title: unit.title, selected: model.measureUnit == unit) { model.onMeasureUnit?(unit) }
+                    .help(unit == .px ? "Pixels of the picture"
+                          : (model.measureIsCalibrated ? "Show distances in \(unit.longName.lowercased())"
+                             : "Show distances in \(unit.longName.lowercased()), estimated from the screen. Use Set scale for an exact reading."))
+            }
+            Button { model.onSetScale?() } label: {
+                Label(model.isCalibrating ? "Now drag over something of known size" : "Set scale…", systemImage: "ruler").font(.system(size: 12))
+            }
+            .buttonStyle(.bordered).controlSize(.small)
+            .help("Draw over something whose real size you know (a ruler, a 100 mm card), then say how long it is.")
+        }
     }
 
     /// Pick Color: what was picked, its values to copy, and what to do with it next.

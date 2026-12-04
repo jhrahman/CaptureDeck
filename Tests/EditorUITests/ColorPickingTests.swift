@@ -34,7 +34,7 @@ struct ColorPickingTests {
         let ids = EditorToolRegistry.descriptors.map(\.id)
         let pick = try? #require(ids.firstIndex(of: "pickColor"))
         #expect(pick != nil && ids[(pick ?? 0) + 1] == "fill")
-        let keys = EditorToolRegistry.descriptors.map(\.key)
+        let keys = EditorToolRegistry.descriptors.map(\.key).filter { !$0.isEmpty }   // Adjust and Remove Background have no shortcut
         #expect(Set(keys).count == keys.count)
     }
 

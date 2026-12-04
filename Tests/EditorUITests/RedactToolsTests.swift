@@ -37,7 +37,7 @@ struct RedactToolsTests {
     @Test func bothToolsAreOnTheRibbonWithDistinctKeys() {
         let ids = EditorToolRegistry.descriptors.map(\.id)
         #expect(ids.contains("redactBrush") && ids.contains("hideText"))
-        let keys = EditorToolRegistry.descriptors.map(\.key)
+        let keys = EditorToolRegistry.descriptors.map(\.key).filter { !$0.isEmpty }   // Adjust and Remove Background have no shortcut
         #expect(Set(keys).count == keys.count)
     }
 

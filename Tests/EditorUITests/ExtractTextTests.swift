@@ -56,7 +56,7 @@ struct ExtractTextTests {
     }
 
     @Test func theToolIsOnTheRibbonWithItsOwnKey() {
-        let keys = EditorToolRegistry.descriptors.map(\.key)
+        let keys = EditorToolRegistry.descriptors.map(\.key).filter { !$0.isEmpty }   // Adjust and Remove Background have no shortcut
         #expect(EditorToolRegistry.extractText.key == "j" && Set(keys).count == keys.count)
         #expect(EditorToolRegistry.descriptors.contains { $0.id == "extractText" })
     }

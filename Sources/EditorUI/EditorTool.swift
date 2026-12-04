@@ -37,6 +37,10 @@ enum TextEditKind {
 protocol ToolHost: AnyObject {
     /// Opens the inline text editor over `rect` (image pixels). `annotationID` is set when editing existing text.
     func editText(annotationID: UUID?, rect: CGRect, text: String, style: AnnotationStyle, kind: TextEditKind)
+    /// What the Stamp tool places (chosen in the inspector).
+    var currentStamp: StampContent { get }
+    /// The Measure tool finished a calibration stroke: `pixels` long on the picture. The host asks what that length really is.
+    func calibrationMeasured(pixels: Double)
     /// The Eyedropper picked this colour (the editor shows it, with its values, in the properties bar).
     func pickedColor(_ color: RGBAColor)
     /// Extract Text read this from the picture because the user asked to copy it.
@@ -45,6 +49,8 @@ protocol ToolHost: AnyObject {
 
 extension ToolHost {
     func recognizedText(_ text: String) {}
+    var currentStamp: StampContent { .symbol("check") }
+    func calibrationMeasured(pixels: Double) {}
 }
 
 /// A tool the user can pick. Tools are added by registering them in `EditorToolRegistry`; the toolbar, the Tools menu,
@@ -115,6 +121,11 @@ public enum StyleProperty: String, Sendable, CaseIterable {
     case redaction
 }
 
+/// The panel that opens on the right of the picture for a tool that needs more room than the options bar.
+public enum InspectorPanel: String, Sendable, Equatable {
+    case adjust, beautify, autoRedact, stamps, removeBackground
+}
+
 public struct EditorToolDescriptor: Sendable, Identifiable, Equatable {
     public enum Kind: Sendable { case pixelSelection, object, draw }
 
@@ -132,10 +143,16 @@ public struct EditorToolDescriptor: Sendable, Identifiable, Equatable {
     public let propertyTitles: [StyleProperty: String]
     /// Color of the tool's icon in the toolbar and menus, so tools are easy to tell apart at a glance.
     public let iconColor: RGBAColor
+    /// One line on what the tool does, shown beside its name in the options bar.
+    public let hint: String
+    /// The right-hand panel this tool opens, if any.
+    public let inspector: InspectorPanel?
 
     init(id: String, title: String, symbol: String, key: String, kind: Kind = .pixelSelection,
          styleProperties: [StyleProperty] = [], defaultStyle: AnnotationStyle = .default, iconColor: String = "#8E9AAF",
-         propertyTitles: [StyleProperty: String] = [:]) {
+         propertyTitles: [StyleProperty: String] = [:], hint: String = "", inspector: InspectorPanel? = nil) {
+        self.hint = hint.isEmpty ? Self.defaultHints[id] ?? "" : hint
+        self.inspector = inspector
         self.propertyTitles = propertyTitles
         self.iconColor = RGBAColor(hex: iconColor) ?? .black
         self.id = id
@@ -146,6 +163,37 @@ public struct EditorToolDescriptor: Sendable, Identifiable, Equatable {
         self.styleProperties = styleProperties
         self.defaultStyle = defaultStyle
     }
+}
+
+extension EditorToolDescriptor {
+    /// One line on what each tool does, shown beside its name in the options bar.
+    static let defaultHints: [String: String] = [
+        "pointer": "Click an object to move, resize or turn it",
+        "selectRect": "Drag an area, then crop, copy or delete it",
+        "selectFreehand": "Draw around the part you want",
+        "rectangle": "Drag on the picture to draw",
+        "roundedRectangle": "Drag to draw a box with soft corners",
+        "ellipse": "Drag to draw, Shift for a circle",
+        "line": "Drag to draw, Shift to snap",
+        "arrow": "Drag from tail to tip",
+        "doubleArrow": "Drag to draw an arrow with two heads",
+        "pencil": "Draw freehand",
+        "highlighter": "Drag across text to mark it",
+        "fill": "Click an area to fill it",
+        "text": "Click to type",
+        "callout": "Drag to draw a bubble that points at something",
+        "ovalCallout": "Drag to draw a round bubble",
+        "step": "Click to add 1, 2, 3",
+        "stepLetter": "Click to add A, B, C",
+        "spotlight": "Dim everything except the area you draw",
+        "magnifier": "Drag to add a zoom lens",
+        "redactBrush": "Paint over private details",
+        "blur": "Drag over private info",
+        "pixelate": "Drag over private info",
+        "hideText": "Click the words you want to hide",
+        "extractText": "Drag over text to copy the words",
+        "pickColor": "Click any pixel to copy its color",
+    ]
 }
 
 public enum EditorToolRegistry {
@@ -247,20 +295,43 @@ public enum EditorToolRegistry {
         defaultStyle: AnnotationStyle(strokeColor: AnnotationStyle.defaultStroke, strength: 14),
         iconColor: "#A3E635", propertyTitles: [.strength: "Block size"])
 
+    public static let stamp = EditorToolDescriptor(
+        id: "stamp", title: "Stamp", symbol: "seal", key: "z", kind: .draw,
+        styleProperties: [.stroke, .fill, .fontSize, .width, .opacity],
+        defaultStyle: AnnotationStyle(strokeColor: AnnotationStyle.defaultStroke, fillColor: .clear, lineWidth: 4, fontSize: 64),
+        iconColor: "#F97316", propertyTitles: [.stroke: "Color", .fill: "Badge", .fontSize: "Size", .width: "Weight"],
+        hint: "Pick a stamp on the right, then click the picture", inspector: .stamps)
+    public static let measure = EditorToolDescriptor(
+        id: "measure", title: "Measure", symbol: "ruler", key: "⇧m", kind: .draw, styleProperties: [.stroke, .width, .fontSize],
+        defaultStyle: AnnotationStyle(strokeColor: RGBAColor(hex: "#1D87A9FF") ?? .black, lineWidth: 3, fontSize: 28),
+        iconColor: "#14B8A6", propertyTitles: [.stroke: "Color", .width: "Line", .fontSize: "Label"],
+        hint: "Drag between two points to read a distance")
+    public static let autoRedact = EditorToolDescriptor(
+        id: "autoRedact", title: "Auto-redact", symbol: "wand.and.stars", key: "⇧e", kind: .object,
+        iconColor: "#E11D48", hint: "Finds emails, faces and other private details for you", inspector: .autoRedact)
+    public static let adjust = EditorToolDescriptor(
+        id: "adjust", title: "Adjust", symbol: "slider.horizontal.3", key: "", kind: .object,
+        iconColor: "#8B5CF6", hint: "Brightness, contrast, saturation and sharpness", inspector: .adjust)
+    public static let removeBackground = EditorToolDescriptor(
+        id: "removeBackground", title: "Remove Background", symbol: "person.crop.circle.badge.minus", key: "", kind: .object,
+        iconColor: "#06B6D4", hint: "Cut out the main subject", inspector: .removeBackground)
+
     /// The ribbon's sections, left to right. Every tool appears in exactly one.
     public static let groups: [[EditorToolDescriptor]] = [
         [pointer],
         [rectangleSelect, freehandSelect],
         [rectangle, roundedRectangle, ellipse],
-        [line, arrow, doubleArrow, pencil],
-        [text, callout, ovalCallout, step, stepLetter],
-        [highlighter, redactBrush, hideText, extractText, pickColor, fill, blur, pixelate, spotlight, magnifier],
+        [line, arrow, doubleArrow, measure, pencil],
+        [text, callout, ovalCallout, step, stepLetter, stamp],
+        [highlighter, redactBrush, hideText, autoRedact, extractText, pickColor, fill, blur, pixelate, spotlight, magnifier],
+        [adjust, removeBackground],
     ]
 
     /// Which tool draws each kind of shape, so selecting a shape can show that tool's properties and names.
     static let toolForShapeType: [String: EditorToolDescriptor] = [
         "rectangle": rectangle, "ellipse": ellipse, "line": line, "pencil": pencil, "highlighter": highlighter,
         "text": text, "callout": callout, "step": step, "fill": fill, "blur": blur, "pixelate": pixelate, "redactBrush": redactBrush, "spotlight": spotlight, "magnifier": magnifier,
+        "stamp": stamp, "measure": measure,
     ]
 
     /// The properties that make sense for the selected shapes (the union, in the usual order) and their names.
@@ -301,15 +372,18 @@ public enum EditorToolRegistry {
             ShapeDragTool(line) { a, b, snap in LineShape(start: a, end: ShapeDragTool.end(a, b, snap: snap)) },
             ShapeDragTool(arrow) { a, b, snap in LineShape(start: a, end: ShapeDragTool.end(a, b, snap: snap)) },
             ShapeDragTool(doubleArrow) { a, b, snap in LineShape(start: a, end: ShapeDragTool.end(a, b, snap: snap)) },
+            MeasureTool(),
             PencilTool(),
             TextTool(),
             CalloutTool(callout, oval: false),
             CalloutTool(ovalCallout, oval: true),
             StepTool(step, letters: false),
             StepTool(stepLetter, letters: true),
+            StampTool(),
             ShapeDragTool(highlighter) { a, b, square in HighlighterShape(rect: ShapeDragTool.rect(a, b, square: square)) },
             RedactBrushTool(),
             HideTextTool(),
+            AutoRedactTool(),
             ExtractTextTool(),
             EyedropperTool(),
             FillTool(),
@@ -317,6 +391,8 @@ public enum EditorToolRegistry {
             ShapeDragTool(pixelate) { a, b, _ in PixelateShape(rect: ShapeDragTool.rect(a, b, square: false)) },
             ShapeDragTool(spotlight) { a, b, square in SpotlightShape(rect: ShapeDragTool.rect(a, b, square: square)) },
             ShapeDragTool(magnifier) { a, b, square in MagnifierShape(rect: ShapeDragTool.rect(a, b, square: square)) },
+            PanelTool(adjust),
+            CutoutTool(),
         ]
     }
 }

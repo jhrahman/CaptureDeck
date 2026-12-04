@@ -76,6 +76,8 @@ final class EyedropperTool: OverlayTool {
 
     func mouseUp(at point: CGPoint, context: ToolContext) {
         track(point, context: context)
+        // A fast click can beat the background preparation of the pixels (a very large picture): read them now rather than do nothing.
+        if sampler == nil { sampler = PixelSampler.shared(for: context.document.workingImage.cgImage); samplerPicture = ObjectIdentifier(context.document.workingImage.cgImage) }
         guard let color = sampler?.color(at: point) else { return }
         context.host?.pickedColor(color)
     }

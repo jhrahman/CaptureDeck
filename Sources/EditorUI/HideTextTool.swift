@@ -88,7 +88,7 @@ final class HideTextTool: OverlayTool {
         pressing = true
         lastPoint = point
         touched = []
-        wholeLines = NSEvent.modifierFlags.contains(.option) || context.clickCount >= 2
+        wholeLines = Keys.current.contains(.option) || context.clickCount >= 2
         if let index = wordIndex(at: point, context: context) { touch(index) }
         overlayChanged?()
     }

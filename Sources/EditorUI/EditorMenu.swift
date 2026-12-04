@@ -32,6 +32,8 @@ enum EditorMenu {
         add("Close Tab", to: file, action: #selector(NSWindow.performClose(_:)), key: "w")
         add("Save", to: file, action: Selector(("saveDocument:")), key: "s")
         add("Save As…", to: file, action: Selector(("saveDocumentAs:")), key: "s", modifiers: [.command, .shift])
+        add("Save Editable Project…", to: file, action: Selector(("saveProjectAs:")), key: "s", modifiers: [.command, .option])
+        add("Pin to Screen", to: file, action: Selector(("pinToScreen:")), key: "p", modifiers: [.command, .shift])
 
         let edit = submenu("Edit")
         add("Undo", to: edit, action: Selector(("performUndo:")), key: "z")
@@ -80,7 +82,7 @@ enum EditorMenu {
         // Tools: generated from the tool registry, with each tool's single-key shortcut shown.
         let tools = submenu("Tools")
         for descriptor in EditorToolRegistry.descriptors {
-            let item = NSMenuItem(title: "\(descriptor.title)  (\(descriptor.key.uppercased()))", action: Selector(("chooseTool:")), keyEquivalent: "")
+            let item = NSMenuItem(title: descriptor.key.isEmpty ? descriptor.title : "\(descriptor.title)  (\(descriptor.key.uppercased()))", action: Selector(("chooseTool:")), keyEquivalent: "")
             item.representedObject = descriptor.id
             item.image = ToolIcons.image(for: descriptor, pointSize: 13)
             tools.addItem(item)
@@ -90,6 +92,11 @@ enum EditorMenu {
         add("Zoom In", to: view, action: Selector(("zoomIn:")), key: "=")
         add("Zoom Out", to: view, action: Selector(("zoomOut:")), key: "-")
         add("Fit to Window", to: view, action: Selector(("zoomFit:")), key: "9")
+        view.addItem(.separator())
+        for (index, tab) in EditorTab.allCases.enumerated() {
+            add("\(tab.title) Tab", to: view, action: Selector(("showTab\(index):")), key: String(index + 1))
+        }
+        view.addItem(.separator())
         add("Actual Size", to: view, action: Selector(("zoomActual:")), key: "0")
 
         let window = submenu("Window")

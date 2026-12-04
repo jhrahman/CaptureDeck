@@ -15,6 +15,48 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     private let viewController: EditorViewController
     private var cancellables = Set<AnyCancellable>()
     private var closeConfirmed = false
+    private var popover: NSPopover?
+    private let anchors = TitleBarAnchors()
+    private var shareButton: NSView? { anchors.share }
+    private var saveMoreButton: NSView? { anchors.saveMore }
+    private var exportQuality: Double?
+    private var alsoSaveProject = false
+    private lazy var exportModel: ExportModel = {
+        let model = ExportModel(snapshot: { [unowned self] in self.editorDocument.exportImage() },
+                                currentFileURL: { [unowned self] in self.editorDocument.fileURL },
+                                path: { [unowned self] in
+                                    let folder = self.editorDocument.fileURL?.deletingLastPathComponent()
+                                        ?? self.editorDocument.projectURL?.deletingLastPathComponent() ?? self.store?.saveFolder
+                                    return ((folder?.path ?? "") as NSString).abbreviatingWithTildeInPath })
+        model.onSave = { [weak self] choice, quality, project in
+            switch choice {
+            case .image(let format): self?.quickSave(format: format, quality: quality, project: project)
+            case .project: self?.quickSaveProject()
+            case .pdf: self?.saveSearchablePDF(nil)
+            }
+        }
+        model.onSaveAs = { [weak self] choice, quality, project in
+            switch choice {
+            case .image(let format):
+                self?.exportQuality = quality; self?.alsoSaveProject = project
+                self?.saveAs(format: format) { _ in }
+            case .project: self?.saveProjectAs(nil)
+            case .pdf: self?.saveSearchablePDF(nil)
+            }
+        }
+        model.onShareSheet = { [weak self] _ in self?.showShareSheet() }
+        model.onReveal = { [weak self] in if let url = self?.editorDocument.fileURL { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
+        model.onCopyPath = { [weak self] in
+            guard let url = self?.editorDocument.fileURL else { return }
+            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url.path, forType: .string)
+            ToastView.show("Copied the file path", in: self?.window)
+        }
+        model.onCopyLink = { [weak self] url in
+            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url.absoluteString, forType: .string)
+            ToastView.show("Copied the link", in: self?.window)
+        }
+        return model
+    }()
 
     static let tabbingIdentifier = "app.capturedeck.editor"
 
@@ -37,6 +79,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         window.title = editorDocument.title
         window.center()
         super.init(window: window)
+        viewController.dragOutProvider = { [weak self] in self?.dragOutFile() }
         viewController.onShowText = { [weak self] text in self?.showRecognizedText(text) }
         viewController.onSavePDF = { [weak self] in self?.saveSearchablePDF(nil) }
         window.delegate = self
@@ -53,7 +96,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
 
         viewController.scrollView.onFilesDropped = { [weak self] urls in self?.store?.open(urls: urls) }
         editorDocument.$title.sink { [weak window] in window?.title = $0 }.store(in: &cancellables)
-        editorDocument.$fileURL.sink { [weak window] in window?.representedURL = $0 }.store(in: &cancellables)
+        editorDocument.$fileURL.combineLatest(editorDocument.$projectURL).sink { [weak window] image, project in window?.representedURL = project ?? image }.store(in: &cancellables)
         editorDocument.$undoNames.combineLatest(editorDocument.$redoNames).sink { [weak self] _ in
             self?.window?.isDocumentEdited = self?.editorDocument.isDirty ?? false
             self?.window?.toolbar?.validateVisibleItems()
@@ -70,6 +113,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     @objc func rotateLeft(_ sender: Any?) { editorDocument.apply(.rotate(quarterTurns: 3)) }
     @objc func flipHorizontal(_ sender: Any?) { editorDocument.apply(.flipHorizontal) }
     @objc func flipVertical(_ sender: Any?) { editorDocument.apply(.flipVertical) }
+    static func instancesRespond(toSelectorNamed name: String) -> Bool { instancesRespond(to: NSSelectorFromString(name)) }
+    @objc func showTab0(_ sender: Any?) { viewController.selectTab(.annotate) }
+    @objc func showTab1(_ sender: Any?) { viewController.selectTab(.redact) }
+    @objc func showTab2(_ sender: Any?) { viewController.selectTab(.image) }
+    @objc func showTab3(_ sender: Any?) { viewController.selectTab(.beautify) }
     @objc func zoomIn(_ sender: Any?) { viewController.scrollView.zoom(by: 1.25) }
     @objc func zoomOut(_ sender: Any?) { viewController.scrollView.zoom(by: 0.8) }
     @objc func zoomFit(_ sender: Any?) { viewController.scrollView.zoomToFit(animated: true) }
@@ -77,7 +125,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     /// Copies the selected area if there is one, otherwise the whole picture.
     @objc func copyImage(_ sender: Any?) {
-        let image = editorDocument.selectionImage() ?? editorDocument.flattenedImage()
+        let image = editorDocument.selectionImage() ?? editorDocument.exportImage()
         do {
             try ClipboardManager().copy(image)
             let px = image.pixelSize
@@ -89,6 +137,108 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
             }
             ToastView.show("\(what) to clipboard  ·  \(Int(px.width)) × \(Int(px.height))", in: window)
         } catch { NSSound.beep() }
+    }
+
+    // MARK: Pin, Share, Save menus
+
+    @objc func pinToScreen(_ sender: Any?) {
+        PinnedPicture.pin(editorDocument.selectionImage() ?? editorDocument.exportImage())
+        ToastView.show("Pinned · double-click it to close", symbol: "pin", in: window)
+    }
+
+    private func show(_ popoverContent: NSViewController, from anchor: NSView?) {
+        popover?.close()
+        guard let anchor else { return }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = popoverContent
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        self.popover = popover
+    }
+
+    @objc func showSaveMenu(_ sender: Any?) {
+        let host = NSHostingController(rootView: SaveMenuView(model: exportModel, close: { [weak self] in self?.popover?.close() }))
+        show(host, from: saveMoreButton)
+    }
+
+    @objc func showShareMenu(_ sender: Any?) {
+        exportModel.showImgbb = false
+        exportModel.uploadState = .idle
+        let host = NSHostingController(rootView: ShareMenuView(model: exportModel, close: { [weak self] in self?.popover?.close() }))
+        show(host, from: shareButton)
+    }
+
+    private func showShareSheet() {
+        guard let anchor = shareButton else { return }
+        let image = editorDocument.exportImage().cgImage
+        let items: [Any] = [editorDocument.fileURL ?? NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))]
+        NSSharingServicePicker(items: items).show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+    }
+
+    /// Saves into the Save folder with the chosen format, without asking where.
+    private func quickSave(format: ImageFileFormat, quality: Double, project: Bool) {
+        let folder = store?.saveFolder ?? FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0]
+        do {
+            let url = try FileSaver().save(editorDocument.exportImage(), to: folder, template: editorDocument.title, format: format, jpegQuality: quality)
+            editorDocument.fileURL = url
+            editorDocument.title = url.deletingPathExtension().lastPathComponent
+            editorDocument.markSaved()
+            window?.isDocumentEdited = false
+            if project { writeProject(next: url) }
+            ToastView.show("Saved \(url.lastPathComponent)" + (project ? " and its project" : ""), in: window)
+        } catch {
+            ToastView.show("Could not save to \(folder.lastPathComponent)", symbol: "exclamationmark.triangle", in: window)
+        }
+    }
+
+    /// Writes the editable project beside a saved picture (same name, `.deck`).
+    @discardableResult
+    private func writeProject(next url: URL) -> Bool {
+        do {
+            let project = url.deletingPathExtension().appendingPathExtension(ProjectFile.fileExtension)
+            try editorDocument.saveProject(to: project)
+            editorDocument.title = url.deletingPathExtension().lastPathComponent
+            return true
+        } catch { ToastView.show("Could not save the project", symbol: "exclamationmark.triangle", in: window); return false }
+    }
+
+    /// Saves the project without asking where: back to its own file, or into the Save folder the first time.
+    private func quickSaveProject() {
+        let target = editorDocument.projectURL
+            ?? EditorDocument.freeProjectURL(named: editorDocument.title, in: store?.saveFolder ?? FileManager.default.temporaryDirectory)
+        do {
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try editorDocument.saveProject(to: target)
+            window?.isDocumentEdited = false
+            ToastView.show("Saved project \(target.lastPathComponent)", symbol: "square.stack.3d.up", in: window)
+        } catch { ToastView.show("Could not save the project", symbol: "exclamationmark.triangle", in: window) }
+    }
+
+    @objc func saveProjectAs(_ sender: Any?) {
+        guard let window else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.init(filenameExtension: ProjectFile.fileExtension) ?? .data]
+        panel.nameFieldStringValue = "\(editorDocument.title).\(ProjectFile.fileExtension)"
+        panel.directoryURL = editorDocument.projectURL?.deletingLastPathComponent() ?? store?.saveFolder
+        panel.canCreateDirectories = true
+        panel.message = "An editable project keeps every annotation as an object you can change later."
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url, let self else { return }
+            do {
+                try self.editorDocument.saveProject(to: url)
+                self.window?.isDocumentEdited = false
+                ToastView.show("Saved project \(url.lastPathComponent)", in: self.window)
+            } catch { ToastView.show("Could not save the project", symbol: "exclamationmark.triangle", in: self.window) }
+        }
+    }
+
+    /// A temporary PNG of the finished picture, for dragging out of the editor.
+    func dragOutFile() -> URL? {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("capturedeck-drag", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("\(editorDocument.title).png")
+        guard let data = try? FileSaver().encodedData(editorDocument.exportImage(), format: .png) else { return nil }
+        return (try? data.write(to: url, options: .atomic)) != nil ? url : nil
     }
 
     // MARK: Resize, canvas size, rotate by angle (dialogs)
@@ -187,7 +337,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     @objc func bringObjectsToFront(_ sender: Any?) { editorDocument.reorderAnnotations(ids: editorDocument.selectedAnnotationIDs, .toFront) }
     @objc func sendObjectsToBack(_ sender: Any?) { editorDocument.reorderAnnotations(ids: editorDocument.selectedAnnotationIDs, .toBack) }
 
-    @objc func selectEverything(_ sender: Any?) { editorDocument.selectAll() }
+    @objc func selectEverything(_ sender: Any?) {
+        if viewController.selectAllMeansObjects { viewController.selectAllObjects() } else { editorDocument.selectAll() }
+    }
     @objc func deselect(_ sender: Any?) { editorDocument.clearSelection() }
     @objc func cropToSelection(_ sender: Any?) { editorDocument.cropToSelection() }
     @objc func deleteSelectedArea(_ sender: Any?) { viewController.eraseArea() }
@@ -212,17 +364,22 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// Save writes to the file this editorDocument was last saved to; otherwise it asks where.
     /// (Files opened from disk are never overwritten silently: they go through Save As.)
     func save(completion: @escaping (Bool) -> Void) {
+        // A document opened from (or saved as) an editable project saves back to that project.
+        if editorDocument.projectURL != nil, editorDocument.fileURL == nil {
+            quickSaveProject()
+            return completion(!editorDocument.isDirty)
+        }
         if let url = editorDocument.fileURL { write(to: url, completion: completion) } else { saveAs(completion: completion) }
     }
 
-    func saveAs(completion: @escaping (Bool) -> Void) {
+    func saveAs(format preferred: ImageFileFormat? = nil, completion: @escaping (Bool) -> Void) {
         guard let window else { return completion(false) }
         let panel = NSSavePanel()
         panel.canCreateDirectories = true
         panel.nameFieldStringValue = editorDocument.title
         // Format picker, so the chosen file type (PNG / JPEG / TIFF) is always visible and changeable.
         let configuredFormat = store.flatMap { ImageFileFormat(rawValue: $0.settings.string("capture.format")) }
-        let picker = FormatPicker(panel: panel, initial: editorDocument.fileURL.flatMap { ImageFileFormat(fileExtension: $0.pathExtension) } ?? configuredFormat ?? .png)
+        let picker = FormatPicker(panel: panel, initial: preferred ?? editorDocument.fileURL.flatMap { ImageFileFormat(fileExtension: $0.pathExtension) } ?? configuredFormat ?? .png)
         panel.accessoryView = picker.view
         panel.isExtensionHidden = false
         // Starts in the file's own folder, else in the "Save folder" from Settings > Output (when it exists), else Pictures.
@@ -241,7 +398,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     private func write(to url: URL, completion: (Bool) -> Void) {
         let format = ImageFileFormat(fileExtension: url.pathExtension) ?? .png
         do {
-            try FileSaver().write(editorDocument.flattenedImage(), to: url, format: format)
+            try FileSaver().write(editorDocument.exportImage(), to: url, format: format, jpegQuality: exportQuality ?? format.defaultQuality)
+            if alsoSaveProject { writeProject(next: url) }
+            exportQuality = nil; alsoSaveProject = false
             editorDocument.fileURL = url
             editorDocument.title = url.deletingPathExtension().lastPathComponent
             editorDocument.markSaved()
@@ -290,7 +449,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         return false
     }
 
-    func windowWillClose(_ notification: Notification) { store?.controllerDidClose(self) }
+    func windowWillClose(_ notification: Notification) {
+        popover?.close()
+        // The picture made for dragging out is only needed while the editor is open.
+        try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("capturedeck-drag", isDirectory: true))
+        store?.controllerDidClose(self)
+    }
 
     // MARK: Validation
 
@@ -347,21 +511,37 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         .init(id: .zoomIn, label: "Zoom In", symbols: ["plus.magnifyingglass"], color: ToolIcons.zoom, action: #selector(zoomIn(_:))),
         .init(id: .zoomFit, label: "Fit to Window", symbols: ["arrow.up.left.and.down.right.magnifyingglass", "rectangle.expand.vertical"], color: ToolIcons.zoom, action: #selector(zoomFit(_:))),
         .init(id: .zoomActual, label: "Actual Size", symbols: ["1.magnifyingglass"], color: ToolIcons.zoom, action: #selector(zoomActual(_:))),
+        .init(id: .pin, label: "Pin", symbols: ["pin"], color: ToolIcons.copy, action: #selector(pinToScreen(_:))),
+        .init(id: .share, label: "Share", symbols: ["square.and.arrow.up"], color: ToolIcons.copy, action: #selector(showShareMenu(_:))),
+        .init(id: .saveMore, label: "More ways to save", symbols: ["chevron.down"], color: ToolIcons.save, action: #selector(showSaveMenu(_:))),
         .init(id: .copy, label: "Copy", symbols: ["doc.on.doc"], color: ToolIcons.copy, action: #selector(copyImage(_:))),
         .init(id: .save, label: "Save", symbols: ["square.and.arrow.down"], color: ToolIcons.save, action: #selector(saveDocument(_:))),
     ]
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         // Zoom lives in the pill at the bottom right of the picture (and the View menu), so the title bar stays calm.
-        [.undo, .redo, .space, .cropSelection, .rotateLeft, .rotateRight, .flipH, .flipV, .flexibleSpace, .copy, .save]
+        [.undo, .redo, .flexibleSpace, .actions]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [.zoomOut, .zoomIn, .zoomFit, .zoomActual]
+        toolbarDefaultItemIdentifiers(toolbar) + [.cropSelection, .rotateLeft, .rotateRight, .flipH, .flipV, .zoomOut, .zoomIn, .zoomFit, .zoomActual]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        if identifier == .actions {
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.label = "Actions"
+            item.paletteLabel = "Copy, Pin, Share and Save"
+            let host = NSHostingView(rootView: TitleBarActions(
+                anchors: anchors,
+                copy: { [weak self] in self?.copyImage(nil) }, pin: { [weak self] in self?.pinToScreen(nil) },
+                share: { [weak self] in self?.showShareMenu(nil) }, save: { [weak self] in self?.saveDocument(nil) },
+                saveMore: { [weak self] in self?.showSaveMenu(nil) }))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            item.view = host
+            return item
+        }
         guard let entry = Self.entries.first(where: { $0.id == identifier }) else { return nil }
         let item = NSToolbarItem(itemIdentifier: identifier)
         item.label = entry.label
@@ -404,7 +584,11 @@ private extension NSToolbarItem.Identifier {
     static let zoomIn = Self("zoomIn")
     static let zoomFit = Self("zoomFit")
     static let zoomActual = Self("zoomActual")
+    static let actions = Self("actions")
     static let copy = Self("copy")
+    static let pin = Self("pin")
+    static let share = Self("share")
+    static let saveMore = Self("saveMore")
     static let save = Self("save")
 }
 
@@ -421,8 +605,8 @@ private final class FormatPicker: NSObject {
         self.panel = panel
         self.format = initial
         super.init()
-        for format in ImageFileFormat.allCases { popup.addItem(withTitle: format.displayName) }
-        popup.selectItem(at: ImageFileFormat.allCases.firstIndex(of: initial) ?? 0)
+        for format in ImageFileFormat.available { popup.addItem(withTitle: format.displayName) }
+        popup.selectItem(at: ImageFileFormat.available.firstIndex(of: initial) ?? 0)
         popup.target = self
         popup.action = #selector(changed)
         let label = NSTextField(labelWithString: "Format:")
@@ -440,7 +624,7 @@ private final class FormatPicker: NSObject {
     }
 
     @objc private func changed() {
-        format = ImageFileFormat.allCases[max(popup.indexOfSelectedItem, 0)]
+        format = ImageFileFormat.available[max(popup.indexOfSelectedItem, 0)]
         apply()
     }
 

@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import CoreModels
 import DesignSystem
 import EditorEngine
@@ -9,12 +10,21 @@ import EditorEngine
 final class CanvasView: NSView {
     var image: CGImage? {
         didSet {
-            hasTransparency = image.map(Self.hasTransparentPixels) ?? false
+            if !keepsTransparencyState { hasTransparency = image.map(Self.hasTransparentPixels) ?? false }
             setFrameSize(NSSize(width: image?.width ?? 0, height: image?.height ?? 0))
             needsDisplay = true
         }
     }
     private var hasTransparency = false
+    private var keepsTransparencyState = false
+
+    /// Swaps in a picture that has the same transparency as the one shown (an adjustment changes colours, never see-through
+    /// areas), so the whole picture is not scanned again for every step of a slider.
+    func replaceImageKeepingTransparency(_ new: CGImage) {
+        keepsTransparencyState = true
+        image = new
+        keepsTransparencyState = false
+    }
 
     /// The selected area (image pixels) drawn over the picture, and what to do with the mouse and keys.
     var selection: EditorSelection? {
@@ -80,10 +90,15 @@ final class CanvasView: NSView {
         tool.descriptor.kind == .draw && !(tool is FreehandTool) && !(tool is HideTextTool) && !(tool is EyedropperTool) && !(tool is ExtractTextTool)
     }
 
+    /// Any drawing tool can pick up an object, even the freehand ones, when ⌘ is held: the hand cursor shows where.
+    static func grabs(tool: any EditorTool, flags: NSEvent.ModifierFlags) -> Bool {
+        allowsGrabbing(from: tool) || (tool.descriptor.kind == .draw && flags.contains(.command))
+    }
+
     /// With a colour tool active, holding Option turns the pointer into an eyedropper: click to pick a colour from the picture
     /// without leaving the tool. (Not Hide Text, where Option already means "the whole line".)
     private var optionPicking: Bool {
-        guard NSEvent.modifierFlags.contains(.option), let tool = activeTool, tool.descriptor.kind == .draw, !(tool is HideTextTool),
+        guard Keys.current.contains(.option), let tool = activeTool, tool.descriptor.kind == .draw, !(tool is HideTextTool),
               !(tool is EyedropperTool) else { return false }
         return tool.descriptor.styleProperties.contains(.stroke)
     }
@@ -97,19 +112,28 @@ final class CanvasView: NSView {
         if let lastPointer {                                   // the magnifier appears or goes away as Option is pressed or released
             setNeedsDisplay(ColorLoupe.area(around: lastPointer, unit: pickingUnit, bounds: bounds).union(CGRect(origin: lastPointer, size: .zero).insetBy(dx: -4, dy: -4)))
         }
-        if let window, let point = window.mouseLocationOutsideOfEventStream as NSPoint? {
-            let local = convert(point, from: nil)
-            if bounds.contains(local) { (optionPicking ? EyedropperCursor.cursor : NSCursor.arrow).set() }
-        }
+        refreshCursor()
     }
 
-    private func updateCursor(_ event: NSEvent) {
+    /// Shows the right cursor for where the pointer is now (also when a key such as ⌘ or Option was just pressed).
+    private func refreshCursor() {
+        guard let window, let tool = activeTool, let context = toolContext?() else { return }
+        let local = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        guard bounds.contains(local) else { return }
         if optionPicking { EyedropperCursor.cursor.set(); return }
-        guard let tool = activeTool, let context = toolContext?() else { return }
-        let point = imagePoint(event)
-        if Self.allowsGrabbing(from: tool), direct.grabs(point, context: context) { direct.cursor(at: point, context: context).set(); return }
-        tool.cursor(at: point, context: context).set()
+        if Self.grabs(tool: tool, flags: Keys.current), direct.grabs(local, context: context) { direct.cursor(at: local, context: context).set(); return }
+        tool.cursor(at: local, context: context).set()
     }
+
+    /// The cursor for `point`: a hand over anything that can be picked up, otherwise the tool's own.
+    func cursor(at point: CGPoint, flags: NSEvent.ModifierFlags) -> NSCursor? {
+        if optionPicking { return EyedropperCursor.cursor }
+        guard let tool = activeTool, let context = toolContext?() else { return nil }
+        if Self.grabs(tool: tool, flags: flags), direct.grabs(point, context: context) { return direct.cursor(at: point, context: context) }
+        return tool.cursor(at: point, context: context)
+    }
+
+    private func updateCursor(_ event: NSEvent) { cursor(at: imagePoint(event), flags: event.modifierFlags)?.set() }
 
     override func cursorUpdate(with event: NSEvent) { updateCursor(event) }
     override func mouseMoved(with event: NSEvent) {
@@ -159,9 +183,10 @@ final class CanvasView: NSView {
             if let color = pixelSampler()?.color(at: point) { onPickColor?(color) }
             return
         }
-        if Self.allowsGrabbing(from: tool), direct.grabs(point, context: context) {
+        if Self.grabs(tool: tool, flags: event.modifierFlags), direct.grabs(point, context: context) {
             gestureTool = direct
             direct.mouseDown(at: point, context: context)
+            NSCursor.closedHand.set()                            // the object is in hand
             return
         }
         gestureTool = nil
@@ -189,6 +214,7 @@ final class CanvasView: NSView {
         guard let tool = gestureTool ?? activeTool, let context = toolContext?() else { return }
         let before = lastPreviewRect
         let overlayBefore = (tool as? OverlayTool)?.overlayRect
+        if gestureTool === direct { NSCursor.closedHand.set() }
         tool.mouseDragged(to: imagePoint(event), context: context)
         if let overlay = tool as? OverlayTool, overlay.overlayRect != nil || overlayBefore != nil, previewRect() == nil {
             invalidateOverlay(before: overlayBefore, overlay: overlay)
@@ -304,16 +330,27 @@ final class CanvasView: NSView {
 
     private func drawObjectSelection(in context: CGContext) {
         let chosen = annotations.filter { selectedAnnotationIDs.contains($0.id) }
-        guard var union = chosen.first?.bounds else { return }
+        guard var union = chosen.first?.visualBounds else { return }
         let unit = 1 / max(enclosingScrollView?.magnification ?? 1, 0.0001)      // image pixels per screen point
+        let blue = CGColor(red: 0.2, green: 0.5, blue: 1, alpha: 1)
         context.saveGState()
         context.setLineWidth(unit)
         for annotation in chosen {
-            let box = annotation.bounds.insetBy(dx: -CGFloat(annotation.style.lineWidth) / 2, dy: -CGFloat(annotation.style.lineWidth) / 2)
-            union = union.union(annotation.bounds)
-            context.setStrokeColor(CGColor(red: 0.2, green: 0.5, blue: 1, alpha: 1))
+            let pad = CGFloat(annotation.style.lineWidth) / 2
+            union = union.union(annotation.visualBounds)
+            context.setStrokeColor(blue)
             context.setLineDash(phase: 0, lengths: [4 * unit, 3 * unit])
-            if !(chosen.count == 1 && annotation.shape.handlesReplaceBounds) { context.stroke(box) }
+            if chosen.count == 1 && annotation.shape.handlesReplaceBounds { continue }
+            if annotation.isRotated {
+                // The box turns with the object: draw its four corners where they show.
+                let c = annotation.bounds.insetBy(dx: -pad, dy: -pad)
+                let t = annotation.rotationTransform
+                context.addLines(between: [CGPoint(x: c.minX, y: c.minY), CGPoint(x: c.maxX, y: c.minY), CGPoint(x: c.maxX, y: c.maxY), CGPoint(x: c.minX, y: c.maxY)].map { $0.applying(t) })
+                context.closePath()
+                context.strokePath()
+            } else {
+                context.stroke(annotation.bounds.insetBy(dx: -pad, dy: -pad))
+            }
         }
         // A shape's own handles (the tip of a speech bubble's tail) show when it is the only thing selected.
         let onlyOwnHandles = chosen.count == 1 && chosen[0].shape.handlesReplaceBounds
@@ -325,7 +362,7 @@ final class CanvasView: NSView {
                 if onlyOwnHandles {
                     // A hollow ring, so the arrowhead underneath stays visible.
                     context.setLineWidth(4 * unit); context.setStrokeColor(CGColor(gray: 1, alpha: 0.95)); context.strokeEllipse(in: dot)
-                    context.setLineWidth(2 * unit); context.setStrokeColor(CGColor(red: 0.2, green: 0.5, blue: 1, alpha: 1)); context.strokeEllipse(in: dot)
+                    context.setLineWidth(2 * unit); context.setStrokeColor(blue); context.strokeEllipse(in: dot)
                 } else {
                     context.setFillColor(CGColor(red: 1, green: 0.62, blue: 0.04, alpha: 1))
                     context.fillEllipse(in: dot)
@@ -338,17 +375,34 @@ final class CanvasView: NSView {
         }
         context.setLineDash(phase: 0, lengths: [])
         if onlyOwnHandles { context.restoreGState(); return }
+
         let handle = 7 * unit
-        let xs: [CGFloat] = [union.minX, union.midX, union.maxX]
-        let ys: [CGFloat] = [union.minY, union.midY, union.maxY]
-        for (i, x) in xs.enumerated() {
-            for (j, y) in ys.enumerated() where !(i == 1 && j == 1) {
-                let box = CGRect(x: x - handle / 2, y: y - handle / 2, width: handle, height: handle)
-                context.setFillColor(CGColor(gray: 1, alpha: 1))
-                context.fill(box)
-                context.setStrokeColor(CGColor(red: 0.2, green: 0.5, blue: 1, alpha: 1))
-                context.stroke(box)
+        func drawHandle(at p: CGPoint) {
+            let box = CGRect(x: p.x - handle / 2, y: p.y - handle / 2, width: handle, height: handle)
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(box)
+            context.setStrokeColor(blue)
+            context.stroke(box)
+        }
+        if chosen.count == 1, chosen[0].isRotated {
+            for h in SelectionHandle.allCases where h != .move { drawHandle(at: ObjectTransform.handlePoint(h, of: chosen[0])) }
+        } else {
+            let xs: [CGFloat] = [union.minX, union.midX, union.maxX]
+            let ys: [CGFloat] = [union.minY, union.midY, union.maxY]
+            for (i, x) in xs.enumerated() {
+                for (j, y) in ys.enumerated() where !(i == 1 && j == 1) { drawHandle(at: CGPoint(x: x, y: y)) }
             }
+        }
+        // The turn handle: a round knob on a short stem above the middle of the top edge.
+        if chosen.count == 1, chosen[0].shape.supportsRotation {
+            let top = ObjectTransform.handlePoint(.top, of: chosen[0])
+            let knob = ObjectTransform.rotationHandle(of: chosen[0], distance: 26 * unit)
+            context.setStrokeColor(blue)
+            context.setLineWidth(unit)
+            context.move(to: top); context.addLine(to: knob); context.strokePath()
+            let dot = CGRect(x: knob.x - 4.5 * unit, y: knob.y - 4.5 * unit, width: 9 * unit, height: 9 * unit)
+            context.setFillColor(CGColor(gray: 1, alpha: 1)); context.fillEllipse(in: dot)
+            context.setLineWidth(1.5 * unit); context.strokeEllipse(in: dot)
         }
         context.restoreGState()
     }
@@ -443,8 +497,29 @@ final class CanvasView: NSView {
         case .none, .noneSkipFirst, .noneSkipLast: return false
         default: break
         }
+        guard image.width > 0, image.height > 0 else { return false }
+        // One GPU step: the smallest alpha anywhere in the picture. Fully opaque means no checkerboard is needed.
+        if let lowest = minimumAlpha(of: image) { return lowest < 255 }
+        return hasTransparentPixelsByRows(image)
+    }
+
+
+    private static func minimumAlpha(of image: CGImage) -> UInt8? {
+        let input = CIImage(cgImage: image)
+        guard let filter = CIFilter(name: "CIAreaMinimum") else { return nil }
+        filter.setValue(input, forKey: kCIInputImageKey)
+        filter.setValue(CIVector(cgRect: input.extent), forKey: kCIInputExtentKey)
+        guard let output = filter.outputImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        SharedCoreImage.context.render(output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                            format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        return pixel[3]
+    }
+
+    /// The slow way, one row at a time, for when the quick one is not available.
+    private static func hasTransparentPixelsByRows(_ image: CGImage) -> Bool {
+
         let w = image.width, h = image.height
-        guard w > 0, h > 0 else { return false }
         var row = [UInt8](repeating: 0, count: w * 4)
         // Check one row at a time so a huge image never needs a second full-size buffer.
         for y in 0..<h {

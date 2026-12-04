@@ -1,6 +1,8 @@
 import CoreModels
 import AppKit
 import Combine
+import ImageIO
+import UniformTypeIdentifiers
 import DesignSystem
 import EditorEngine
 import Settings
@@ -28,10 +30,28 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
     var onToolChanged: ((EditorToolDescriptor) -> Void)?
     private let optionsModel = ToolOptionsModel()
     private let ribbonModel = ToolRibbonModel()
+    /// The panel on the right (Adjust, Beautify, Auto-redact, Stamps, Remove Background) and the models behind it.
+    let inspector: InspectorState
+    private var inspectorHost: NSHostingView<InspectorView>?
+    private var scrollTrailingToWindow: NSLayoutConstraint?
+    private var scrollTrailingToInspector: NSLayoutConstraint?
+    /// The ribbon tab that is open. Beautify swaps the canvas for a preview of the finished picture.
+    private(set) var tab = EditorTab.annotate
+    private let beautifyPreview = BeautifyPreviewView()
+    private let adjustRenderer = LatestRenderer()
+    /// The tool and selection in use before the Beautify tab was opened.
+    private var beautifyReturn: (toolID: String, selection: [UUID])?
+    private var previewToken = UUID()
+    private var zoomHostView: NSView?
+    /// Gives the file to drag out of the editor (set by the window).
+    var dragOutProvider: () -> URL? = { nil }
+    /// The scale the ruler was last calibrated to, so switching to pixels and back does not lose it.
+    private var calibratedScale: MeasurementScale?
     private var textEditor: (view: NSTextView, annotationID: UUID?, rect: CGRect, style: AnnotationStyle, kind: TextEditKind)?
     private var optionsBar: NSHostingView<ToolOptionsView>?
     private var optionsHeight: NSLayoutConstraint?
     private var objectBar: NSHostingView<ObjectActionBar>?
+    private let objectBarModel = ObjectBarModel()
     /// A burst of style edits (dragging a slider) becomes one undo step, committed shortly after the last edit.
     private var pendingStyleEdit: (original: [Annotation], work: DispatchWorkItem)?
     private var didInitialFit = false
@@ -43,6 +63,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
     init(document: EditorDocument, settings: SettingsStore?) {
         self.document = document
         self.settings = settings
+        self.inspector = InspectorState(document: document)
         let preferred = settings?.string("editor.defaultTool") ?? EditorToolRegistry.defaultToolID
         let tools = self.tools
         activeTool = tools.first { $0.descriptor.id == preferred } ?? tools[0]
@@ -67,6 +88,9 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         // The picture's size (and the selection's), bottom-left.
         let chip = StatusChip(label: statusLabel)
         chip.translatesAutoresizingMaskIntoConstraints = false
+        let drag = NSHostingView(rootView: DragOutChip(provider: { [weak self] in self?.dragOutProvider() }))
+        drag.translatesAutoresizingMaskIntoConstraints = false
+        drag.sizingOptions = [.intrinsicContentSize]
 
         // Zoom control, bottom-right.
         zoomModel.onSlide = { [weak self] percent in self?.scrollView.zoom(toPercent: percent, animated: false) }
@@ -83,17 +107,42 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         let height = options.heightAnchor.constraint(equalToConstant: Self.optionsHeightOneLine)
         optionsHeight = height
 
-        let ribbon = NSHostingView(rootView: ToolRibbonView(model: ribbonModel))
+        let ribbon = NSHostingView(rootView: ToolRibbonView(model: ribbonModel, beautify: inspector.beautify))
         ribbon.translatesAutoresizingMaskIntoConstraints = false
         ribbon.sizingOptions = []
         let ribbonHeight = ribbon.heightAnchor.constraint(equalToConstant: ToolRibbonView.height)
 
+        let inspectorView = NSHostingView(rootView: InspectorView(state: inspector))
+        inspectorView.translatesAutoresizingMaskIntoConstraints = false
+        inspectorView.sizingOptions = []
+        inspectorView.isHidden = true
+        inspectorHost = inspectorView
+        beautifyPreview.translatesAutoresizingMaskIntoConstraints = false
+        beautifyPreview.isHidden = true
+        zoomHostView = zoomHost
+
         container.addSubview(ribbon)
         container.addSubview(options)
         container.addSubview(scrollView)
+        container.addSubview(beautifyPreview)
+        container.addSubview(inspectorView)
         container.addSubview(chip)
+        container.addSubview(drag)
         container.addSubview(zoomHost)
+        let toWindow = scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor)
+        let toInspector = scrollView.trailingAnchor.constraint(equalTo: inspectorView.leadingAnchor)
+        scrollTrailingToWindow = toWindow
+        scrollTrailingToInspector = toInspector
         NSLayoutConstraint.activate([
+            toWindow,
+            inspectorView.topAnchor.constraint(equalTo: options.bottomAnchor),
+            inspectorView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            inspectorView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            inspectorView.widthAnchor.constraint(equalToConstant: InspectorView.width),
+            beautifyPreview.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            beautifyPreview.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
+            beautifyPreview.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
+            beautifyPreview.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor),
             ribbon.topAnchor.constraint(equalTo: container.topAnchor),
             ribbon.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             ribbon.trailingAnchor.constraint(equalTo: container.trailingAnchor),
@@ -104,16 +153,17 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
             height,
             scrollView.topAnchor.constraint(equalTo: options.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             chip.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
             chip.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -14),
-            zoomHost.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            drag.leadingAnchor.constraint(equalTo: chip.trailingAnchor, constant: 8),
+            drag.centerYAnchor.constraint(equalTo: chip.centerYAnchor),
+            zoomHost.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor, constant: -16),
             zoomHost.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -14),
         ])
 
         // Floats beside the selected object; positioned by hand (see `updateObjectBar`).
-        let objectBar = NSHostingView(rootView: ObjectActionBar(perform: { [weak self] action in self?.perform(action) }))
+        let objectBar = NSHostingView(rootView: ObjectActionBar(model: objectBarModel, perform: { [weak self] action in self?.perform(action) }))
         objectBar.sizingOptions = []
         objectBar.frame = NSRect(origin: .zero, size: ObjectActionBar.size)
         objectBar.isHidden = true
@@ -128,7 +178,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        show(document.workingImage.cgImage)
+        show(document.displayImage)
 
         selectWholePictureIfWanted()
         canvas.activeTool = activeTool
@@ -194,6 +244,37 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
             .store(in: &cancellables)
         ribbonModel.selectedID = activeTool.descriptor.id
         ribbonModel.onSelect = { [weak self] descriptor in self?.selectTool(id: descriptor.id) }
+        ribbonModel.onTab = { [weak self] tab in self?.selectTab(tab) }
+        ribbonModel.onAction = { [weak self] action in self?.performRibbonAction(action) }
+        inspector.stamps.onPick = { [weak self] in self?.selectTool(id: EditorToolRegistry.stamp.id) }
+        inspector.beautify.onChoosePicture = { [weak self] in self?.chooseBeautifyPicture() }
+        inspector.autoRedact.readingOptions = { [weak self] in self?.textOptions ?? TextReadingOptions() }
+        inspector.autoRedact.changed = { [weak self] in
+            self?.canvas.needsDisplay = true
+            self?.syncOptions()
+        }
+        (tools.first { $0 is AutoRedactTool } as? AutoRedactTool)?.model = inspector.autoRedact
+        (tools.first { $0 is CutoutTool } as? CutoutTool)?.model = inspector.removeBackground
+        inspector.removeBackground.onPreviewChanged = { [weak self] in
+            guard let self else { return }
+            let shown = self.inspector.removeBackground.shownImage ?? self.document.displayImage
+            self.show(shown)
+            self.canvas.needsDisplay = true
+        }
+        inspector.autoRedact.onHidden = { [weak self] count in
+            ToastView.show("Hid \(count) item\(count == 1 ? "" : "s") · ⌘Z to undo", symbol: "eye.slash", in: self?.view.window)
+        }
+        inspector.adjust.$comparing.dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak self] comparing in
+                guard let self else { return }
+                self.show(comparing ? self.document.workingImage.cgImage : self.document.displayImage)
+            }.store(in: &cancellables)
+        document.$beautify.receive(on: DispatchQueue.main).sink { [weak self] style in self?.ribbonModel.beautifyOn = style != nil }.store(in: &cancellables)
+        inspector.removeBackground.onDone = { [weak self] message in ToastView.show(message, symbol: "person.crop.circle.badge.minus", in: self?.view.window) }
+        optionsModel.onMeasureUnit = { [weak self] unit in self?.setMeasureUnit(unit) }
+        optionsModel.onSetScale = { [weak self] in self?.beginCalibration() }
+        calibratedScale = document.measurementScale.unit == .px || document.measurementScale.isEstimate ? nil : document.measurementScale
+        updateModeViews()
         optionsModel.onStyleEdited = { [weak self] style in self?.styleEdited(style) }
         optionsModel.onAction = { [weak self] action in self?.perform(action) }
         optionsModel.onAreaFillColor = { [weak self] color in self?.setBucketColor(color) }
@@ -207,7 +288,40 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
 
         document.$workingImage
             .dropFirst()
-            .sink { [weak self] image in self?.show(image.cgImage) }
+            .sink { [weak self] image in
+                guard let self else { return }
+                let adjustments = self.document.adjustments
+                self.show(adjustments.isIdentity ? image.cgImage : adjustments.apply(to: image.cgImage))
+            }
+            .store(in: &cancellables)
+        // An adjustment shows on the picture as the slider moves (the passed value is the new one).
+        adjustRenderer.onResult = { [weak self] image in
+            guard let self, let image, !self.inspector.adjust.comparing else { return }
+            self.show(image, keepingTransparency: true)
+        }
+        document.$adjustments
+            .dropFirst()
+            .sink { [weak self] adjustments in
+                guard let self else { return }
+                let base = self.document.workingImage.cgImage
+                if adjustments.isIdentity { self.adjustRenderer.cancel(); self.show(base, keepingTransparency: true); return }
+                // Drawn away from the main thread, newest request only, so a slider never stutters.
+                self.adjustRenderer.submit { adjustments.apply(to: base) }
+            }
+            .store(in: &cancellables)
+        // The Beautify preview follows every change that shows in the finished picture.
+        document.$beautify.map { _ in () }
+            .merge(with: document.$adjustments.map { _ in () }, document.$annotations.map { _ in () }, document.$workingImage.map { _ in () })
+            .debounce(for: .milliseconds(30), scheduler: DispatchQueue.main)
+            .sink { [weak self] in self?.refreshBeautifyPreview() }
+            .store(in: &cancellables)
+        document.$annotations.map { _ in () }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.inspector.autoRedact.syncAfterHistoryChange() }
+            .store(in: &cancellables)
+        document.$measurementScale
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.syncOptions() }
             .store(in: &cancellables)
 
         scrollView.contentView.postsBoundsChangedNotifications = true
@@ -359,7 +473,8 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
 
     func copyText(_ text: String) {
         guard !text.isEmpty else {
-            ToastView.show("No text found there", symbol: "doc.text.magnifyingglass", in: view.window)
+            let why = textOptions.language.flatMap { TesseractEngine.missingMessage(for: $0) }
+            ToastView.show(why ?? "No text found there", symbol: "doc.text.magnifyingglass", in: view.window)
             return                                                    // the clipboard keeps what it had
         }
         colorPasteboard.clearContents()
@@ -419,9 +534,19 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         ToastView.show("Picked \(ColorText.hex(color))", symbol: "eyedropper", in: view.window)
     }
 
+    /// Chooses a tool, opening the tab it lives in. (From the Beautify tab, any tool takes you back to editing.)
     func selectTool(id: String) {
+        if let owner = EditorToolRegistry.tab(containing: id) {
+            if owner != tab { setTab(owner) }
+        } else if tab == .beautify {
+            setTab(.annotate)
+        }
+        activateTool(id: id)
+    }
+
+    private func activateTool(id: String) {
         finishTextEditing()
-        guard let tool = tools.first(where: { $0.descriptor.id == id }), tool !== activeTool else { return }
+        guard let tool = tools.first(where: { $0.descriptor.id == id }), tool !== activeTool else { updateModeViews(); return }
         activeTool.deactivate()
         // The whole-picture selection a new picture opens with is only for Rectangle Select: other tools start clean.
         if tool.descriptor.id != EditorToolRegistry.rectangleSelect.id, case .rect(let area)? = document.selection, area == document.imageBounds {
@@ -433,11 +558,196 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         onToolChanged?(tool.descriptor)
         if let overlay = tool as? OverlayTool, let context = canvas.toolContext?() { overlay.prepare(context: context) }   // e.g. start reading the text
         syncOptions()
+        updateModeViews()
         canvas.needsDisplay = true
         // Clicking a button in the ribbon leaves keyboard focus on the ribbon; give it back to the picture, so Esc, Delete and the
         // tool shortcut keys reach the canvas straight away.
         if let window = view.window, window.firstResponder !== canvas { window.makeFirstResponder(canvas) }
     }
+
+    // MARK: Tabs, inspector and the Beautify preview
+
+    private func setTab(_ new: EditorTab) {
+        guard new != tab else { return }
+        tab = new
+        ribbonModel.tab = new
+        updateModeViews()
+    }
+
+    /// A tab was clicked: open it with its first tool (a pinned tool such as Select stays as it is).
+    func selectTab(_ new: EditorTab) {
+        guard new != tab else { return }
+        finishTextEditing()
+        let old = tab
+        if new == .beautify {
+            // Beautify is a detour: remember what was being done, so coming back picks up where it was left.
+            beautifyReturn = (activeTool.descriptor.id, document.selectedAnnotationIDs)
+        }
+        setTab(new)
+        // A tab never arms a drawing tool by itself (a stray click would draw). The tool in use stays if this tab has it; otherwise
+        // Select takes over, and the options bar says what to do next.
+        let id = activeTool.descriptor.id
+        let stays = EditorToolRegistry.pinned.contains { $0.id == id } || EditorToolRegistry.tab(containing: id) == new
+        if new == .beautify { document.clearAnnotationSelection(); activateTool(id: EditorToolRegistry.pointer.id); offerDefaultLook() }
+        else if old == .beautify, let back = beautifyReturn,
+                EditorToolRegistry.pinned.contains(where: { $0.id == back.toolID }) || EditorToolRegistry.tab(containing: back.toolID) == new {
+            activateTool(id: back.toolID)
+            document.selectAnnotations(back.selection)
+        } else if !stays { activateTool(id: EditorToolRegistry.pointer.id) }
+        if old == .beautify { beautifyReturn = nil }
+        syncOptions()
+        if let window = view.window { window.makeFirstResponder(canvas) }
+    }
+
+    /// The first time Beautify is opened on a plain picture, it starts with the Clean look, so there is something to see and tune.
+    private func offerDefaultLook() {
+        guard document.beautify == nil, !inspector.beautify.offeredDefaultLook else { return }
+        inspector.beautify.offeredDefaultLook = true
+        inspector.beautify.apply(look: BeautifyStyle.looks[1])
+        ToastView.show("Added the Clean look · choose another, or Plain to remove it", symbol: "sparkles", in: view.window)
+    }
+
+    /// Shows the panel the active tool or tab wants, and the picture or its Beautify preview.
+    private func updateModeViews() {
+        let beautifying = tab == .beautify
+        let panel: InspectorPanel? = beautifying ? .beautify : activeTool.descriptor.inspector
+        inspector.panel = panel
+        inspectorHost?.isHidden = panel == nil
+        NSLayoutConstraint.deactivate([scrollTrailingToWindow, scrollTrailingToInspector].compactMap { $0 })
+        NSLayoutConstraint.activate([(panel == nil ? scrollTrailingToWindow : scrollTrailingToInspector)].compactMap { $0 })
+        scrollView.isHidden = beautifying
+        zoomHostView?.isHidden = beautifying
+        beautifyPreview.isHidden = !beautifying
+        if !beautifying { beautifyPreview.clear() }
+        syncOptions()
+        if beautifying {
+            objectBar?.isHidden = true
+            let first = document.exportImage().cgImage                      // at once, so the tab never opens empty
+            beautifyPreview.show(first)
+            statusLabel.stringValue = "Result \(first.width) × \(first.height) px"
+            refreshBeautifyPreview()
+        } else { updateObjectBar(); updateStatus() }
+        if !beautifying, let window = view.window, window.firstResponder !== canvas, textEditor == nil { window.makeFirstResponder(canvas) }
+    }
+
+    /// Renders the finished picture (adjustments, annotations, background and frame) away from the main thread and shows it.
+    private func refreshBeautifyPreview() {
+        guard tab == .beautify else { return }
+        let snapshot = document.exportSnapshot()
+        let token = UUID()
+        previewToken = token
+        Task.detached(priority: .userInitiated) {
+            let result = snapshot.exported()
+            await MainActor.run { [weak self] in
+                guard let self, self.previewToken == token, self.tab == .beautify else { return }
+                self.beautifyPreview.show(result.cgImage)
+                self.statusLabel.stringValue = "Result \(result.cgImage.width) × \(result.cgImage.height) px"
+            }
+        }
+    }
+
+    private func chooseBeautifyPicture() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.message = "Choose a picture to use as the background."
+        guard panel.runModal() == .OK, let url = panel.url,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 3200,
+                kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(destination, thumb, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return }
+        inspector.beautify.setPicture(data as Data)
+    }
+
+    /// A ribbon button that acts once: rotate, flip, crop, resize.
+    func performRibbonAction(_ action: RibbonAction) {
+        finishTextEditing()
+        if action.id == "crop" {
+            guard let area = document.selection, area.bounds.integral != document.imageBounds else {
+                ToastView.show("Drag an area with Area or Lasso first, then Crop", symbol: "crop", in: view.window)
+                selectTool(id: EditorToolRegistry.rectangleSelect.id)
+                return
+            }
+        }
+        NSApp.sendAction(Selector(action.selector), to: nil, from: view)
+        if !action.confirmation.isEmpty { ToastView.show(action.confirmation, in: view.window) }
+        if let window = view.window, window.attachedSheet == nil { window.makeFirstResponder(canvas) }
+    }
+
+    // MARK: Measure
+
+    /// Changes the unit every measurement reads in, live. With no calibration yet the scale is an estimate from the screen's
+    /// resolution (marked "≈"); once Set scale has measured something real, units convert exactly from that.
+    private func setMeasureUnit(_ unit: MeasureUnit) {
+        if unit == .px { document.setMeasurementScale(.pixels); return }
+        let scale: MeasurementScale
+        if let base = calibratedScale {
+            scale = base.converted(to: unit)
+            calibratedScale = scale
+        } else {
+            scale = .estimated(unit: unit, pixelsPerPoint: Double(document.workingImage.scale))
+        }
+        document.setMeasurementScale(scale)
+    }
+
+    private func beginCalibration() {
+        guard let tool = tools.first(where: { $0 is MeasureTool }) as? MeasureTool else { return }
+        tool.calibrating = true
+        ToastView.show("Drag over something of known size", symbol: "ruler", in: view.window)
+        syncOptions()
+    }
+
+    /// The calibration stroke is `pixels` long: ask how long that really is.
+    func calibrationMeasured(pixels: Double) {
+        syncOptions()
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = "How long is that in real life?"
+        alert.informativeText = "You measured \(Int(pixels.rounded())) pixels. Say what it really is, and every measurement will read in that unit."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 110, height: 24))
+        field.placeholderString = "e.g. 85.6"
+        let unit = NSPopUpButton(frame: NSRect(x: 118, y: -2, width: 80, height: 26), pullsDown: false)
+        for candidate in MeasureUnit.allCases where candidate != .px { unit.addItem(withTitle: candidate.title) }
+        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 26))
+        accessory.addSubview(field); accessory.addSubview(unit)
+        alert.accessoryView = accessory
+        alert.addButton(withTitle: "Set Scale")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            let text = field.stringValue.replacingOccurrences(of: ",", with: ".")
+            guard let length = Double(text), let chosen = MeasureUnit(rawValue: unit.titleOfSelectedItem ?? "mm"),
+                  let scale = MeasurementScale.calibrated(pixels: pixels, length: length, unit: chosen) else {
+                ToastView.show("Enter a length greater than zero", symbol: "exclamationmark.triangle", in: window)
+                return
+            }
+            self.calibratedScale = scale
+            self.document.setMeasurementScale(scale)
+            ToastView.show("Scale set · \(scale.label(forPixels: pixels))", symbol: "ruler", in: window)
+        }
+    }
+
+    var canvasForTests: CanvasView { canvas }
+    var optionsModelForTests: ToolOptionsModel { optionsModel }
+    var activeToolForTests: any EditorTool { activeTool }
+    /// Selects every object on the picture (⌘A while working with objects).
+    @discardableResult
+    func selectAllObjects() -> Bool {
+        guard !document.annotations.isEmpty else { return false }
+        document.selectAnnotations(document.annotations.map(\.id))
+        return true
+    }
+    /// ⌘A means "all objects" for the tools that work with objects, and "the whole picture" for the area tools.
+    var selectAllMeansObjects: Bool { activeTool.descriptor.kind != .pixelSelection && !document.annotations.isEmpty }
+
+    func finishTextEditingForTests() { finishTextEditing() }
+    func undoForTests() { document.undo() }
+    func simulateMeasureUnit(_ unit: MeasureUnit) { setMeasureUnit(unit) }
+    var ribbonIsShowingBeautifyDot: Bool { ribbonModel.beautifyOn }
+    var currentStamp: StampContent { inspector.stamps.selected }
 
     // MARK: Inline text editing
 
@@ -504,10 +814,10 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
                 // Same bubble, new text: the body grows to fit it and the tail stays where it was aimed.
                 let box = CalloutShape.fittingRect(origin: editor.rect.origin, width: editor.rect.width, text: content, style: existing.style, oval: bubble.oval)
                 let updated = CalloutShape(rect: box, text: content, tip: bubble.tip, oval: bubble.oval)
-                document.updateAnnotations([Annotation(id: id, shape: updated, style: existing.style)], name: "Edit Text")
+                document.updateAnnotations([Annotation(id: id, shape: updated, style: existing.style, rotation: existing.rotation)], name: "Edit Text")
             } else {
                 let box = TextShape.fittingRect(origin: editor.rect.origin, width: editor.rect.width, text: content, style: existing.style)
-                document.updateAnnotations([Annotation(id: id, shape: TextShape(rect: box, text: content), style: existing.style)], name: "Edit Text")
+                document.updateAnnotations([Annotation(id: id, shape: TextShape(rect: box, text: content), style: existing.style, rotation: existing.rotation)], name: "Edit Text")
             }
         } else if !isEmpty {
             switch editor.kind {
@@ -560,6 +870,8 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
             optionsModel.properties = applicable.properties
             optionsModel.titles = applicable.titles
             optionsModel.style = first.style
+            // A stamp or a number may have been resized by its handles: the Size slider shows what it really is now.
+            if selected.count == 1, let real = ObjectSizing.currentSize(of: first) { optionsModel.style.fontSize = min(max(real.rounded(), 8), 200) }
             optionsModel.title = selected.count == 1 ? "Selected" : "\(selected.count) selected"
         } else if descriptor.kind == .draw {
             optionsModel.properties = descriptor.styleProperties
@@ -568,8 +880,22 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         } else {
             optionsModel.properties = []
             optionsModel.title = descriptor.title
-            if descriptor.kind == .object { optionsModel.hint = "Click an object to select it. Drag to move it, or use the handles to resize." }
+            if descriptor.kind == .object {
+                optionsModel.hint = descriptor.hint.isEmpty ? "Click an object to select it. Drag to move it, or use the handles to resize." : descriptor.hint
+            }
         }
+        if tab == .beautify {
+            optionsModel.properties = []
+            optionsModel.title = "Beautify"
+            optionsModel.hint = "Pick a look above, then fine-tune it on the right. It is added when you copy or save."
+        } else if selected.isEmpty, descriptor.id == EditorToolRegistry.pointer.id {
+            optionsModel.hint = tab.guidance
+        }
+        optionsModel.toolHint = selected.isEmpty && descriptor.kind == .draw ? descriptor.hint : ""
+        optionsModel.isMeasureTool = selected.isEmpty && descriptor.id == EditorToolRegistry.measure.id
+        optionsModel.measureUnit = document.measurementScale.unit
+        optionsModel.measureIsCalibrated = calibratedScale != nil && document.measurementScale.isEstimate == false
+        optionsModel.isCalibrating = (activeTool as? MeasureTool)?.calibrating ?? false
         optionsModel.toolStatus = (activeTool as? OverlayTool).flatMap { $0.statusText.isEmpty ? nil : $0.statusText }
         optionsModel.toolButton = (activeTool as? OverlayTool)?.barButton
         optionsModel.isAreaTool = descriptor.kind == .pixelSelection
@@ -599,7 +925,9 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
             bar.isHidden = true
             return
         }
-        let box = chosen.dropFirst().reduce(chosen[0].bounds) { $0.union($1.bounds) }
+        objectBarModel.angle = chosen.count == 1 && chosen[0].shape.supportsRotation
+            ? Int((chosen[0].rotation * 180 / .pi).rounded()) : nil
+        let box = chosen.dropFirst().reduce(chosen[0].visualBounds) { $0.union($1.visualBounds) }
         let object = canvas.convert(box, to: view).insetBy(dx: -12, dy: -12)
         let visible = view.convert(scrollView.bounds, from: scrollView).insetBy(dx: 8, dy: 8)
         guard visible.width > ObjectActionBar.size.width, visible.height > ObjectActionBar.size.height else { bar.isHidden = true; return }
@@ -651,7 +979,10 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
             if !offered.contains(.textColor) { look.textColor = changed[index].style.textColor }
             if !offered.contains(.startHead) { look.startHead = changed[index].style.startHead }
             if !offered.contains(.endHead) { look.endHead = changed[index].style.endHead }
+            let sizeChanged = look.fontSize != changed[index].style.fontSize
             changed[index].style = look
+            // "Size" must change the object itself: a stamp's side, a number's circle, the room text needs.
+            if sizeChanged, offered.contains(.fontSize) { changed[index] = ObjectSizing.refit(changed[index]) }
         }
         document.previewAnnotations(changed)
 
@@ -701,7 +1032,9 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
 
     @discardableResult
     private func selectTool(key: String) -> Bool {
-        guard let tool = tools.first(where: { $0.descriptor.key == key }) else { return false }
+        // "⇧m" is Shift+M (Measure); plain "m" is Magnify. A Shift+letter with no tool of its own acts like the plain letter.
+        let plain = key.hasPrefix("⇧") ? String(key.dropFirst()) : key
+        guard !key.isEmpty, let tool = tools.first(where: { $0.descriptor.key == key }) ?? tools.first(where: { $0.descriptor.key == plain && !plain.isEmpty }) else { return false }
         selectTool(id: tool.descriptor.id)
         return true
     }
@@ -721,10 +1054,10 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         updateObjectBar()
     }
 
-    private func show(_ image: CGImage) {
+    private func show(_ image: CGImage, keepingTransparency: Bool = false) {
         let size = CGSize(width: image.width, height: image.height)
         shownImage = image
-        canvas.image = image
+        if keepingTransparency { canvas.replaceImageKeepingTransparency(image) } else { canvas.image = image }
         if didInitialFit && size != lastPixelSize { scrollView.zoomToFit() }   // crop / resize / rotate: refit
         lastPixelSize = size
         updateStatus()

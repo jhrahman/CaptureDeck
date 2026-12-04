@@ -53,6 +53,11 @@ public final class EditorStore: NSObject {
 
     public func open(urls: [URL]) {
         for url in urls {
+            if url.pathExtension.lowercased() == ProjectFile.fileExtension {
+                guard let document = try? EditorDocument.openProject(at: url) else { alertCannotOpen(url); continue }
+                show(document)
+                continue
+            }
             guard let image = ImageImport.load(from: url) else { alertCannotOpen(url); continue }
             // By default Save does not overwrite a file opened from disk (no file URL until Save As);
             // the "Save writes back to opened files" setting turns that on.
@@ -64,7 +69,7 @@ public final class EditorStore: NSObject {
 
     @objc public func openDocument(_ sender: Any?) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
+        panel.allowedContentTypes = [.image] + (UTType(filenameExtension: ProjectFile.fileExtension).map { [$0] } ?? [])
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK else { return }
