@@ -80,3 +80,9 @@ Project Plan.md
 
 # Design references (kept locally, not part of the repository)
 design/
+
+# Private TVC planning notes
+TVC-PLAN.md
+
+# TVC production workspace and renders (kept locally, not published from git)
+/tvc/

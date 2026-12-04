@@ -42,6 +42,17 @@
 
 I started CaptureDeck as a weekend project because I kept opening a second app every time a screenshot needed an arrow or a blurred password. It has since grown into the tool I actually use all day. It lives in the menu bar, runs on your Mac, and has no account and no analytics. The only time it goes online is when you ask it to: to check for a new version, or to upload a picture.
 
+## 🎬 CaptureDeck in action
+
+<p align="center">
+  <a href="https://jhrahman.github.io/CaptureDeck/tvc/">
+    <img src="docs/tvc/poster.jpg" alt="CaptureDeck: Capture more. Explain better. Watch the two-minute film" width="860">
+  </a>
+</p>
+<p align="center"><b>Capture more. Explain better.</b><br>
+<a href="https://jhrahman.github.io/CaptureDeck/tvc/"><b>▶ Watch the 2-minute film</b></a> &nbsp;·&nbsp; <a href="docs/tvc/capturedeck-tvc.mp4">MP4 (23 MB)</a><br>
+<sub>Everything on screen is the real app, running on made-up demo data.</sub></p>
+
 <p align="center"><a href="Features.md"><b>✨ See every feature, with screenshots →</b></a></p>
 
 ---
