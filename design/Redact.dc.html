@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CaptureDeck Editor: Redact tab</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+
+body{margin:0;font-family:Inter,-apple-system,system-ui,sans-serif}
+.dark{--bg:#111418;--panel:#1A1E23;--panel2:#21262C;--border:#2C333B;--text:#EAEEF2;--muted:#9AA5B1;--accentText:#6CC6E3;--selBg:rgba(29,135,169,.26);--chip:#272D35;--cvs:#0D1013;--dot:#242A32;--shadow:0 24px 60px rgba(0,0,0,.55);--pop:0 12px 40px rgba(0,0,0,.5)}
+.light{--bg:#E9EDF1;--panel:#FFFFFF;--panel2:#F3F6F9;--border:#D9E0E7;--text:#14202A;--muted:#566573;--accentText:#0F6683;--selBg:rgba(29,135,169,.14);--chip:#E8EDF2;--cvs:#DDE3E9;--dot:#C6CFD8;--shadow:0 18px 44px rgba(20,32,42,.22);--pop:0 12px 32px rgba(20,32,42,.18)}
+.root{--accent:#1D87A9}
+button{font-family:inherit;cursor:pointer}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ib{width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;padding:0}
+.ib:hover{background:var(--chip);color:var(--text)}
+.ib.sm{width:28px;height:28px;border-radius:8px}
+.tab{height:44px;padding:0 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-size:14px;font-weight:500}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--text);border-bottom-color:var(--accent)}
+.gp+.gp,.pin+.gp{border-left:1px solid var(--border);margin-left:8px;padding-left:8px}
+.rb{position:relative;width:58px;height:58px;border-radius:14px;border:1px solid transparent;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11px;font-weight:500;padding:0}
+.rb:hover{background:var(--chip);color:var(--text)}
+.rb.on,.chip.on,.wd.on{background:var(--selBg);color:var(--accentText);border-color:var(--accent)}
+.nd{position:absolute;top:6px;right:9px;width:7px;height:7px;border-radius:50%;background:#FFB020}
+.chip{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:500;border:1px solid var(--border);background:var(--panel2);color:var(--text)}
+.wd{width:40px;height:32px;border-radius:9px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);display:grid;place-items:center;font-size:12px;font-weight:500;padding:0}
+.wd.txt{width:auto;padding:0 12px}
+.sw{width:26px;height:26px;border-radius:50%;padding:0}
+.tg{position:relative;flex:none;width:40px;height:22px;border-radius:12px;border:0;background:var(--border);padding:0}
+.tg .kn{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tg.on{background:var(--accent)}.tg.on .kn{left:21px}
+.pri{height:36px;padding:0 16px;border-radius:10px;border:0;background:#16708D;color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pri:hover{background:#1B7F9F}
+.sec{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px}
+.sec:hover{background:var(--chip)}
+.sep{width:1px;height:24px;background:var(--border);flex:none}
+.cb{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--muted);background:transparent;display:grid;place-items:center;color:#fff;padding:0;flex:none}
+.cb.on{background:var(--accent);border-color:var(--accent)}
+.mi{display:flex;justify-content:space-between;align-items:center;gap:24px;width:100%;height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:13px;text-align:left}
+.mi:hover{background:var(--chip)}
+.mi span+span{color:var(--muted)}
+.lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.cell{font-size:13px;color:#2A3846;white-space:nowrap}
+.pend,.ship{font-size:12px;font-weight:600;padding:3px 10px;border-radius:20px}
+.pend{background:#FFF1D6;color:#7A4B00}.ship{background:#DDF5EA;color:#0B6B45}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.det{position:absolute;box-sizing:border-box;border-radius:5px;padding:0;cursor:pointer}
+.det .tag{position:absolute;left:-2px;top:-19px;height:16px;padding:0 6px;border-radius:4px;color:#fff;font-size:10px;font-weight:600;line-height:16px;white-space:nowrap}
+.wbx{position:absolute;box-sizing:border-box;border-radius:4px;border:1px dashed rgba(29,135,169,.65);background:transparent;padding:0;cursor:pointer}
+.wbx:hover{background:rgba(29,135,169,.22);border-style:solid}
+.ov{position:absolute;box-sizing:border-box;border-radius:4px;border:0;padding:0;cursor:pointer}
+.ov:hover{outline:2px solid #1D87A9;outline-offset:1px}
+.bar{height:6px;border-radius:4px;background:var(--border);overflow:hidden}
+.bar>span{display:block;height:100%;background:var(--accent)}
+.lnk{border:0;background:transparent;color:var(--accentText);font-size:13px;font-weight:500;padding:0}
+.lnk:hover{text-decoration:underline}
+</style>
+</helmet>
+<div class="root {{themeClass}}" style="width:100%;height:900px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);box-sizing:border-box;position:relative">
+
+  <header style="height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;gap:16px;background:var(--panel)">
+    <div style="display:flex;align-items:center;gap:14px">
+      <div style="display:flex;gap:8px" aria-hidden="true"><span style="width:12px;height:12px;border-radius:50%;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:50%;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:50%;background:#28C840"></span></div>
+      <button class="ib" aria-label="Recent captures"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14"/></svg></button>
+      <span style="font-size:14px;font-weight:600">Screenshot 2026-12-03 at 21.57.12</span>
+      <div style="display:flex;gap:2px">
+        <button class="ib" aria-label="Undo" title="Undo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6L4 11l5 5M4 11h9a4 4 0 010 8h-3"/></svg></button>
+        <button class="ib" aria-label="Redo" title="Redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l5 5-5 5M20 11h-9a4 4 0 000 8h3"/></svg></button>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <button class="sec"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h11v12H8zM5 16V4h11"/></svg>Copy</button>
+      <button class="sec"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"/></svg>Pin</button>
+      <button class="sec"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg>Share<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px"><path d="M7 10l5 5 5-5"/></svg></button>
+      <div style="display:flex">
+        <button class="pri" style="border-radius:10px 0 0 10px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Save</button>
+        <button class="pri" style="width:34px;padding:0;justify-content:center;border-radius:0 10px 10px 0;border-left:1px solid rgba(255,255,255,.3)" aria-label="More ways to save"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px"><path d="M7 10l5 5 5-5"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <nav aria-label="Ribbon tabs" style="flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:var(--panel)">
+    <div role="tablist" style="display:flex;gap:4px">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><button class="tab {{t.cls}}" role="tab" aria-selected="{{t.on}}">{{t.n}}</button></sc-for>
+    </div>
+    <span style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:20px;padding:4px 12px"><span style="width:7px;height:7px;border-radius:50%;background:#2FBF71"></span>Hidden areas are baked into the file when you save or copy</span>
+  </nav>
+
+  <div role="toolbar" aria-label="Tools" style="flex:none;height:70px;box-sizing:border-box;display:flex;justify-content:center;align-items:center;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--border)">
+    <div class="pin" style="display:flex;gap:2px">
+      <sc-for list="{{pinned}}" as="t" hint-placeholder-count="3">
+        <button class="rb" title="{{t.tip}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px"><path d="{{t.d}}" stroke-dasharray="{{t.dash}}"/></svg><span>{{t.n}}</span></button>
+      </sc-for>
+    </div>
+    <div class="gp" style="display:flex;gap:2px">
+      <sc-for list="{{tools}}" as="t" hint-placeholder-count="5">
+        <button class="rb {{t.cls}}" title="{{t.tip}}" aria-pressed="{{t.on}}" onClick="{{t.pick}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px"><path d="{{t.d}}"/></svg><span style="white-space:nowrap">{{t.n}}</span><sc-if value="{{t.isNew}}" hint-placeholder-val="{{ false }}"><span class="nd"></span></sc-if></button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="flex:none;height:48px;display:flex;align-items:center;justify-content:center;gap:16px;background:var(--panel2);border-bottom:1px solid var(--border)">
+    <span style="font-size:13px;color:var(--muted)"><span style="color:var(--text);font-weight:600">{{cur.t}}</span>  ·  {{cur.h}}</span>
+    <sc-if value="{{showBrush}}" hint-placeholder-val="{{ true }}">
+      <span class="sep"></span>
+      <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px">Brush</span>
+        <sc-for list="{{brushes}}" as="w" hint-placeholder-count="3"><button class="wd {{w.cls}}" aria-label="{{w.n}}" title="{{w.n}}" onClick="{{w.pick}}"><span style="display:block;width:{{w.px}}px;height:{{w.px}}px;border-radius:50%;background:currentColor"></span></button></sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{showMode}}" hint-placeholder-val="{{ true }}">
+      <span class="sep"></span>
+      <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px">Hide with</span>
+        <sc-for list="{{modes}}" as="m" hint-placeholder-count="3"><button class="wd txt {{m.cls}}" aria-pressed="{{m.on}}" onClick="{{m.pick}}">{{m.n}}</button></sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{showStrength}}" hint-placeholder-val="{{ true }}">
+      <span class="sep"></span>
+      <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px">{{strengthLabel}}</span>
+        <sc-for list="{{strengths}}" as="q" hint-placeholder-count="3"><button class="wd txt {{q.cls}}" aria-pressed="{{q.on}}" onClick="{{q.pick}}">{{q.n}}</button></sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{showCover}}" hint-placeholder-val="{{ false }}">
+      <span class="sep"></span>
+      <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px">Cover</span>
+        <sc-for list="{{covers}}" as="s" hint-placeholder-count="4"><button class="sw" aria-label="{{s.n}}" title="{{s.n}}" aria-pressed="{{s.on}}" onClick="{{s.pick}}" style="background:{{s.hex}};border:2px solid {{s.ring}};box-shadow:0 0 0 1px var(--border) inset"></button></sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{weak}}" hint-placeholder-val="{{ false }}">
+      <span style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:20px;background:#FFF1D6;color:#7A4B00"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px"><path d="M12 4L3 20h18zM12 10v4M12 17h.01"/></svg>Light blur can be read back. Use High, Pixelate or Solid for secrets.</span>
+    </sc-if>
+  </div>
+
+  <div style="flex:1;min-height:0;display:flex">
+    <main aria-label="Canvas" style="flex:1;min-width:0;position:relative;overflow:hidden;background-color:var(--cvs);background-image:radial-gradient(var(--dot) 1.2px,transparent 1.2px);background-size:22px 22px;display:grid;place-items:center;padding:16px 0 40px">
+      <div style="position:relative;flex:none;width:896px;height:560px;border-radius:6px;box-shadow:var(--shadow)">
+        <div style="position:absolute;left:0;top:0;right:0;bottom:0;background:#fff;border-radius:6px;overflow:hidden;color:#1B2733">
+          <div style="position:absolute;left:0;top:0;bottom:0;width:150px;background:#F4F6F8;border-right:1px solid #E3E8ED">
+            <div style="height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;font-size:14px;font-weight:600"><span style="width:20px;height:20px;border-radius:6px;background:#1B2733"></span>Acme Shop</div>
+            <div style="padding:16px 10px;display:flex;flex-direction:column;font-size:13px;color:#4A5866">
+              <div style="height:36px;display:flex;align-items:center;padding:0 10px">Overview</div>
+              <div style="height:36px;display:flex;align-items:center;padding:0 10px;background:#E1EEF3;color:#0F5E78;font-weight:600;border-radius:8px">Customers</div>
+              <div style="height:36px;display:flex;align-items:center;padding:0 10px">Orders</div>
+              <div style="height:36px;display:flex;align-items:center;padding:0 10px">Settings</div>
+            </div>
+          </div>
+          <div style="position:absolute;left:150px;right:0;top:0;height:56px;border-bottom:1px solid #E3E8ED;display:flex;align-items:center;padding:0 24px"><span style="font-size:18px;font-weight:600">Customers</span></div>
+          <div style="position:absolute;left:840px;top:13px;width:30px;height:30px;border-radius:50%;background:linear-gradient(160deg,#F2C9A5,#D79A6B);overflow:hidden">
+            <span style="position:absolute;left:8px;top:11px;width:3px;height:3px;border-radius:50%;background:#3A2A20"></span><span style="position:absolute;left:19px;top:11px;width:3px;height:3px;border-radius:50%;background:#3A2A20"></span><span style="position:absolute;left:10px;top:19px;width:10px;height:4px;border-bottom:2px solid #7A3B2E;border-radius:0 0 8px 8px;box-sizing:border-box"></span>
+          </div>
+          <div style="position:absolute;left:174px;top:180px;width:698px;height:256px;box-sizing:border-box;border:1px solid #E3E8ED;border-radius:10px;overflow:hidden">
+            <div style="height:36px;background:#F7F9FB;position:relative;font-size:12px;color:#5A6877;font-weight:600"><span style="position:absolute;left:15px;top:10px">Customer</span><span style="position:absolute;left:185px;top:10px">Email</span><span style="position:absolute;left:395px;top:10px">Phone</span><span style="position:absolute;left:541px;top:10px">Notes</span></div>
+            <sc-for list="{{rowLines}}" as="r" hint-placeholder-count="5"><div style="position:absolute;left:0;right:0;top:{{r.y}}px;height:0;border-top:1px solid #EDF1F4"></div></sc-for>
+          </div>
+          <sc-for list="{{cells}}" as="c" hint-placeholder-count="20">
+            <span style="position:absolute;left:{{c.x}}px;top:{{c.y}}px;font-size:13px;line-height:22px;color:#2A3846;white-space:nowrap;font-family:{{c.font}}">{{c.t}}</span>
+          </sc-for>
+          <div style="position:absolute;left:174px;top:452px;width:698px;height:64px;box-sizing:border-box;border:1px solid #E3E8ED;border-radius:10px;background:#F7F9FB"><span style="position:absolute;left:16px;top:10px;font-size:12px;color:#5A6877;font-weight:600">Webhook secret</span></div>
+          <span style="position:absolute;left:190px;top:481px;font-size:13px;line-height:22px;color:#2A3846;font-family:ui-monospace,Menlo,monospace">sk_live_51Nq8x2KJd93LmPz0aT</span>
+        </div>
+
+        <sc-if value="{{previewBox}}" hint-placeholder-val="{{ false }}">
+          <div style="position:absolute;left:{{pv.x}}px;top:{{pv.y}}px;width:{{pv.w}}px;height:{{pv.h}}px;box-sizing:border-box;border-radius:{{pv.r}};outline:1.5px dashed #1D87A9;{{pv.css}}"></div>
+        </sc-if>
+        <sc-for list="{{overlays}}" as="o" hint-placeholder-count="3">
+          <button class="ov" aria-label="Hidden: {{o.label}}. Click to show again" title="Click to show again" onClick="{{o.pick}}" style="left:{{o.x}}px;top:{{o.y}}px;width:{{o.w}}px;height:{{o.h}}px;{{o.css}}"></button>
+        </sc-for>
+        <sc-for list="{{wboxes}}" as="b" hint-placeholder-count="10">
+          <button class="wbx" aria-label="Hide {{b.label}}" title="Hide {{b.label}}" onClick="{{b.pick}}" style="left:{{b.x}}px;top:{{b.y}}px;width:{{b.w}}px;height:{{b.h}}px"></button>
+        </sc-for>
+        <sc-for list="{{dets}}" as="b" hint-placeholder-count="6">
+          <button class="det" aria-pressed="{{b.on}}" aria-label="{{b.cat}}: {{b.label}}" title="{{b.cat}}: {{b.label}}" onClick="{{b.pick}}" style="left:{{b.x}}px;top:{{b.y}}px;width:{{b.w}}px;height:{{b.h}}px;border:2px {{b.line}} {{b.col}};background:{{b.fill}}"><span class="tag" style="background:{{b.col}};opacity:{{b.op}}">{{b.tag}}</span></button>
+        </sc-for>
+      </div>
+
+      <sc-if value="{{toast}}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px 16px;font-size:13px;font-weight:500;box-shadow:var(--pop)">{{toast}}</div>
+      </sc-if>
+      <div style="position:absolute;left:16px;bottom:12px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)"><span>1280 × 800 px</span><span class="sep" style="height:14px"></span><span>{{hiddenCount}} hidden</span></div>
+    </main>
+
+    <sc-if value="{{isAuto}}" hint-placeholder-val="{{ true }}">
+      <aside aria-label="Auto-redact" style="width:300px;flex:none;box-sizing:border-box;background:var(--panel);border-left:1px solid var(--border);padding:20px;display:flex;flex-direction:column;gap:18px;overflow:auto">
+        <div><div style="font-size:16px;font-weight:600">Auto-redact</div><div style="font-size:13px;color:var(--muted);margin-top:2px">Finds private details in this picture. It runs on this Mac, nothing is uploaded.</div></div>
+
+        <sc-if value="{{idle}}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Look for</span>
+            <div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{catChips}}" as="c" hint-placeholder-count="6"><button class="chip {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.n}}</button></sc-for></div>
+          </div>
+          <button class="pri" style="justify-content:center;height:40px" onClick="{{scan}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M4 12h16"/></svg>Scan picture</button>
+        </sc-if>
+
+        <sc-if value="{{scanning}}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div class="bar" role="progressbar" aria-valuenow="{{prog}}" aria-valuemin="0" aria-valuemax="100"><span style="width:{{prog}}%"></span></div>
+            <span style="font-size:13px;color:var(--muted)">{{scanMsg}}</span>
+            <button class="sec" style="justify-content:center" onClick="{{cancelScan}}">Cancel</button>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{done}}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex;align-items:center;justify-content:space-between"><span style="font-size:14px;font-weight:600">{{foundCount}} found</span><button class="lnk" onClick="{{rescan}}">Change what to look for</button></div>
+          <div style="display:flex;flex-direction:column;gap:2px">
+            <sc-for list="{{groups}}" as="g" hint-placeholder-count="5">
+              <div style="display:flex;flex-direction:column">
+                <div style="display:flex;align-items:center;gap:8px;height:34px"><span style="width:10px;height:10px;border-radius:3px;background:{{g.col}}"></span><span class="lbl" style="flex:1">{{g.n}} · {{g.count}}</span><button class="lnk" style="font-size:12px" onClick="{{g.toggle}}">{{g.act}}</button></div>
+                <sc-for list="{{g.items}}" as="f" hint-placeholder-count="3">
+                  <div style="display:flex;align-items:center;gap:10px;height:34px;padding-left:18px"><button class="cb {{f.cls}}" aria-label="Hide {{f.label}}" aria-pressed="{{f.on}}" onClick="{{f.pick}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;stroke-width:3;opacity:{{f.chk}}"><path d="M5 12l4 4 10-10"/></svg></button><span style="font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:{{f.txt}}">{{f.label}}</span></div>
+                </sc-for>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Hide with</span>
+            <div style="display:flex;gap:6px"><sc-for list="{{modes}}" as="m" hint-placeholder-count="3"><button class="wd txt {{m.cls}}" aria-pressed="{{m.on}}" onClick="{{m.pick}}">{{m.n}}</button></sc-for></div>
+            <span style="font-size:12px;color:var(--muted)">{{modeNote}}</span>
+          </div>
+          <button class="pri" style="justify-content:center;height:40px;opacity:{{applyOp}}" onClick="{{apply}}">{{applyLabel}}</button>
+        </sc-if>
+      </aside>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+const D = {
+  select:'M6 3l12 7-5.2 1.6L11 17z', area:'M4 4h16v16H4z', lasso:'M12 4c4.4 0 8 2 8 4.5S16.4 13 12 13 4 11 4 8.5 7.6 4 12 4zM9 13c-1 2-1 4 1 5s3-1 3-2',
+  rect:'M4 6h16v12H4z', round:'M8 6h8a4 4 0 014 4v4a4 4 0 01-4 4H8a4 4 0 01-4-4v-4a4 4 0 014-4z', ellipse:'M12 5c4.4 0 8 3.1 8 7s-3.6 7-8 7-8-3.1-8-7 3.6-7 8-7z',
+  line:'M5 19L19 5', arrow:'M5 19L19 5M9 5h10v10', double:'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4', measure:'M3 16L16 3l5 5L8 21zM7.5 11.5l2 2M10.5 8.5l2 2M13.5 5.5l2 2',
+  pencil:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', hilite:'M4 20h8M14 4l6 6-8 8H8l-3-3v-3z', bucket:'M5 12l7-7 7 7-6 6a2 2 0 01-3 0zM20 16c1 1.5 1 3-.5 3S18 17.5 20 16z',
+  text:'M5 7V5h14v2M12 5v14M9 19h6', bubble:'M4 5h16v11h-8l-4 4v-4H4z', oval:'M12 4c4.4 0 8 2.7 8 6s-3.6 6-8 6l-4 4v-4.5C5.5 14.8 4 12.6 4 10c0-3.3 3.6-6 8-6z', step:'M12 4a8 8 0 100 16 8 8 0 000-16zM10.5 9.5L12.5 8v8', letter:'M12 4a8 8 0 100 16 8 8 0 000-16zM9 16l3-8 3 8M10 13.5h4',
+  stamp:'M9 4h6v5l3 3v2H6v-2l3-3zM5 18h14v2H5z', spot:'M12 9a3 3 0 100 6 3 3 0 000-6zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4', magnify:'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4M11 8v6M8 11h6',
+  redact:'M5 19c3 0 4-1 4-3a3 3 0 013-3M12 13.5L19.5 5 19 4.5 10.5 12', blur:'M12 4c4 4.7 6 7.7 6 10.5a6 6 0 01-12 0C6 11.7 8 8.7 12 4z', pixel:'M4 4h5v5H4zM15 4h5v5h-5zM9.5 9.5h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z', hide:'M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M8 9h8M12 9v7',
+  auto:'M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M12 8l1 3 3 1-3 1-1 3-1-3-3-1 3-1z',
+  crop:'M7 3v14h14M3 7h14v14', rotl:'M4 12a8 8 0 118 8M4 5v5h5', rotr:'M20 12a8 8 0 10-8 8M20 5v5h-5', flih:'M12 3v18M8 7L3 17h5zM16 7l5 10h-5z', flipv:'M3 12h18M7 8L17 3v5zM7 16l10 5v-5z', angle:'M5 19h14M5 19L15 9M9 19a4 4 0 00-1-3',
+  resize:'M4 14v6h6M20 10V4h-6M4 20l7-7M20 4l-7 7', canvas:'M4 4h16v16H4zM8 8h8v8H8z', adjust:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4', removebg:'M12 5a3 3 0 100 6 3 3 0 000-6zM6 19c0-3 2.5-5 6-5s6 2 6 5', extract:'M5 4h14v16H5zM8 9h8M8 13h8M8 17h5', pick:'M15 4l5 5-3 1-7.5 7.5H6.5V14L14 6.5zM14 6l4 4'
+};
+const TOOLS = [
+  ['redact','Redact','Redact Brush','Paint over private details','E'],
+  ['blur','Blur','Blur','Drag a box over private info','B'],
+  ['pixel','Pixelate','Pixelate','Drag a box over private info','X'],
+  ['hide','Hide Text','Hide Text','Click any word to hide it','W'],
+  ['auto','Auto','Auto-redact','Finds private details for you','⇧E']
+];
+const COLS = { name:[190,140], email:[360,190], phone:[570,130], note:[716,150] };
+const ROWS = [['Maya Lindqvist','maya.l@example.com','+46 70 123 45 67','Gift wrap'],['Tomás Reyes','t.reyes@example.com','+34 612 345 678','—'],['Aiko Tanaka','aiko@example.com','—','4242 4242 4242 4242'],['Jonas Weber','j.weber@example.com','+49 151 2345 6789','Express'],['Priya Nair','priya.n@example.com','—','—']];
+const CATS = [['Emails','Email','#1D87A9'],['Phone numbers','Phone','#7B61FF'],['Card numbers','Card','#E5383B'],['API keys','Key','#FFB020'],['Faces','Face','#2FBF71'],['Names','Name','#D6336C']];
+const CATCOL = Object.fromEntries(CATS.map(([n,t,c]) => [n,c])), CATTAG = Object.fromEntries(CATS.map(([n,t]) => [n,t]));
+const ITEMS = [];
+ROWS.forEach((r,i) => {
+  const y = 216 + i * 44 + 9;
+  const add = (id, cat, label, col, pad) => ITEMS.push({ id, cat, label, x:COLS[col][0] - 4, y, w:COLS[col][1] + 8 - (pad || 0), h:26 });
+  add('e' + i, 'Emails', r[1], 'email');
+  if (r[2] !== '—') add('p' + i, 'Phone numbers', r[2], 'phone', 10);
+  if (r[3].startsWith('4242')) add('c' + i, 'Card numbers', r[3], 'note');
+  add('n' + i, 'Names', r[0], 'name', 0);
+});
+ITEMS.push({ id:'k0', cat:'API keys', label:'sk_live_51Nq8x2KJd93LmPz0aT', x:186, y:479, w:222, h:26 }, { id:'f0', cat:'Faces', label:'Face in the corner', x:834, y:7, w:42, h:42 });
+const TEXTONLY = [['t1','Gift wrap',COLS.note,216 + 9],['t2','Express',COLS.note,216 + 3 * 44 + 9]].map(([id,label,c,y]) => ({ id, cat:'Text', label, x:c[0] - 4, y, w:70, h:26 }));
+const WORDS = ITEMS.filter(i => i.cat !== 'Faces').concat(TEXTONLY);
+const COVERS = [['Ink','#14181C'],['Red','#E5383B'],['Teal','#1D87A9'],['White','#FFFFFF']];
+const MODES = ['Blur','Pixelate','Solid'];
+const MODENOTE = ['Soft and quick. Use High for anything private.', 'Large blocks. Hard to read back.', 'An opaque cover. Nothing of the original remains.'];
+
+class Component extends DCLogic {
+  state = { tool:'auto', mode:2, str:1, cover:'#14181C', brush:1, scan:'done', prog:0, cats:[true,true,true,true,true,false], checked:{}, applied:{}, toast:'' };
+  flash(msg) { this.setState({ toast:msg }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast:'' }), 2000); }
+  startScan() {
+    clearInterval(this._i); this.setState({ scan:'scanning', prog:0 });
+    this._i = setInterval(() => { const p = Math.min(100, this.state.prog + 12); if (p >= 100) { clearInterval(this._i); this.setState({ scan:'done', prog:100, checked:{} }); } else this.setState({ prog:p }); }, 160);
+  }
+  renderVals() {
+    const s = this.state, dark = (this.props.theme ?? 'dark') === 'dark', set = o => this.setState(o);
+    const cover = (mode, str, col) => mode === 0 ? `backdrop-filter:blur(${[5,9,16][str]}px);background:rgba(255,255,255,.35)` : mode === 1 ? `background-image:conic-gradient(#C9D1D8 25%,#8F9CA9 0 50%,#C9D1D8 0 75%,#A9B6C2 0);background-size:${[7,11,17][str]}px ${[7,11,17][str]}px` : `background:${col}`;
+    const isOn = id => s.checked[id] !== false;
+    const visible = ITEMS.filter(i => s.cats[CATS.findIndex(c => c[0] === i.cat)]);
+    const pending = visible.filter(i => !s.applied[i.id]);
+    const checkedItems = pending.filter(i => isOn(i.id));
+    const T = Object.fromEntries(TOOLS.map(t => [t[0], t]));
+    const cur = { t:T[s.tool][2], h:T[s.tool][3] };
+    const hasMode = ['redact','hide','auto'].includes(s.tool);
+    const effMode = s.tool === 'blur' ? 0 : s.tool === 'pixel' ? 1 : s.mode;
+    const showStrength = s.tool === 'blur' || s.tool === 'pixel' || (hasMode && s.mode !== 2);
+    const px = [16,30,48][s.brush];
+    const pv = s.tool === 'redact' ? { x:560, y:216 + 5 + 44 * 0 + 0, w:150, h:px, r:'999px' } : (s.tool === 'blur' || s.tool === 'pixel') ? { x:182, y:222, w:160, h:80, r:'4px' } : { x:0, y:0, w:0, h:0, r:'0' };
+    const applied = ITEMS.concat(TEXTONLY).filter(i => s.applied[i.id]);
+    const catItems = n => visible.filter(i => i.cat === n);
+    const tog = (id) => set(st => ({ applied:{ ...st.applied, [id]:!st.applied[id] } }));
+    return {
+      themeClass: dark ? 'dark' : 'light',
+      tabs: ['Annotate','Redact','Image','Beautify'].map(n => ({ n, on:n === 'Redact', cls:n === 'Redact' ? 'on' : '' })),
+      pinned: [['select','Select','M6 3l12 7-5.2 1.6L11 17z','none'],['area','Area','M4 4h16v16H4z','3 3'],['lasso','Lasso','M12 4c4.4 0 8 2 8 4.5S16.4 13 12 13 4 11 4 8.5 7.6 4 12 4zM9 13c-1 2-1 4 1 5s3-1 3-2','3 3']].map(([id,n,d,dash]) => ({ n, d, dash, tip:n })),
+      tools: TOOLS.map(([id,n,t,h,k]) => ({ n, d:D[id], tip:t + '  (' + k + ')', on:s.tool === id, cls:s.tool === id ? 'on' : '', isNew:id === 'auto', pick:() => set({ tool:id, mode:id === 'redact' ? 0 : 2 }) })),
+      cur, isAuto:s.tool === 'auto',
+      showBrush:s.tool === 'redact', showMode:hasMode && s.tool !== 'auto', showStrength:showStrength && s.tool !== 'auto', showCover:hasMode && s.tool !== 'auto' && s.mode === 2,
+      strengthLabel: s.tool === 'pixel' ? 'Block size' : s.tool === 'blur' ? 'Blur' : 'Strength',
+      brushes: [['Small',8],['Medium',14],['Large',20]].map(([n,p],i) => ({ n, px:p, cls:s.brush === i ? 'on' : '', pick:() => set({ brush:i }) })),
+      modes: MODES.map((n,i) => ({ n, on:s.mode === i, cls:s.mode === i ? 'on' : '', pick:() => set({ mode:i }) })),
+      modeNote: MODENOTE[s.mode],
+      strengths: ['Low','Medium','High'].map((n,i) => ({ n, on:s.str === i, cls:s.str === i ? 'on' : '', pick:() => set({ str:i }) })),
+      covers: COVERS.map(([n,hex]) => ({ n, hex, ring:s.cover === hex ? 'var(--accentText)' : 'transparent', on:s.cover === hex, pick:() => set({ cover:hex }) })),
+      weak: showStrength && effMode === 0 && s.str === 0,
+      rowLines: [0,1,2,3,4].map(i => ({ y:36 + i * 44 })),
+      cells: ROWS.flatMap((r,i) => [['name',r[0],'Inter'],['email',r[1],'Inter'],['phone',r[2],'Inter'],['note',r[3],'ui-monospace,Menlo,monospace']].map(([c,t,f]) => ({ x:COLS[c][0], y:216 + i * 44 + 11, t, font: c === 'note' && !t.startsWith('4') ? 'Inter' : f }))),
+      previewBox: s.tool !== 'hide' && s.tool !== 'auto', pv:{ ...pv, css:cover(effMode, s.str, s.cover) },
+      overlays: applied.map(i => ({ x:i.x, y:i.y, w:i.w, h:i.h, label:i.label, css:cover(s.mode, s.str, s.cover), pick:() => tog(i.id) })),
+      wboxes: s.tool === 'hide' ? WORDS.filter(i => !s.applied[i.id]).map(i => ({ x:i.x, y:i.y, w:i.w, h:i.h, label:i.label, pick:() => tog(i.id) })) : [],
+      dets: s.tool === 'auto' && s.scan === 'done' ? pending.map(i => ({ x:i.x, y:i.y, w:i.w, h:i.h, label:i.label, cat:i.cat, tag:CATTAG[i.cat], col:CATCOL[i.cat], on:isOn(i.id), line:isOn(i.id) ? 'solid' : 'dashed', fill:isOn(i.id) ? CATCOL[i.cat] + '33' : 'transparent', op:isOn(i.id) ? 1 : .55, pick:() => set(st => ({ checked:{ ...st.checked, [i.id]:!isOn(i.id) } })) })) : [],
+      hiddenCount: applied.length, toast:s.toast,
+      idle:s.scan === 'idle', scanning:s.scan === 'scanning', done:s.scan === 'done', prog:s.prog,
+      scanMsg: s.prog < 50 ? 'Reading the text…' : s.prog < 85 ? 'Looking for faces…' : 'Almost done…',
+      catChips: CATS.map(([n],i) => ({ n, on:s.cats[i], cls:s.cats[i] ? 'on' : '', pick:() => set(st => ({ cats:st.cats.map((v,j) => j === i ? !v : v) })) })),
+      scan:() => this.startScan(), cancelScan:() => { clearInterval(this._i); set({ scan:'idle' }); }, rescan:() => set({ scan:'idle' }),
+      foundCount: visible.length,
+      groups: CATS.filter(([n]) => catItems(n).length).map(([n,t,col]) => { const its = catItems(n), allOn = its.filter(i => !s.applied[i.id]).every(i => isOn(i.id)); return { n, col, count:its.length, act:allOn ? 'Clear' : 'Select all', toggle:() => set(st => ({ checked:{ ...st.checked, ...Object.fromEntries(its.map(i => [i.id, !allOn])) } })),
+        items: its.map(i => ({ label:i.label, on:isOn(i.id) || !!s.applied[i.id], cls:(isOn(i.id) || s.applied[i.id]) ? 'on' : '', chk:(isOn(i.id) || s.applied[i.id]) ? 1 : 0, txt:s.applied[i.id] ? 'var(--muted)' : 'var(--text)', pick:() => set(st => ({ checked:{ ...st.checked, [i.id]:!isOn(i.id) } })) })) }; }),
+      applyLabel: checkedItems.length ? 'Hide ' + checkedItems.length + (checkedItems.length === 1 ? ' item' : ' items') : 'Nothing left to hide', applyOp: checkedItems.length ? 1 : .45,
+      apply:() => { if (!checkedItems.length) return; set(st => ({ applied:{ ...st.applied, ...Object.fromEntries(checkedItems.map(i => [i.id, true])) } })); this.flash('Hid ' + checkedItems.length + ' items. Click a hidden area to show it again'); }
+    };
+  }
+}
+</script>
+</body>
+</html>

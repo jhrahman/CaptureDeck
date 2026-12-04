@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CaptureDeck: Save menu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+
+body{margin:0;font-family:Inter,-apple-system,system-ui,sans-serif}
+.dark{--bg:#111418;--panel:#1A1E23;--panel2:#21262C;--border:#2C333B;--text:#EAEEF2;--muted:#9AA5B1;--accentText:#6CC6E3;--selBg:rgba(29,135,169,.26);--chip:#272D35;--cvs:#0D1013;--dot:#242A32;--shadow:0 24px 60px rgba(0,0,0,.55);--pop:0 12px 40px rgba(0,0,0,.5)}
+.light{--bg:#E9EDF1;--panel:#FFFFFF;--panel2:#F3F6F9;--border:#D9E0E7;--text:#14202A;--muted:#566573;--accentText:#0F6683;--selBg:rgba(29,135,169,.14);--chip:#E8EDF2;--cvs:#DDE3E9;--dot:#C6CFD8;--shadow:0 18px 44px rgba(20,32,42,.22);--pop:0 12px 32px rgba(20,32,42,.18)}
+.root{--accent:#1D87A9}
+button{font-family:inherit;cursor:pointer}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ib{width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;padding:0}
+.ib:hover{background:var(--chip);color:var(--text)}
+.ib.sm{width:28px;height:28px;border-radius:8px}
+.tab{height:44px;padding:0 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-size:14px;font-weight:500}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--text);border-bottom-color:var(--accent)}
+.gp+.gp,.pin+.gp{border-left:1px solid var(--border);margin-left:8px;padding-left:8px}
+.rb{position:relative;width:58px;height:58px;border-radius:14px;border:1px solid transparent;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11px;font-weight:500;padding:0}
+.rb:hover{background:var(--chip);color:var(--text)}
+.rb.on,.chip.on,.wd.on{background:var(--selBg);color:var(--accentText);border-color:var(--accent)}
+.nd{position:absolute;top:6px;right:9px;width:7px;height:7px;border-radius:50%;background:#FFB020}
+.chip{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:500;border:1px solid var(--border);background:var(--panel2);color:var(--text)}
+.wd{width:40px;height:32px;border-radius:9px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);display:grid;place-items:center;font-size:12px;font-weight:500;padding:0}
+.wd.txt{width:auto;padding:0 12px}
+.sw{width:26px;height:26px;border-radius:50%;padding:0}
+.tg{position:relative;flex:none;width:40px;height:22px;border-radius:12px;border:0;background:var(--border);padding:0}
+.tg .kn{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tg.on{background:var(--accent)}.tg.on .kn{left:21px}
+.pri{height:36px;padding:0 16px;border-radius:10px;border:0;background:#16708D;color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pri:hover{background:#1B7F9F}
+.sec{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px}
+.sec:hover{background:var(--chip)}
+.sep{width:1px;height:24px;background:var(--border);flex:none}
+.cb{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--muted);background:transparent;display:grid;place-items:center;color:#fff;padding:0;flex:none}
+.cb.on{background:var(--accent);border-color:var(--accent)}
+.mi{display:flex;justify-content:space-between;align-items:center;gap:24px;width:100%;height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:13px;text-align:left}
+.mi:hover{background:var(--chip)}
+.mi span+span{color:var(--muted)}
+.lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.cell{font-size:13px;color:#2A3846;white-space:nowrap}
+.pend,.ship{font-size:12px;font-weight:600;padding:3px 10px;border-radius:20px}
+.pend{background:#FFF1D6;color:#7A4B00}.ship{background:#DDF5EA;color:#0B6B45}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.mn{position:absolute;right:0;top:46px;padding:8px;background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:var(--pop);z-index:30;box-sizing:border-box}
+.mr{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;min-height:44px;padding:6px 12px;border:0;border-radius:10px;background:transparent;color:var(--text);text-align:left}
+.mr:hover{background:var(--chip)}
+.mr.on{background:var(--selBg)}
+.mt{font-size:14px;font-weight:500}
+.ms{font-size:12px;color:var(--muted);margin-top:1px}
+.kb{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
+.rd{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--muted);flex:none;display:grid;place-items:center;box-sizing:border-box}
+.rd.on{border-color:var(--accent)}.rd.on::after{content:'';width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.pn{background:#FFF1D6;color:#7A4B00}.pg{background:#DDF5EA;color:#0B6B45}.pm{background:var(--chip);color:var(--muted)}
+.bar{height:6px;border-radius:4px;background:var(--border);overflow:hidden}
+.bar>span{display:block;height:100%;background:var(--accent)}
+.lnk{border:0;background:transparent;color:var(--accentText);font-size:13px;font-weight:500;padding:0}
+.lnk:hover{text-decoration:underline}
+.tin{height:36px;box-sizing:border-box;width:100%;border-radius:9px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-family:inherit;font-size:13px;padding:0 10px}
+.ico{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex:none;color:#fff}
+</style>
+</helmet>
+<div class="root {{themeClass}}" style="width:100%;height:760px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);box-sizing:border-box;position:relative;overflow:hidden">
+
+  <header style="height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;gap:16px;background:var(--panel);position:relative;z-index:20">
+    <div style="display:flex;align-items:center;gap:14px">
+      <div style="display:flex;gap:8px" aria-hidden="true"><span style="width:12px;height:12px;border-radius:50%;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:50%;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:50%;background:#28C840"></span></div>
+      <button class="ib" aria-label="Recent captures"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14"/></svg></button>
+      <span style="font-size:14px;font-weight:600">Screenshot 2026-12-03 at 21.57.12</span>
+      <div style="display:flex;gap:2px">
+        <button class="ib" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6L4 11l5 5M4 11h9a4 4 0 010 8h-3"/></svg></button>
+        <button class="ib" aria-label="Redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l5 5-5 5M20 11h-9a4 4 0 000 8h3"/></svg></button>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <button class="sec" onClick="{{copyIt}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h11v12H8zM5 16V4h11"/></svg>Copy</button>
+      <button class="sec"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"/></svg>Pin</button>
+      <div style="position:relative">
+        <button class="sec" aria-haspopup="true" aria-expanded="{{shareOpen}}" onClick="{{toggleShare}}" style="border-color:{{shareRing}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg>Share<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px"><path d="M7 10l5 5 5-5"/></svg></button>
+        <sc-if value="{{shareOpen}}" hint-placeholder-val="{{ false }}">
+          <div class="mn" style="width:380px" role="menu" aria-label="Share options">
+
+            <sc-if value="{{isMenu}}" hint-placeholder-val="{{ true }}">
+              <div class="lbl" style="padding:8px 12px 4px">Send</div>
+              <button class="mr" role="menuitem" onClick="{{shareSheet}}"><span class="ico" style="background:#1D87A9"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg></span><span style="flex:1;min-width:0"><span class="mt" style="display:block">Share sheet…</span><span class="ms" style="display:block">Messages, Mail, AirDrop and more</span></span></button>
+              <button class="mr" role="menuitem" onClick="{{reveal}}"><span class="ico" style="background:var(--chip);color:var(--muted)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg></span><span style="flex:1;min-width:0"><span class="mt" style="display:block">Reveal in Finder</span><span class="ms" style="display:block">Show the saved file</span></span></button>
+              <button class="mr" role="menuitem" onClick="{{copyPath}}"><span class="ico" style="background:var(--chip);color:var(--muted)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M9 15l6-6M10 6l1-1a4 4 0 016 6l-1 1M14 18l-1 1a4 4 0 01-6-6l1-1"/></svg></span><span style="flex:1;min-width:0"><span class="mt" style="display:block">Copy file path</span><span class="ms" style="display:block">For a terminal or a chat</span></span></button>
+              <div style="height:1px;background:var(--border);margin:6px 4px"></div>
+              <div class="lbl" style="padding:8px 12px 4px">Upload and get a link</div>
+              <button class="mr" role="menuitem" onClick="{{openDrive}}"><span class="ico" style="background:#2FBF71"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M7 18a4 4 0 010-8 5 5 0 019.6-1A4.5 4.5 0 0117 18zM12 15v-5M10 12l2-2 2 2"/></svg></span><span style="flex:1;min-width:0"><span class="mt" style="display:block">Google Drive</span><span class="ms" style="display:block">Saved in your CaptureDeck folder</span></span><span class="pill pg">Connected</span></button>
+              <button class="mr" role="menuitem" onClick="{{openImgbb}}"><span class="ico" style="background:#7B61FF"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01"/></svg></span><span style="flex:1;min-width:0"><span class="mt" style="display:block">imgbb</span><span class="ms" style="display:block">A short public link, no account needed to open</span></span><sc-if value="{{noKey}}" hint-placeholder-val="{{ true }}"><span class="pill pn">Set up</span></sc-if><sc-if value="{{hasKeyPill}}" hint-placeholder-val="{{ false }}"><span class="pill pg">Connected</span></sc-if></button>
+              <div style="margin:8px 4px 2px;padding:10px 12px;border-radius:10px;background:var(--panel2);display:flex;gap:10px;font-size:12px;color:var(--muted);line-height:1.45"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;margin-top:1px"><path d="M7 11h10v9H7zM9 11V8a3 3 0 016 0v3"/></svg><span>Uploads leave this Mac. Hide private details first, on the Redact tab.</span></div>
+            </sc-if>
+
+            <sc-if value="{{isUpload}}" hint-placeholder-val="{{ false }}">
+              <div style="display:flex;align-items:center;gap:6px;padding:2px 4px 10px"><button class="ib sm" aria-label="Back" onClick="{{back}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M15 6l-6 6 6 6"/></svg></button><span style="font-size:15px;font-weight:600">{{upTitle}}</span></div>
+
+              <sc-if value="{{needKey}}" hint-placeholder-val="{{ false }}">
+                <div style="padding:0 8px 8px;display:flex;flex-direction:column;gap:12px">
+                  <span style="font-size:13px;color:var(--muted);line-height:1.45">imgbb needs a free API key. Create one at api.imgbb.com, then paste it here. It stays in your Mac's Keychain.</span>
+                  <div style="display:flex;flex-direction:column;gap:6px"><label for="key" style="font-size:13px;font-weight:500">API key</label><input id="key" class="tin" type="text" placeholder="Paste your key" value="{{keyText}}" onChange="{{setKey}}"></div>
+                  <button class="pri" style="justify-content:center;height:40px" onClick="{{saveKey}}">Save key and continue</button>
+                </div>
+              </sc-if>
+
+              <sc-if value="{{showForm}}" hint-placeholder-val="{{ true }}">
+                <div style="padding:0 8px 8px;display:flex;flex-direction:column;gap:14px">
+                  <div style="display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;background:var(--panel2)"><span style="width:64px;height:44px;border-radius:6px;background:#fff;border:1px solid var(--border);position:relative;overflow:hidden;flex:none"><span style="position:absolute;left:0;top:0;bottom:0;width:14px;background:#F4F6F8"></span><span style="position:absolute;left:34px;top:18px;width:14px;height:14px;border:2px solid #E5383B;border-radius:2px"></span></span><span style="min-width:0"><span class="mt" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Screenshot 2026-12-03 at 21.57.12.png</span><span class="ms" style="display:block">1280 × 800 · about 1.2 MB</span></span></div>
+                  <sc-if value="{{isDrive}}" hint-placeholder-val="{{ true }}">
+                    <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Who can open the link</span><div style="display:flex;gap:6px"><sc-for list="{{vis}}" as="v" hint-placeholder-count="2"><button class="wd txt {{v.cls}}" style="flex:1" aria-pressed="{{v.on}}" onClick="{{v.pick}}">{{v.n}}</button></sc-for></div><span style="font-size:12px;color:var(--muted)">{{visNote}}</span></div>
+                    <div style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg><span style="flex:1">Drive / CaptureDeck</span><button class="lnk" onClick="{{chooseFolder}}">Change…</button></div>
+                  </sc-if>
+                  <sc-if value="{{isImgbb}}" hint-placeholder-val="{{ false }}">
+                    <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Delete the link after</span><div style="display:flex;gap:6px"><sc-for list="{{exps}}" as="v" hint-placeholder-count="4"><button class="wd txt {{v.cls}}" style="flex:1" aria-pressed="{{v.on}}" onClick="{{v.pick}}">{{v.n}}</button></sc-for></div><span style="font-size:12px;color:var(--muted)">Anyone with the link can see the picture until it expires.</span></div>
+                  </sc-if>
+                  <sc-if value="{{idleUp}}" hint-placeholder-val="{{ true }}"><button class="pri" style="justify-content:center;height:40px" onClick="{{upload}}">Upload and copy link</button></sc-if>
+                  <sc-if value="{{busyUp}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px"><div class="bar" role="progressbar" aria-valuenow="{{prog}}" aria-valuemin="0" aria-valuemax="100"><span style="width:{{prog}}%"></span></div><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted)"><span>Uploading… {{prog}}%</span><button class="lnk" onClick="{{cancelUp}}">Cancel</button></div></div></sc-if>
+                </div>
+              </sc-if>
+
+              <sc-if value="{{doneUp}}" hint-placeholder-val="{{ false }}">
+                <div style="padding:0 8px 8px;display:flex;flex-direction:column;gap:12px">
+                  <div style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#2FBF71"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;stroke-width:2.6"><path d="M5 12l4 4 10-10"/></svg>Uploaded. Link copied.</div>
+                  <div style="height:40px;border-radius:10px;border:1px solid var(--border);background:var(--panel2);display:flex;align-items:center;padding:0 12px;font-size:13px;font-family:ui-monospace,Menlo,monospace;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">{{link}}</div>
+                  <div style="display:flex;gap:8px"><button class="sec" style="flex:1;justify-content:center" onClick="{{copyLink}}">Copy link</button><button class="sec" style="flex:1;justify-content:center" onClick="{{openLink}}">Open</button></div>
+                  <sc-if value="{{isImgbb}}" hint-placeholder-val="{{ false }}"><button class="lnk" style="text-align:left" onClick="{{deleteRemote}}">Delete it from imgbb</button></sc-if>
+                </div>
+              </sc-if>
+            </sc-if>
+          </div>
+
+        </sc-if>
+      </div>
+      <div style="position:relative;display:flex">
+        <button class="pri" style="border-radius:10px 0 0 10px" onClick="{{saveQuick}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Save</button>
+        <button class="pri" style="width:34px;padding:0;justify-content:center;border-radius:0 10px 10px 0;border-left:1px solid rgba(255,255,255,.3)" aria-label="More ways to save" aria-haspopup="true" aria-expanded="{{saveOpen}}" onClick="{{toggleSave}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px"><path d="M7 10l5 5 5-5"/></svg></button>
+        <sc-if value="{{saveOpen}}" hint-placeholder-val="{{ true }}">
+          <div class="mn" style="width:380px" role="menu" aria-label="Save options">
+            <button class="mr" role="menuitem" onClick="{{saveQuick}}"><span style="flex:1;min-width:0"><span class="mt" style="display:block">Save</span><span class="ms" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{pathLine}}</span></span><span class="kb">⌘S</span></button>
+            <button class="mr" role="menuitem" onClick="{{saveAs}}"><span class="mt">Save As…</span><span class="kb">⇧⌘S</span></button>
+            <div style="height:1px;background:var(--border);margin:6px 4px"></div>
+            <div class="lbl" style="padding:8px 12px 4px">Format</div>
+            <sc-for list="{{fmts}}" as="f" hint-placeholder-count="6">
+              <div>
+                <button class="mr {{f.cls}}" role="menuitemradio" aria-checked="{{f.on}}" onClick="{{f.pick}}">
+                  <span class="rd {{f.cls}}"></span>
+                  <span style="flex:1;min-width:0"><span style="display:flex;align-items:center;gap:8px"><span class="mt">{{f.n}}</span><sc-if value="{{f.isNew}}" hint-placeholder-val="{{ false }}"><span class="pill pn">New</span></sc-if><sc-if value="{{f.isDef}}" hint-placeholder-val="{{ false }}"><span class="pill pm">Default</span></sc-if></span><span class="ms" style="display:block">{{f.d}}</span></span>
+                  <span class="kb">{{f.size}}</span>
+                </button>
+                <sc-if value="{{f.hasQ}}" hint-placeholder-val="{{ false }}">
+                  <div style="padding:2px 12px 10px 42px;display:flex;flex-direction:column;gap:6px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px"><label for="q-{{f.id}}">Quality</label><span style="color:var(--muted)">{{f.qv}}</span></div>
+                    <input id="q-{{f.id}}" type="range" min="10" max="100" value="{{f.q}}" onChange="{{f.setQ}}" style="accent-color:#1D87A9;width:100%;margin:0">
+                    <sc-if value="{{f.canLossless}}" hint-placeholder-val="{{ false }}"><div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-top:4px"><span>Lossless (bigger file)</span><button class="tg {{f.llCls}}" aria-label="Lossless" aria-pressed="{{f.ll}}" onClick="{{f.toggleLL}}"><span class="kn"></span></button></div></sc-if>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-for>
+            <div style="height:1px;background:var(--border);margin:6px 4px"></div>
+            <div class="mr" style="cursor:default"><span style="flex:1;min-width:0"><span class="mt" style="display:block">Keep it editable</span><span class="ms" style="display:block">Also save a .deck project next to the image</span></span><button class="tg {{edCls}}" aria-label="Keep it editable" aria-pressed="{{ed}}" onClick="{{toggleEd}}"><span class="kn"></span></button></div>
+            <button class="mr" role="menuitem" onClick="{{savePdf}}"><span style="flex:1;min-width:0"><span class="mt" style="display:block">Save as Searchable PDF…</span><span class="ms" style="display:block">Text in the picture can be selected and searched</span></span></button>
+            <div style="height:1px;background:var(--border);margin:6px 4px"></div>
+            <div style="padding:6px 12px;display:flex;align-items:center;gap:10px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;color:var(--muted)"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg><span style="flex:1;min-width:0;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{folder}}</span><button class="lnk" onClick="{{openSettings}}">Change…</button></div>
+            <div style="padding:6px 4px 2px"><button class="pri" style="width:100%;justify-content:center;height:40px" onClick="{{saveFmt}}">{{saveLabel}}</button></div>
+          </div>
+
+        </sc-if>
+      </div>
+    </div>
+  </header>
+
+  <main style="flex:1;min-height:0;position:relative;background-color:var(--cvs);background-image:radial-gradient(var(--dot) 1.2px,transparent 1.2px);background-size:22px 22px;display:grid;place-items:center">
+    <div style="width:640px;height:400px;border-radius:6px;background:#fff;box-shadow:var(--shadow);position:relative;overflow:hidden;opacity:.9" aria-hidden="true">
+      <div style="position:absolute;left:0;top:0;bottom:0;width:104px;background:#F4F6F8;border-right:1px solid #E3E8ED"></div>
+      <div style="position:absolute;left:104px;right:0;top:0;height:40px;border-bottom:1px solid #E3E8ED"></div>
+      <div style="position:absolute;left:124px;top:62px;width:150px;height:60px;border:1px solid #E3E8ED;border-radius:8px"></div><div style="position:absolute;left:290px;top:62px;width:150px;height:60px;border:1px solid #E3E8ED;border-radius:8px"></div><div style="position:absolute;left:456px;top:62px;width:160px;height:60px;border:1px solid #E3E8ED;border-radius:8px"></div>
+      <div style="position:absolute;left:124px;top:142px;width:492px;height:220px;border:1px solid #E3E8ED;border-radius:8px"></div>
+      <div style="position:absolute;left:396px;top:176px;width:100px;height:100px;border:3px solid #E5383B;border-radius:4px;background:rgba(229,56,59,.15)"></div>
+    </div>
+    <sc-if value="{{toast}}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:50%;bottom:36px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px 16px;font-size:13px;font-weight:500;box-shadow:var(--pop)">{{toast}}</div></sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1200,"height":760}}'>
+const FM = [
+  { id:'png', n:'PNG', d:'Sharp text, supports transparency', ext:'png' },
+  { id:'jpeg', n:'JPEG', d:'Small files, no transparency', ext:'jpg', lossy:true },
+  { id:'heic', n:'HEIC', d:'Smallest on a Mac and iPhone', ext:'heic', lossy:true, isNew:true },
+  { id:'webp', n:'WebP', d:'Made for the web', ext:'webp', lossy:true, isNew:true, ll:true },
+  { id:'avif', n:'AVIF', d:'Smallest of all, newer apps only', ext:'avif', lossy:true, isNew:true },
+  { id:'tiff', n:'TIFF', d:'Lossless, for print work', ext:'tiff' }
+];
+const NAME = 'Screenshot 2026-12-03 at 21.57.12';
+const FOLDER = 'Pictures / CaptureDeck';
+const kb = v => v >= 1000 ? (v / 1000).toFixed(1) + ' MB' : Math.round(v) + ' KB';
+const est = (id, q, ll) => ({ png:() => 1180, tiff:() => 3900, jpeg:() => 60 + q * 5.2, heic:() => 40 + q * 2.4, webp:() => ll ? 820 : 30 + q * 2.8, avif:() => 18 + q * 1.5 })[id]();
+const INIT = 'save';
+
+class Component extends DCLogic {
+  state = { saveOpen:INIT === 'save', shareOpen:INIT === 'share', fmt:0, q:{ jpeg:90, heic:80, webp:85, avif:60 }, ll:false, ed:true,
+    view:'menu', up:'idle', prog:0, vis:0, exp:0, hasKey:false, keyText:'', toast:'' };
+  flash(msg) { this.setState({ toast:msg, saveOpen:false, shareOpen:false }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast:'' }), 2200); }
+  runUpload() {
+    clearInterval(this._i); this.setState({ up:'busy', prog:0 });
+    this._i = setInterval(() => { const p = Math.min(100, this.state.prog + 9); if (p >= 100) { clearInterval(this._i); this.setState({ up:'done', prog:100 }); } else this.setState({ prog:p }); }, 140);
+  }
+  renderVals() {
+    const s = this.state, dark = (this.props.theme ?? 'dark') === 'dark', set = o => this.setState(o);
+    const cur = FM[s.fmt], q = s.q[cur.id], ll = cur.id === 'webp' && s.ll;
+    const size = id => kb(est(id, s.q[id], id === 'webp' && s.ll));
+    const file = NAME + '.' + cur.ext;
+    const isUpload = s.view !== 'menu', isDrive = s.view === 'drive', isImgbb = s.view === 'imgbb';
+    const needKey = isImgbb && !s.hasKey;
+    const doneUp = isUpload && !needKey && s.up === 'done';
+    return {
+      themeClass: dark ? 'dark' : 'light',
+      toggleSave:() => set(st => ({ saveOpen:!st.saveOpen, shareOpen:false })), toggleShare:() => set(st => ({ shareOpen:!st.shareOpen, saveOpen:false, view:'menu', up:'idle' })),
+      shareRing: s.shareOpen ? 'var(--accent)' : 'var(--border)',
+      copyIt:() => this.flash('Copied to the clipboard'),
+      /* save */
+      pathLine: FOLDER + ' / ' + NAME + '.png',
+      saveQuick:() => this.flash('Saved ' + NAME + '.png'),
+      saveAs:() => this.flash('The Save panel opens here, with the same format list'),
+      fmts: FM.map((f,i) => ({ id:f.id, n:f.n, d:f.d, isNew:!!f.isNew, isDef:i === 0, size:size(f.id), on:s.fmt === i, cls:s.fmt === i ? 'on' : '', pick:() => set({ fmt:i }),
+        hasQ:s.fmt === i && !!f.lossy && !(f.id === 'webp' && s.ll), q:s.q[f.id] || 0, qv:(s.q[f.id] || 0) + '%', setQ:e => set(st => ({ q:{ ...st.q, [f.id]:Number(e.target.value) } })),
+        canLossless:s.fmt === i && !!f.ll, ll:s.ll, llCls:s.ll ? 'on' : '', toggleLL:() => set(st => ({ ll:!st.ll })) })),
+      ed:s.ed, edCls:s.ed ? 'on' : '', toggleEd:() => set(st => ({ ed:!st.ed })),
+      savePdf:() => this.flash('Saved ' + NAME + '.pdf. The text in it is searchable'),
+      folder:FOLDER, openSettings:() => this.flash('Settings opens on Output, at “Save folder”'),
+      saveLabel:'Save as ' + cur.n + (cur.lossy || cur.id === 'png' || cur.id === 'tiff' ? '  ·  about ' + size(cur.id) : ''),
+      saveFmt:() => this.flash('Saved ' + file + (s.ed ? ' and ' + NAME + '.deck' : '')),
+      /* share */
+      isMenu:!isUpload, isUpload, isDrive, isImgbb, needKey, showForm:isUpload && !needKey && !doneUp, doneUp,
+      noKey:!s.hasKey, hasKeyPill:s.hasKey,
+      upTitle: isDrive ? 'Upload to Google Drive' : s.hasKey ? 'Upload to imgbb' : 'Connect imgbb',
+      shareSheet:() => this.flash('The macOS share sheet opens here'),
+      reveal:() => this.flash('Showing the file in Finder'), copyPath:() => this.flash('Copied the file path'),
+      openDrive:() => set({ view:'drive', up:'idle', prog:0 }), openImgbb:() => set({ view:'imgbb', up:'idle', prog:0 }),
+      back:() => { clearInterval(this._i); set({ view:'menu', up:'idle', prog:0 }); },
+      keyText:s.keyText, setKey:e => set({ keyText:e.target.value }), saveKey:() => set({ hasKey:true, up:'idle' }),
+      vis: ['Only me','Anyone with the link'].map((n,i) => ({ n, on:s.vis === i, cls:s.vis === i ? 'on' : '', pick:() => set({ vis:i }) })),
+      visNote: s.vis === 0 ? 'You can open the link. Share the file from Drive later to let others in.' : 'Anyone who has the link can view it. They cannot edit.',
+      chooseFolder:() => this.flash('Pick a Drive folder here'),
+      exps: ['Never','1 hour','1 day','1 week'].map((n,i) => ({ n, on:s.exp === i, cls:s.exp === i ? 'on' : '', pick:() => set({ exp:i }) })),
+      idleUp:s.up === 'idle', busyUp:s.up === 'busy', prog:s.prog,
+      upload:() => this.runUpload(), cancelUp:() => { clearInterval(this._i); set({ up:'idle', prog:0 }); },
+      link: isDrive ? 'drive.google.com/file/d/1xQ8mTz…/view' : 'i.ibb.co/7XqLm2c/Screenshot.png',
+      copyLink:() => this.flash('Copied the link'), openLink:() => this.flash('Opening the link in your browser'),
+      deleteRemote:() => { set({ view:'menu', up:'idle' }); this.flash('Deleted from imgbb. The link no longer works'); },
+      toast:s.toast
+    };
+  }
+}
+
+</script>
+</body>
+</html>

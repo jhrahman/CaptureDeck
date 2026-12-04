@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CaptureDeck Editor (tabbed ribbon)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,-apple-system,system-ui,sans-serif}
+.dark{--bg:#111418;--panel:#1A1E23;--panel2:#21262C;--border:#2C333B;--text:#EAEEF2;--muted:#9AA5B1;--accentText:#6CC6E3;--selBg:rgba(29,135,169,.26);--chip:#272D35;--cvs:#0D1013;--dot:#242A32;--shadow:0 24px 60px rgba(0,0,0,.55);--pop:0 12px 40px rgba(0,0,0,.5)}
+.light{--bg:#E9EDF1;--panel:#FFFFFF;--panel2:#F3F6F9;--border:#D9E0E7;--text:#14202A;--muted:#566573;--accentText:#0F6683;--selBg:rgba(29,135,169,.14);--chip:#E8EDF2;--cvs:#DDE3E9;--dot:#C6CFD8;--shadow:0 18px 44px rgba(20,32,42,.22);--pop:0 12px 32px rgba(20,32,42,.18)}
+.root{--accent:#1D87A9}
+button{font-family:inherit;cursor:pointer}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ib{width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;padding:0}
+.ib:hover{background:var(--chip);color:var(--text)}
+.ib.sm{width:28px;height:28px;border-radius:8px}
+.tab{height:44px;padding:0 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-size:14px;font-weight:500}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--text);border-bottom-color:var(--accent)}
+.gp+.gp,.pin+.gp{border-left:1px solid var(--border);margin-left:8px;padding-left:8px}
+.rb{position:relative;width:58px;height:58px;border-radius:14px;border:1px solid transparent;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11px;font-weight:500;padding:0}
+.rb:hover{background:var(--chip);color:var(--text)}
+.rb.on,.chip.on,.wd.on{background:var(--selBg);color:var(--accentText);border-color:var(--accent)}
+.nd{position:absolute;top:6px;right:9px;width:7px;height:7px;border-radius:50%;background:#FFB020}
+.chip{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:500;border:1px solid var(--border);background:var(--panel2);color:var(--text)}
+.wd{width:40px;height:32px;border-radius:9px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);display:grid;place-items:center;font-size:12px;font-weight:500;padding:0}
+.wd.txt{width:auto;padding:0 12px}
+.sw{width:26px;height:26px;border-radius:50%;padding:0}
+.tg{position:relative;flex:none;width:40px;height:22px;border-radius:12px;border:0;background:var(--border);padding:0}
+.tg .kn{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tg.on{background:var(--accent)}.tg.on .kn{left:21px}
+.pri{height:36px;padding:0 16px;border-radius:10px;border:0;background:#16708D;color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pri:hover{background:#1B7F9F}
+.sec{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px}
+.sec:hover{background:var(--chip)}
+.sep{width:1px;height:24px;background:var(--border);flex:none}
+.cb{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--muted);background:transparent;display:grid;place-items:center;color:#fff;padding:0;flex:none}
+.cb.on{background:var(--accent);border-color:var(--accent)}
+.mi{display:flex;justify-content:space-between;align-items:center;gap:24px;width:100%;height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:13px;text-align:left}
+.mi:hover{background:var(--chip)}
+.mi span+span{color:var(--muted)}
+.lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.cell{font-size:13px;color:#2A3846;white-space:nowrap}
+.pend,.ship{font-size:12px;font-weight:600;padding:3px 10px;border-radius:20px}
+.pend{background:#FFF1D6;color:#7A4B00}.ship{background:#DDF5EA;color:#0B6B45}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</helmet>
+<div class="root {{themeClass}}" style="width:100%;height:900px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);box-sizing:border-box;position:relative">
+
+  <header style="height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;gap:16px;background:var(--panel);position:relative;z-index:20">
+    <div style="display:flex;align-items:center;gap:14px">
+      <div style="display:flex;gap:8px" aria-hidden="true"><span style="width:12px;height:12px;border-radius:50%;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:50%;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:50%;background:#28C840"></span></div>
+      <button class="ib" aria-label="Recent captures" title="Recent captures" aria-pressed="{{library}}" onClick="{{toggleLibrary}}" style="color:{{libColor}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14"/></svg></button>
+      <span style="font-size:14px;font-weight:600">Screenshot 2026-12-03 at 21.57.12</span>
+      <div style="display:flex;gap:2px">
+        <button class="ib" aria-label="Undo" title="Undo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6L4 11l5 5M4 11h9a4 4 0 010 8h-3"/></svg></button>
+        <button class="ib" aria-label="Redo" title="Redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l5 5-5 5M20 11h-9a4 4 0 000 8h3"/></svg></button>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <button class="sec" onClick="{{copyIt}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h11v12H8zM5 16V4h11"/></svg>Copy</button>
+      <button class="sec" onClick="{{pinIt}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"/></svg>Pin</button>
+      <div style="position:relative">
+        <button class="sec" aria-haspopup="true" aria-expanded="{{shareOpen}}" onClick="{{toggleShare}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg>Share<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px"><path d="M7 10l5 5 5-5"/></svg></button>
+        <sc-if value="{{shareOpen}}" hint-placeholder-val="{{ false }}">
+          <div style="position:absolute;right:0;top:44px;width:260px;padding:6px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:var(--pop)">
+            <sc-for list="{{shareItems}}" as="m" hint-placeholder-count="4">
+              <sc-if value="{{m.sep}}" hint-placeholder-val="{{ false }}"><div style="height:1px;background:var(--border);margin:6px 4px"></div></sc-if>
+              <sc-if value="{{m.item}}" hint-placeholder-val="{{ true }}"><button class="mi" onClick="{{m.pick}}"><span>{{m.n}}</span><span>{{m.k}}</span></button></sc-if>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+      <div style="position:relative;display:flex">
+        <button class="pri" style="border-radius:10px 0 0 10px" onClick="{{saveIt}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Save</button>
+        <button class="pri" style="width:34px;padding:0;justify-content:center;border-radius:0 10px 10px 0;border-left:1px solid rgba(255,255,255,.3)" aria-label="More ways to save" aria-haspopup="true" aria-expanded="{{saveOpen}}" onClick="{{toggleSave}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px"><path d="M7 10l5 5 5-5"/></svg></button>
+        <sc-if value="{{saveOpen}}" hint-placeholder-val="{{ false }}">
+          <div style="position:absolute;right:0;top:44px;width:260px;padding:6px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:var(--pop)">
+            <sc-for list="{{saveItems}}" as="m" hint-placeholder-count="6">
+              <sc-if value="{{m.sep}}" hint-placeholder-val="{{ false }}"><div style="height:1px;background:var(--border);margin:6px 4px"></div></sc-if>
+              <sc-if value="{{m.item}}" hint-placeholder-val="{{ true }}"><button class="mi" onClick="{{m.pick}}"><span>{{m.n}}</span><span>{{m.k}}</span></button></sc-if>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </header>
+
+  <nav aria-label="Ribbon tabs" style="flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:var(--panel)">
+    <div role="tablist" style="display:flex;gap:4px">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+        <button class="tab {{t.cls}}" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}">{{t.n}}</button>
+      </sc-for>
+    </div>
+    <span style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:20px;padding:4px 12px"><span style="width:7px;height:7px;border-radius:50%;background:#2FBF71"></span>Editable project · every annotation stays editable</span>
+  </nav>
+
+  <div role="toolbar" aria-label="Tools" style="flex:none;height:70px;box-sizing:border-box;display:flex;justify-content:center;align-items:center;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--border)">
+    <div class="pin" style="display:flex;gap:2px">
+      <sc-for list="{{pinned}}" as="t" hint-placeholder-count="3">
+        <button class="rb {{t.cls}}" title="{{t.tip}}" aria-pressed="{{t.on}}" onClick="{{t.pick}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px"><path d="{{t.d}}" stroke-dasharray="{{t.dash}}"/></svg><span style="white-space:nowrap">{{t.n}}</span></button>
+      </sc-for>
+    </div>
+    <sc-for list="{{groups}}" as="g" hint-placeholder-count="5">
+      <div class="gp" style="display:flex;gap:2px">
+        <sc-for list="{{g.items}}" as="t" hint-placeholder-count="4">
+          <button class="rb {{t.cls}}" title="{{t.tip}}" aria-pressed="{{t.on}}" onClick="{{t.pick}}">
+            <sc-if value="{{t.sw}}" hint-placeholder-val="{{ false }}"><span style="width:32px;height:22px;border-radius:6px;background:{{t.bg}};border:1px solid var(--border)"></span></sc-if>
+            <sc-if value="{{t.ico}}" hint-placeholder-val="{{ true }}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px"><path d="{{t.d}}" stroke-dasharray="{{t.dash}}"/></svg></sc-if>
+            <span style="white-space:nowrap">{{t.n}}</span>
+            <sc-if value="{{t.isNew}}" hint-placeholder-val="{{ false }}"><span class="nd"></span></sc-if>
+          </button>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="flex:none;height:48px;display:flex;align-items:center;justify-content:center;gap:16px;background:var(--panel2);border-bottom:1px solid var(--border)">
+    <span style="font-size:13px;color:var(--muted)"><span style="color:var(--text);font-weight:600">{{cur.t}}</span>  ·  {{cur.h}}</span>
+    <sc-if value="{{showColor}}" hint-placeholder-val="{{ true }}">
+      <span class="sep"></span>
+      <div style="display:flex;gap:8px;align-items:center">
+        <sc-for list="{{swatches}}" as="s" hint-placeholder-count="6">
+          <button class="sw" aria-label="{{s.n}}" title="{{s.n}}" aria-pressed="{{s.on}}" onClick="{{s.pick}}" style="background:{{s.hex}};border:2px solid {{s.ring}};box-shadow:0 0 0 1px var(--border) inset"></button>
+        </sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{showSize}}" hint-placeholder-val="{{ true }}">
+      <span class="sep"></span>
+      <div style="display:flex;gap:6px">
+        <sc-for list="{{sizes}}" as="w" hint-placeholder-count="3">
+          <button class="wd {{w.cls}}" aria-label="{{w.n}}" title="{{w.n}}" onClick="{{w.pick}}"><span style="display:block;width:18px;height:{{w.px}}px;border-radius:4px;background:currentColor"></span></button>
+        </sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{showFill}}" hint-placeholder-val="{{ true }}">
+      <span class="sep"></span>
+      <div style="display:flex;align-items:center;gap:10px"><span style="font-size:13px">Fill</span><button class="tg {{fillCls}}" aria-label="Fill shape" aria-pressed="{{fill}}" onClick="{{toggleFill}}"><span class="kn"></span></button></div>
+    </sc-if>
+    <sc-if value="{{showStrength}}" hint-placeholder-val="{{ false }}">
+      <span class="sep"></span>
+      <div style="display:flex;gap:6px">
+        <sc-for list="{{strengths}}" as="q" hint-placeholder-count="3">
+          <button class="wd txt {{q.cls}}" onClick="{{q.pick}}">{{q.n}}</button>
+        </sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{showUnits}}" hint-placeholder-val="{{ false }}">
+      <span class="sep"></span>
+      <div style="display:flex;gap:6px;align-items:center">
+        <sc-for list="{{units}}" as="u" hint-placeholder-count="3">
+          <button class="wd txt {{u.cls}}" onClick="{{u.pick}}">{{u.n}}</button>
+        </sc-for>
+        <button class="sec" style="height:32px" onClick="{{calibrate}}">Set scale…</button>
+      </div>
+    </sc-if>
+  </div>
+
+  <div style="flex:1;min-height:0;display:flex">
+    <sc-if value="{{library}}" hint-placeholder-val="{{ false }}">
+      <aside aria-label="Recent captures" style="width:236px;flex:none;box-sizing:border-box;background:var(--panel);border-right:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto">
+        <span class="lbl">Recent captures</span>
+        <sc-for list="{{recent}}" as="r" hint-placeholder-count="4">
+          <button style="text-align:left;padding:8px;border-radius:12px;border:1px solid {{r.bd}};background:{{r.bg}};color:var(--text);display:flex;flex-direction:column;gap:8px">
+            <span style="display:block;height:84px;border-radius:8px;background:{{r.thumb}}"></span>
+            <span style="font-size:13px;font-weight:500">{{r.n}}</span>
+            <span style="font-size:12px;color:var(--muted)">{{r.t}}</span>
+          </button>
+        </sc-for>
+      </aside>
+    </sc-if>
+
+    <main aria-label="Canvas" style="flex:1;min-width:0;position:relative;overflow:hidden;background-color:var(--cvs);background-image:radial-gradient(var(--dot) 1.2px,transparent 1.2px);background-size:22px 22px;display:grid;place-items:center;padding:16px 0 44px;box-sizing:border-box">
+
+      <div style="position:relative;flex:none;display:flex;flex-direction:column;padding:{{pad}}px;background:{{frameBg}};border-radius:{{frameRad}}px;transform:scale({{scale}})">
+        <div style="display:flex;flex-direction:column;border-radius:{{rad}}px;box-shadow:{{shadowCss}}">
+          <sc-if value="{{macFrame}}" hint-placeholder-val="{{ false }}">
+            <div style="height:30px;display:flex;align-items:center;gap:7px;padding:0 12px;background:#F1F3F5;border-radius:{{rad}}px {{rad}}px 0 0;border-bottom:1px solid #DDE2E7"><span style="width:11px;height:11px;border-radius:50%;background:#FF5F57"></span><span style="width:11px;height:11px;border-radius:50%;background:#FEBC2E"></span><span style="width:11px;height:11px;border-radius:50%;background:#28C840"></span></div>
+          </sc-if>
+          <div style="position:relative;width:896px;height:560px">
+            <div style="position:absolute;left:0;top:0;right:0;bottom:0;background:#fff;border-radius:{{baseRad}};overflow:hidden;color:#1B2733;filter:{{imgFilter}}">
+              <div style="position:absolute;left:0;top:0;bottom:0;width:150px;background:#F4F6F8;border-right:1px solid #E3E8ED">
+                <div style="height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;font-size:14px;font-weight:600"><span style="width:20px;height:20px;border-radius:6px;background:#1B2733"></span>Acme Shop</div>
+                <div style="padding:16px 10px;display:flex;flex-direction:column;font-size:13px;color:#4A5866">
+                  <div style="height:36px;display:flex;align-items:center;padding:0 10px">Overview</div>
+                  <div style="height:36px;display:flex;align-items:center;padding:0 10px;background:#E1EEF3;color:#0F5E78;font-weight:600;border-radius:8px">Orders</div>
+                  <div style="height:36px;display:flex;align-items:center;padding:0 10px">Products</div>
+                  <div style="height:36px;display:flex;align-items:center;padding:0 10px">Customers</div>
+                  <div style="height:36px;display:flex;align-items:center;padding:0 10px">Settings</div>
+                </div>
+              </div>
+              <div style="position:absolute;left:150px;right:0;top:0;height:56px;border-bottom:1px solid #E3E8ED;display:flex;align-items:center;justify-content:space-between;padding:0 24px">
+                <span style="font-size:18px;font-weight:600">Orders</span>
+                <span style="font-size:12px;font-weight:600;color:#fff;background:#1B2733;padding:7px 12px;border-radius:8px">New order</span>
+              </div>
+              <sc-for list="{{stats}}" as="st" hint-placeholder-count="3">
+                <div style="position:absolute;top:76px;left:{{st.x}}px;width:222px;height:84px;box-sizing:border-box;border:1px solid #E3E8ED;border-radius:10px;padding:14px 16px">
+                  <div style="font-size:12px;color:#5A6877">{{st.l}}</div>
+                  <div style="font-size:24px;font-weight:600;margin-top:4px">{{st.v}}</div>
+                </div>
+              </sc-for>
+              <div style="position:absolute;left:174px;top:180px;width:698px;height:256px;box-sizing:border-box;border:1px solid #E3E8ED;border-radius:10px;overflow:hidden">
+                <div style="height:36px;background:#F7F9FB;display:flex;align-items:center;padding-left:16px;font-size:12px;color:#5A6877;font-weight:600"><span style="width:170px">Customer</span><span style="width:210px">Email</span><span style="width:150px">Status</span><span>Amount</span></div>
+                <sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+                  <div style="height:44px;box-sizing:border-box;border-top:1px solid #EDF1F4;display:flex;align-items:center;padding-left:16px"><span class="cell" style="width:170px">{{r.n}}</span><span class="cell" style="width:210px">{{r.e}}</span><span style="width:150px"><span class="{{r.cls}}">{{r.s}}</span></span><span class="cell">{{r.a}}</span></div>
+                </sc-for>
+              </div>
+            </div>
+
+            <div style="position:absolute;left:352px;top:221px;width:200px;height:212px;border-radius:6px;backdrop-filter:blur({{blurPx}}px);background:rgba(255,255,255,.4)"></div>
+            <svg style="position:absolute;left:0;top:0;pointer-events:none" width="896" height="560" viewBox="0 0 896 560" aria-hidden="true"><defs><marker id="ah" markerWidth="8" markerHeight="8" refX="5" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#D92D3A"/></marker></defs><path d="M742 466C742 420 722 384 690 358" fill="none" stroke="#D92D3A" stroke-width="3" stroke-linecap="round" marker-end="url(#ah)"/></svg>
+            <div style="position:absolute;left:676px;top:470px;background:#D92D3A;color:#fff;font-size:13px;font-weight:600;padding:8px 12px;border-radius:10px">Status never leaves Pending</div>
+            <div style="position:absolute;left:556px;top:216px;width:118px;height:132px">
+              <div style="position:absolute;left:0;top:0;right:0;bottom:0;box-sizing:border-box;border-radius:4px;border:{{size}}px solid {{color}};background:{{fillBg}}"></div>
+              <sc-for list="{{handles}}" as="h" hint-placeholder-count="8">
+                <span style="position:absolute;left:{{h.x}};top:{{h.y}};width:9px;height:9px;margin:-4.5px 0 0 -4.5px;background:#fff;border:1.5px solid #1D87A9;border-radius:2px"></span>
+              </sc-for>
+              <span style="position:absolute;left:50%;top:-26px;width:9px;height:9px;margin-left:-4.5px;background:#fff;border:1.5px solid #1D87A9;border-radius:50%"></span>
+              <span style="position:absolute;left:50%;top:-18px;width:1.5px;height:18px;background:#1D87A9"></span>
+            </div>
+            <div style="position:absolute;left:556px;top:160px;height:34px;display:flex;align-items:center;gap:2px;padding:0 4px 0 10px;background:var(--panel);border:1px solid var(--border);border-radius:10px;color:var(--text)">
+              <span style="width:12px;height:12px;border-radius:50%;background:{{color}};border:1px solid var(--border);margin-right:6px"></span>
+              <span style="font-size:12px;color:var(--muted);margin-right:6px">0°</span>
+              <sc-for list="{{ctx}}" as="b" hint-placeholder-count="2">
+                <button class="ib sm" aria-label="{{b.n}}" title="{{b.n}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="{{b.d}}"/></svg></button>
+              </sc-for>
+            </div>
+            <div style="position:absolute;left:124px;top:114px;width:24px;height:24px;border-radius:50%;background:#FFB020;color:#1B1300;font-size:12px;font-weight:600;display:grid;place-items:center;border:2px solid #fff;box-sizing:border-box">1</div>
+            <div style="position:absolute;left:544px;top:336px;width:24px;height:24px;border-radius:50%;background:#FFB020;color:#1B1300;font-size:12px;font-weight:600;display:grid;place-items:center;border:2px solid #fff;box-sizing:border-box">2</div>
+          </div>
+        </div>
+      </div>
+
+      <sc-if value="{{toast}}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px 16px;font-size:13px;font-weight:500;box-shadow:var(--pop)">{{toast}}</div>
+      </sc-if>
+      <div style="position:absolute;left:16px;bottom:12px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)">
+        <span>1280 × 800 px</span>
+        <button class="sec" style="height:30px;font-size:12px" title="Drag this into Finder, Mail or any app"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M12 4v10M8 10l4 4 4-4M5 20h14"/></svg>Drag image out</button>
+      </div>
+      <div style="position:absolute;right:16px;bottom:12px;display:flex;align-items:center;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--border);border-radius:12px;color:var(--text)">
+        <button class="ib sm" aria-label="Zoom out" onClick="{{zoomOut}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M5 12h14"/></svg></button>
+        <button class="ib sm" style="width:auto;padding:0 8px;color:var(--text);font-size:13px;font-weight:600" aria-label="Fit to window" onClick="{{zoomFit}}">{{zoom}}%</button>
+        <button class="ib sm" aria-label="Zoom in" onClick="{{zoomIn}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M5 12h14M12 5v14"/></svg></button>
+      </div>
+    </main>
+
+    <sc-if value="{{hasPanel}}" hint-placeholder-val="{{ false }}">
+      <aside aria-label="Inspector" style="width:300px;flex:none;box-sizing:border-box;background:var(--panel);border-left:1px solid var(--border);padding:20px;display:flex;flex-direction:column;gap:20px;overflow:auto">
+
+        <sc-if value="{{pAdjust}}" hint-placeholder-val="{{ false }}">
+          <div><div style="font-size:16px;font-weight:600">Adjust</div><div style="font-size:13px;color:var(--muted);margin-top:2px">Changes the whole picture. Kept editable until you save.</div></div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px">
+            <sc-for list="{{adjPresets}}" as="p" hint-placeholder-count="4"><button class="chip {{p.cls}}" onClick="{{p.pick}}">{{p.n}}</button></sc-for>
+          </div>
+          <sc-for list="{{adjSliders}}" as="r" hint-placeholder-count="4">
+            <div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><label for="{{r.id}}">{{r.n}}</label><span style="color:var(--muted)">{{r.v}}</span></div><input id="{{r.id}}" type="range" min="{{r.min}}" max="{{r.max}}" value="{{r.v}}" onChange="{{r.change}}" style="accent-color:#1D87A9;width:100%;margin:0"></div>
+          </sc-for>
+          <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:14px">Invert colors</span><button class="tg {{invCls}}" aria-label="Invert colors" aria-pressed="{{invert}}" onClick="{{toggleInvert}}"><span class="kn"></span></button></div>
+          <button class="sec" style="justify-content:center" onClick="{{resetAdj}}">Reset adjustments</button>
+        </sc-if>
+
+        <sc-if value="{{pBeautify}}" hint-placeholder-val="{{ false }}">
+          <div><div style="font-size:16px;font-weight:600">Beautify</div><div style="font-size:13px;color:var(--muted);margin-top:2px">Adds a background, padding and shadow when you copy or save. Your original stays untouched.</div></div>
+          <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Background</span>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+              <sc-for list="{{bgSwatches}}" as="b" hint-placeholder-count="7"><button aria-label="{{b.n}}" title="{{b.n}}" aria-pressed="{{b.on}}" onClick="{{b.pick}}" style="width:34px;height:34px;border-radius:10px;padding:0;background:{{b.bg}};border:2px solid {{b.ring}};box-shadow:0 0 0 1px var(--border) inset"></button></sc-for>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Window frame</span>
+            <div style="display:flex;gap:6px"><sc-for list="{{frames}}" as="f" hint-placeholder-count="2"><button class="chip {{f.cls}}" onClick="{{f.pick}}">{{f.n}}</button></sc-for></div>
+          </div>
+          <sc-for list="{{bSliders}}" as="r" hint-placeholder-count="3">
+            <div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><label for="{{r.id}}">{{r.n}}</label><span style="color:var(--muted)">{{r.v}}</span></div><input id="{{r.id}}" type="range" min="{{r.min}}" max="{{r.max}}" value="{{r.v}}" onChange="{{r.change}}" style="accent-color:#1D87A9;width:100%;margin:0"></div>
+          </sc-for>
+        </sc-if>
+
+        <sc-if value="{{pAuto}}" hint-placeholder-val="{{ false }}">
+          <div><div style="font-size:16px;font-weight:600">Auto-redact</div><div style="font-size:13px;color:var(--muted);margin-top:2px">Finds private details in the picture. Review them, then hide.</div></div>
+          <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Look for</span>
+            <div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{cats}}" as="c" hint-placeholder-count="5"><button class="chip {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.n}} · {{c.count}}</button></sc-for></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px"><span class="lbl">Found {{foundCount}}</span>
+            <sc-for list="{{found}}" as="f" hint-placeholder-count="5">
+              <div style="display:flex;align-items:center;gap:10px;height:36px"><button class="cb {{f.cls}}" aria-label="Hide {{f.n}}" aria-pressed="{{f.on}}" onClick="{{f.pick}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;stroke-width:3"><path d="M5 12l4 4 10-10"/></svg></button><span style="flex:1;font-size:13px">{{f.n}}</span><span style="font-size:12px;color:var(--muted)">Email</span></div>
+            </sc-for>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Hide with</span>
+            <div style="display:flex;gap:6px"><sc-for list="{{hideModes}}" as="m" hint-placeholder-count="3"><button class="wd txt {{m.cls}}" onClick="{{m.pick}}">{{m.n}}</button></sc-for></div>
+          </div>
+          <button class="pri" style="justify-content:center;height:40px" onClick="{{applyAuto}}">Hide {{checkedCount}} items</button>
+        </sc-if>
+
+        <sc-if value="{{pStamp}}" hint-placeholder-val="{{ false }}">
+          <div><div style="font-size:16px;font-weight:600">Stamps</div><div style="font-size:13px;color:var(--muted);margin-top:2px">Click a stamp, then click the picture to place it.</div></div>
+          <div style="display:flex;gap:6px"><sc-for list="{{stampTabs}}" as="m" hint-placeholder-count="3"><button class="chip {{m.cls}}" onClick="{{m.pick}}">{{m.n}}</button></sc-for></div>
+          <sc-if value="{{stampSym}}" hint-placeholder-val="{{ true }}">
+            <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+              <sc-for list="{{stamps}}" as="m" hint-placeholder-count="12"><button class="wd {{m.cls}}" style="width:auto;height:56px;border-radius:12px" aria-label="{{m.n}}" title="{{m.n}}" aria-pressed="{{m.on}}" onClick="{{m.pick}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:26px;height:26px"><path d="{{m.d}}"/></svg></button></sc-for>
+            </div>
+          </sc-if>
+          <sc-if value="{{stampOther}}" hint-placeholder-val="{{ false }}">
+            <div style="border:1px dashed var(--border);border-radius:12px;padding:24px 16px;text-align:center;font-size:13px;color:var(--muted)">{{stampMsg}}</div>
+          </sc-if>
+          <button class="sec" style="justify-content:center"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M12 5v14M5 12h14"/></svg>Add your own image…</button>
+        </sc-if>
+
+        <sc-if value="{{pBg}}" hint-placeholder-val="{{ false }}">
+          <div><div style="font-size:16px;font-weight:600">Remove background</div><div style="font-size:13px;color:var(--muted);margin-top:2px">Cuts out the main subject of a photo. Works on this Mac, nothing is uploaded.</div></div>
+          <button class="pri" style="justify-content:center;height:40px" onClick="{{removeBg}}">Remove background</button>
+          <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Fine-tune</span>
+            <div style="display:flex;gap:6px"><button class="chip on">Keep</button><button class="chip">Erase</button></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Fill with</span>
+            <div style="display:flex;gap:6px"><button class="chip on">Transparent</button><button class="chip">Color</button></div>
+          </div>
+        </sc-if>
+      </aside>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+const D = {
+  select:'M6 3l12 7-5.2 1.6L11 17z', area:'M4 4h16v16H4z', lasso:'M12 4c4.4 0 8 2 8 4.5S16.4 13 12 13 4 11 4 8.5 7.6 4 12 4zM9 13c-1 2-1 4 1 5s3-1 3-2',
+  rect:'M4 6h16v12H4z', round:'M8 6h8a4 4 0 014 4v4a4 4 0 01-4 4H8a4 4 0 01-4-4v-4a4 4 0 014-4z', ellipse:'M12 5c4.4 0 8 3.1 8 7s-3.6 7-8 7-8-3.1-8-7 3.6-7 8-7z',
+  line:'M5 19L19 5', arrow:'M5 19L19 5M9 5h10v10', double:'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4', measure:'M3 16L16 3l5 5L8 21zM7.5 11.5l2 2M10.5 8.5l2 2M13.5 5.5l2 2',
+  pencil:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', hilite:'M4 20h8M14 4l6 6-8 8H8l-3-3v-3z', bucket:'M5 12l7-7 7 7-6 6a2 2 0 01-3 0zM20 16c1 1.5 1 3-.5 3S18 17.5 20 16z',
+  text:'M5 7V5h14v2M12 5v14M9 19h6', bubble:'M4 5h16v11h-8l-4 4v-4H4z', oval:'M12 4c4.4 0 8 2.7 8 6s-3.6 6-8 6l-4 4v-4.5C5.5 14.8 4 12.6 4 10c0-3.3 3.6-6 8-6z', step:'M12 4a8 8 0 100 16 8 8 0 000-16zM10.5 9.5L12.5 8v8', letter:'M12 4a8 8 0 100 16 8 8 0 000-16zM9 16l3-8 3 8M10 13.5h4',
+  stamp:'M9 4h6v5l3 3v2H6v-2l3-3zM5 18h14v2H5z', spot:'M12 9a3 3 0 100 6 3 3 0 000-6zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4', magnify:'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4M11 8v6M8 11h6',
+  redact:'M5 19c3 0 4-1 4-3a3 3 0 013-3M12 13.5L19.5 5 19 4.5 10.5 12', blur:'M12 4c4 4.7 6 7.7 6 10.5a6 6 0 01-12 0C6 11.7 8 8.7 12 4z', pixel:'M4 4h5v5H4zM15 4h5v5h-5zM9.5 9.5h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z', hide:'M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M8 9h8M12 9v7',
+  auto:'M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M12 8l1 3 3 1-3 1-1 3-1-3-3-1 3-1z',
+  crop:'M7 3v14h14M3 7h14v14', rotl:'M4 12a8 8 0 118 8M4 5v5h5', rotr:'M20 12a8 8 0 10-8 8M20 5v5h-5', flih:'M12 3v18M8 7L3 17h5zM16 7l5 10h-5z', flipv:'M3 12h18M7 8L17 3v5zM7 16l10 5v-5z', angle:'M5 19h14M5 19L15 9M9 19a4 4 0 00-1-3',
+  resize:'M4 14v6h6M20 10V4h-6M4 20l7-7M20 4l-7 7', canvas:'M4 4h16v16H4zM8 8h8v8H8z', adjust:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4', removebg:'M12 5a3 3 0 100 6 3 3 0 000-6zM6 19c0-3 2.5-5 6-5s6 2 6 5', extract:'M5 4h14v16H5zM8 9h8M8 13h8M8 17h5', pick:'M15 4l5 5-3 1-7.5 7.5H6.5V14L14 6.5zM14 6l4 4'
+};
+const T = {
+  select:{n:'Select',t:'Select Object',h:'Click an object to move, resize or rotate it',k:'V',o:''},
+  area:{n:'Area',t:'Rectangle Select',h:'Drag an area, then crop, copy or delete it',k:'S',o:''},
+  lasso:{n:'Lasso',t:'Freehand Select',h:'Draw around the part you want',k:'F',o:''},
+  rect:{n:'Rectangle',t:'Rectangle',h:'Drag on the picture to draw',k:'R',o:'csf'}, round:{n:'Rounded',t:'Rounded Rectangle',h:'Drag to draw a box with soft corners',k:'U',o:'csf'}, ellipse:{n:'Ellipse',t:'Ellipse',h:'Drag to draw, Shift for a circle',k:'O',o:'csf'},
+  line:{n:'Line',t:'Line',h:'Drag to draw, Shift to snap',k:'L',o:'cs'}, arrow:{n:'Arrow',t:'Arrow',h:'Drag from tail to tip',k:'A',o:'cs'}, double:{n:'Double',t:'Double Arrow',h:'Drag to draw an arrow with two heads',k:'D',o:'cs'},
+  measure:{n:'Measure',t:'Measure',h:'Drag between two points to read a distance',k:'⇧M',o:'cu',nw:1},
+  pencil:{n:'Pencil',t:'Pencil',h:'Draw freehand',k:'P',o:'cs'}, hilite:{n:'Highlight',t:'Highlighter',h:'Drag across text to mark it',k:'H',o:'cs'}, bucket:{n:'Fill',t:'Paint Bucket',h:'Click an area to fill it',k:'I',o:'c'},
+  text:{n:'Text',t:'Text',h:'Click to type',k:'T',o:'cs'}, bubble:{n:'Bubble',t:'Speech Bubble',h:'Drag to draw a bubble that points at something',k:'C',o:'c'}, oval:{n:'Oval',t:'Oval Bubble',h:'Drag to draw a round bubble',k:'Q',o:'c'},
+  step:{n:'Number',t:'Step Number',h:'Click to add 1, 2, 3',k:'N',o:'c'}, letter:{n:'Letter',t:'Step Letter',h:'Click to add A, B, C',k:'K',o:'c'},
+  stamp:{n:'Stamp',t:'Stamp',h:'Pick a stamp on the right, then click the picture',k:'Z',o:'s',nw:1},
+  spot:{n:'Spotlight',t:'Spotlight',h:'Dim everything except the area you draw',k:'G',o:'q'}, magnify:{n:'Magnify',t:'Magnifier',h:'Drag to add a zoom lens',k:'M',o:'s'},
+  redact:{n:'Redact',t:'Redact Brush',h:'Paint over private details',k:'E',o:'q'}, blur:{n:'Blur',t:'Blur',h:'Drag over private info',k:'B',o:'q'}, pixel:{n:'Pixelate',t:'Pixelate',h:'Drag over private info',k:'X',o:'q'}, hide:{n:'Hide Text',t:'Hide Text',h:'Click the words you want to hide',k:'W',o:'q'},
+  auto:{n:'Auto',t:'Auto-redact',h:'Finds emails, faces and other private details for you',k:'⇧E',o:'',nw:1},
+  adjust:{n:'Adjust',t:'Adjust',h:'Brightness, contrast, saturation and sharpness',k:'',o:'',nw:1}, removebg:{n:'Remove BG',t:'Remove Background',h:'Cut out the main subject',k:'',o:'',nw:1},
+  extract:{n:'Extract',t:'Extract Text (OCR)',h:'Drag over text to copy the words',k:'J',o:''}, pick:{n:'Pick',t:'Pick Color',h:'Click any pixel to copy its color',k:'Y',o:''},
+  crop:{n:'Crop',t:'Crop to Selection',a:'Cropped to the selection'}, rotl:{n:'Rotate L',t:'Rotate Left',a:'Rotated left'}, rotr:{n:'Rotate R',t:'Rotate Right',a:'Rotated right'}, flih:{n:'Flip H',t:'Flip Horizontal',a:'Flipped horizontally'}, flipv:{n:'Flip V',t:'Flip Vertical',a:'Flipped vertically'}, angle:{n:'Angle',t:'Rotate by Angle…',a:'Rotate by angle…'},
+  resize:{n:'Resize',t:'Resize Image…',a:'Resize image…'}, canvas:{n:'Canvas',t:'Canvas Size…',a:'Canvas size…'}
+};
+const TABS = {
+  annotate:[['rect','round','ellipse'],['line','arrow','double','measure'],['pencil','hilite','bucket'],['text','bubble','oval','step','letter','stamp'],['spot','magnify']],
+  redact:[['redact','blur','pixel','hide','auto']],
+  image:[['crop','rotl','rotr','flih','flipv','angle'],['resize','canvas'],['adjust','removebg'],['extract','pick']],
+  beautify:[]
+};
+const TAB_NAMES = [['annotate','Annotate'],['redact','Redact'],['image','Image'],['beautify','Beautify']];
+const FIRST = { annotate:'rect', redact:'blur', image:'select', beautify:'select' };
+const BGS = [['None','transparent'],['Soft','linear-gradient(135deg,#CFE8F1,#EAF5F9)'],['Ocean','linear-gradient(135deg,#1D87A9,#0B3C52)'],['Sunset','linear-gradient(135deg,#FF8A5B,#D6336C)'],['Violet','linear-gradient(135deg,#7B61FF,#2B1B6B)'],['Mono','linear-gradient(135deg,#3A424B,#14181C)'],['Mint','linear-gradient(135deg,#9BE3C3,#2FBF71)']];
+const COLORS = [['Red','#E5383B'],['Amber','#FFB020'],['Green','#2FBF71'],['Teal','#1D87A9'],['White','#FFFFFF'],['Ink','#14181C']];
+const STAMPS = [['Check','M5 12l4 4 10-10'],['Cross','M6 6l12 12M18 6L6 18'],['Warning','M12 4L3 20h18zM12 10v4M12 17h.01'],['Question','M12 4a8 8 0 100 16 8 8 0 000-16zM9.5 9.5a2.5 2.5 0 114 2c-1 .8-1.5 1.2-1.5 2.5M12 17h.01'],['Star','M12 4l2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8z'],['Heart','M12 19s-7-4.5-7-10a4 4 0 017-2.5A4 4 0 0119 9c0 5.5-7 10-7 10z'],['Flag','M6 20V4M6 5h11l-2 4 2 4H6'],['Bolt','M13 3L5 13h6l-1 8 8-10h-6z'],['Bug','M9 8a3 3 0 016 0v7a3 3 0 01-6 0zM4 12h5M15 12h5M5 7l3 2M19 7l-3 2M5 18l3-2M19 18l-3-2'],['Lock','M7 11h10v9H7zM9 11V8a3 3 0 016 0v3'],['Eye','M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z'],['Info','M12 4a8 8 0 100 16 8 8 0 000-16zM12 11v5M12 8h.01']];
+const EMAILS = ['maya.l@example.com','t.reyes@example.com','aiko@example.com','j.weber@example.com','priya.n@example.com'];
+const PRESETS = [['Original',[0,0,0,0]],['Vivid',[0,15,35,20]],['Mono',[0,10,-100,0]],['Warm',[8,5,12,0]]];
+class Component extends DCLogic {
+  state = { tab:'annotate', tool:'rect', color:'#E5383B', size:4, fill:true, strength:1, unit:'px', saveOpen:false, shareOpen:false, library:false, toast:'', zoom:70,
+    adj:{ brightness:0, contrast:0, saturation:0, sharpness:0 }, invert:false, preset:0, bg:0, pad:0, rad:6, shadow:40, frame:0, stamp:0, stampTab:0, checked:[true,true,true,true,true], hideMode:0, cats:[true,false,false,false,false] };
+  flash(msg) { this.setState({ toast:msg, saveOpen:false, shareOpen:false }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast:'' }), 1700); }
+  renderVals() {
+    const s = this.state, dark = (this.props.theme ?? 'dark') === 'dark', set = o => this.setState(o);
+    const mk = id => { const t = T[id], act = !!t.a, on = !act && s.tab !== 'beautify' && s.tool === id; return { n:t.n, d:D[id], dash:id === 'area' || id === 'lasso' ? '3 3' : 'none', ico:true, sw:false, bg:'', isNew:!!t.nw, on, cls:on ? 'on' : '', tip:act ? t.t : t.t + (t.k ? '  (' + t.k + ')' : ''), pick:() => act ? this.flash(t.a) : set({ tool:id, saveOpen:false, shareOpen:false }) }; };
+    const presetItems = BGS.map(([n,bg], i) => ({ n, d:'', dash:'none', ico:false, sw:true, bg: bg === 'transparent' ? 'var(--panel2)' : bg, isNew:false, on:s.bg === i, cls:s.bg === i ? 'on' : '', tip:'Look: ' + n, pick:() => set(st => ({ bg:i, pad:i === 0 ? 0 : (st.pad || 48) })) }));
+    const groups = (s.tab === 'beautify' ? [presetItems] : TABS[s.tab].map(g => g.map(mk))).map(items => ({ items }));
+    const cur = s.tab === 'beautify' ? { t:'Beautify', h:'Pick a look, then fine-tune it on the right. Applied when you copy or save', o:'' } : T[s.tool];
+    const o = cur.o || '';
+    const panel = s.tab === 'beautify' ? 'beautify' : ({ adjust:'adjust', removebg:'bg', auto:'auto', stamp:'stamp' })[s.tool] || '';
+    const sl = (id, n, min, max, v, fn) => ({ id, n, min, max, v, change:e => fn(Number(e.target.value)) });
+    const a = s.adj;
+    const mac = s.frame === 1, bar = mac ? 30 : 0;
+    const fit = s.tab === 'beautify' || s.pad ? Math.min(1, 600 / (560 + 2 * s.pad + bar)) : 1;
+    const checkedCount = s.checked.filter(Boolean).length;
+    const menu = items => items.map(([n,k,sep]) => sep ? { sep:true, item:false, n:'', k:'', pick:() => {} } : { sep:false, item:true, n, k:k || '', pick:() => this.flash(n) });
+    return {
+      themeClass: dark ? 'dark' : 'light',
+      tabs: TAB_NAMES.map(([id,n]) => ({ n, on:s.tab === id, cls:s.tab === id ? 'on' : '', pick:() => set(st => ({ tab:id, tool: ['select','area','lasso'].includes(st.tool) ? st.tool : FIRST[id], saveOpen:false, shareOpen:false })) })),
+      pinned: ['select','area','lasso'].map(mk), groups, cur, hasPanel:!!panel,
+      pAdjust:panel === 'adjust', pBeautify:panel === 'beautify', pAuto:panel === 'auto', pStamp:panel === 'stamp', pBg:panel === 'bg',
+      showColor:o.includes('c'), showSize:o.includes('s'), showFill:o.includes('f'), showStrength:o.includes('q'), showUnits:o.includes('u'),
+      swatches: COLORS.map(([n,hex]) => ({ n, hex, on:s.color === hex, ring:s.color === hex ? 'var(--accentText)' : 'transparent', pick:() => set({ color:hex }) })),
+      sizes: [['Thin',2],['Medium',4],['Thick',7]].map(([n,px]) => ({ n, px, cls:s.size === px ? 'on' : '', pick:() => set({ size:px }) })),
+      strengths: ['Low','Medium','High'].map((n,i) => ({ n, cls:s.strength === i ? 'on' : '', pick:() => set({ strength:i }) })),
+      units: [['px','px'],['mm','mm'],['in','in']].map(([id,n]) => ({ n, cls:s.unit === id ? 'on' : '', pick:() => set({ unit:id }) })), calibrate:() => this.flash('Draw over something of known size to set the scale'),
+      blurPx: [4,8,14][s.strength], fill:s.fill, fillCls:s.fill ? 'on' : '', toggleFill:() => set(st => ({ fill:!st.fill })),
+      color:s.color, size:s.size, fillBg: s.fill ? s.color + '26' : 'transparent',
+      handles: [['0%','0%'],['50%','0%'],['100%','0%'],['0%','50%'],['100%','50%'],['0%','100%'],['50%','100%'],['100%','100%']].map(([x,y]) => ({ x, y })),
+      ctx: [{ n:'Duplicate', d:'M8 8h11v12H8zM5 16V4h11' }, { n:'Delete', d:'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13' }],
+      adjPresets: PRESETS.map(([n,v], i) => ({ n, cls:s.preset === i ? 'on' : '', pick:() => set({ preset:i, adj:{ brightness:v[0], contrast:v[1], saturation:v[2], sharpness:v[3] } }) })),
+      adjSliders: [['brightness','Brightness',-100,100],['contrast','Contrast',-100,100],['saturation','Saturation',-100,100],['sharpness','Sharpness',0,100]].map(([k,n,mn,mx]) => sl('adj-' + k, n, mn, mx, a[k], v => set(st => ({ preset:-1, adj:{ ...st.adj, [k]:v } })))),
+      invert:s.invert, invCls:s.invert ? 'on' : '', toggleInvert:() => set(st => ({ invert:!st.invert })), resetAdj:() => set({ preset:0, invert:false, adj:{ brightness:0, contrast:0, saturation:0, sharpness:0 } }),
+      imgFilter: `brightness(${1 + a.brightness / 200}) contrast(${1 + a.contrast / 100}) saturate(${1 + a.saturation / 100}) invert(${s.invert ? 1 : 0})`,
+      bgSwatches: BGS.map(([n,bg], i) => ({ n, bg: bg === 'transparent' ? 'var(--panel2)' : bg, on:s.bg === i, ring:s.bg === i ? 'var(--accentText)' : 'transparent', pick:() => set(st => ({ bg:i, pad:i === 0 ? 0 : (st.pad || 48) })) })),
+      frames: ['None','Mac window'].map((n,i) => ({ n, cls:s.frame === i ? 'on' : '', pick:() => set({ frame:i }) })),
+      bSliders: [sl('b-pad','Padding',0,120,s.pad, v => set({ pad:v })), sl('b-rad','Corners',0,32,s.rad, v => set({ rad:v })), sl('b-sh','Shadow',0,80,s.shadow, v => set({ shadow:v }))],
+      pad:s.pad, frameBg: BGS[s.bg][1], frameRad: s.pad ? 18 : 0, rad:s.rad, macFrame:mac, baseRad: mac ? `0 0 ${s.rad}px ${s.rad}px` : `${s.rad}px`,
+      shadowCss: s.pad || s.shadow !== 40 ? `0 ${Math.round(s.shadow * .5)}px ${Math.round(s.shadow * 1.4)}px rgba(0,0,0,.4)` : (dark ? '0 24px 60px rgba(0,0,0,.55)' : '0 18px 44px rgba(20,32,42,.22)'),
+      scale: (s.zoom / 70) * fit,
+      cats: ['Emails','Phone numbers','Card numbers','Faces','API keys'].map((n,i) => ({ n, count:i === 0 ? 5 : 0, on:s.cats[i], cls:s.cats[i] ? 'on' : '', pick:() => set(st => ({ cats:st.cats.map((v,j) => j === i ? !v : v) })) })),
+      found: EMAILS.map((n,i) => ({ n, on:s.checked[i], cls:s.checked[i] ? 'on' : '', pick:() => set(st => ({ checked:st.checked.map((v,j) => j === i ? !v : v) })) })), foundCount:EMAILS.length, checkedCount,
+      hideModes: ['Blur','Pixelate','Solid'].map((n,i) => ({ n, cls:s.hideMode === i ? 'on' : '', pick:() => set({ hideMode:i }) })), applyAuto:() => this.flash('Hid ' + checkedCount + ' items. Each one stays editable'),
+      stampTabs: ['Symbols','Emoji','My images'].map((n,i) => ({ n, cls:s.stampTab === i ? 'on' : '', pick:() => set({ stampTab:i }) })), stampSym:s.stampTab === 0, stampOther:s.stampTab !== 0,
+      stampMsg: s.stampTab === 1 ? 'The macOS emoji picker opens here. Pick one and it becomes a stamp.' : 'Images you add are kept here for next time.',
+      stamps: STAMPS.map(([n,d], i) => ({ n, d, on:s.stamp === i, cls:s.stamp === i ? 'on' : '', pick:() => set({ stamp:i }) })), removeBg:() => this.flash('Background removed'),
+      recent: [['Screenshot 21.57.12','Just now · editable','linear-gradient(135deg,#E1EEF3,#FFFFFF)',true],['Checkout bug','Yesterday · editable','linear-gradient(135deg,#FFE3E3,#FFF7F7)',false],['Dashboard','Mon · editable','linear-gradient(135deg,#DDF5EA,#F4FCF8)',false],['Login error','Mon','linear-gradient(135deg,#FFF1D6,#FFFAF0)',false]].map(([n,t,thumb,cu]) => ({ n, t, thumb, bd:cu ? 'var(--accent)' : 'var(--border)', bg:cu ? 'var(--selBg)' : 'var(--panel2)' })),
+      library:s.library, libColor:s.library ? 'var(--accentText)' : 'var(--muted)', toggleLibrary:() => set(st => ({ library:!st.library })),
+      saveOpen:s.saveOpen, shareOpen:s.shareOpen, toggleSave:() => set(st => ({ saveOpen:!st.saveOpen, shareOpen:false })), toggleShare:() => set(st => ({ shareOpen:!st.shareOpen, saveOpen:false })),
+      saveItems: menu([['Save','⌘S'],['Save As…','⇧⌘S'],[,,1],['PNG'],['JPEG'],['HEIC'],['WebP'],['AVIF'],['TIFF'],[,,1],['Editable project','.deck']]),
+      shareItems: menu([['Upload to Google Drive'],['Upload to imgbb'],[,,1],['Reveal in Finder'],['Copy file path']]),
+      copyIt:() => this.flash('Copied to the clipboard'), pinIt:() => this.flash('Pinned above your windows'), saveIt:() => this.flash('Saved'),
+      toast:s.toast, zoom:s.zoom, zoomIn:() => set(st => ({ zoom:Math.min(200, st.zoom + 10) })), zoomOut:() => set(st => ({ zoom:Math.max(25, st.zoom - 10) })), zoomFit:() => set({ zoom:70 }),
+      stats: [{ x:174, l:'Open orders', v:'128' }, { x:412, l:'Pending', v:'23' }, { x:650, l:'Revenue today', v:'$4,820' }],
+      rows: [['Maya Lindqvist','maya.l@example.com','Pending','$128.40'],['Tomás Reyes','t.reyes@example.com','Pending','$64.00'],['Aiko Tanaka','aiko@example.com','Pending','$212.75'],['Jonas Weber','j.weber@example.com','Shipped','$89.10'],['Priya Nair','priya.n@example.com','Shipped','$301.20']].map(([n,e,st,am]) => ({ n, e, s:st, a:am, cls:st === 'Pending' ? 'pend' : 'ship' }))
+    };
+  }
+}
+</script>
+</body>
+</html>

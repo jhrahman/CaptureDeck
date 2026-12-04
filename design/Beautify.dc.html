@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CaptureDeck Editor: Beautify tab</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+
+body{margin:0;font-family:Inter,-apple-system,system-ui,sans-serif}
+.dark{--bg:#111418;--panel:#1A1E23;--panel2:#21262C;--border:#2C333B;--text:#EAEEF2;--muted:#9AA5B1;--accentText:#6CC6E3;--selBg:rgba(29,135,169,.26);--chip:#272D35;--cvs:#0D1013;--dot:#242A32;--shadow:0 24px 60px rgba(0,0,0,.55);--pop:0 12px 40px rgba(0,0,0,.5)}
+.light{--bg:#E9EDF1;--panel:#FFFFFF;--panel2:#F3F6F9;--border:#D9E0E7;--text:#14202A;--muted:#566573;--accentText:#0F6683;--selBg:rgba(29,135,169,.14);--chip:#E8EDF2;--cvs:#DDE3E9;--dot:#C6CFD8;--shadow:0 18px 44px rgba(20,32,42,.22);--pop:0 12px 32px rgba(20,32,42,.18)}
+.root{--accent:#1D87A9}
+button{font-family:inherit;cursor:pointer}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ib{width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;padding:0}
+.ib:hover{background:var(--chip);color:var(--text)}
+.ib.sm{width:28px;height:28px;border-radius:8px}
+.tab{height:44px;padding:0 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-size:14px;font-weight:500}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--text);border-bottom-color:var(--accent)}
+.gp+.gp,.pin+.gp{border-left:1px solid var(--border);margin-left:8px;padding-left:8px}
+.rb{position:relative;width:58px;height:58px;border-radius:14px;border:1px solid transparent;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11px;font-weight:500;padding:0}
+.rb:hover{background:var(--chip);color:var(--text)}
+.rb.on,.chip.on,.wd.on{background:var(--selBg);color:var(--accentText);border-color:var(--accent)}
+.nd{position:absolute;top:6px;right:9px;width:7px;height:7px;border-radius:50%;background:#FFB020}
+.chip{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:500;border:1px solid var(--border);background:var(--panel2);color:var(--text)}
+.wd{width:40px;height:32px;border-radius:9px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);display:grid;place-items:center;font-size:12px;font-weight:500;padding:0}
+.wd.txt{width:auto;padding:0 12px}
+.sw{width:26px;height:26px;border-radius:50%;padding:0}
+.tg{position:relative;flex:none;width:40px;height:22px;border-radius:12px;border:0;background:var(--border);padding:0}
+.tg .kn{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tg.on{background:var(--accent)}.tg.on .kn{left:21px}
+.pri{height:36px;padding:0 16px;border-radius:10px;border:0;background:#16708D;color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pri:hover{background:#1B7F9F}
+.sec{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px}
+.sec:hover{background:var(--chip)}
+.sep{width:1px;height:24px;background:var(--border);flex:none}
+.cb{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--muted);background:transparent;display:grid;place-items:center;color:#fff;padding:0;flex:none}
+.cb.on{background:var(--accent);border-color:var(--accent)}
+.mi{display:flex;justify-content:space-between;align-items:center;gap:24px;width:100%;height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:13px;text-align:left}
+.mi:hover{background:var(--chip)}
+.mi span+span{color:var(--muted)}
+.lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.cell{font-size:13px;color:#2A3846;white-space:nowrap}
+.pend,.ship{font-size:12px;font-weight:600;padding:3px 10px;border-radius:20px}
+.pend{background:#FFF1D6;color:#7A4B00}.ship{background:#DDF5EA;color:#0B6B45}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.lk{position:relative;width:74px;height:58px;border-radius:14px;border:1px solid transparent;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11px;font-weight:500;padding:0}
+.lk:hover{background:var(--chip);color:var(--text)}
+.lk.on{background:var(--selBg);color:var(--accentText);border-color:var(--accent)}
+.sg{display:flex;padding:3px;gap:2px;border-radius:10px;background:var(--panel2);border:1px solid var(--border)}
+.sg button{flex:1;height:28px;border:0;border-radius:7px;background:transparent;color:var(--muted);font-size:13px;font-weight:500}
+.sg button.on{background:var(--chip);color:var(--text)}
+.tin{height:34px;box-sizing:border-box;width:100%;border-radius:9px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-family:inherit;font-size:13px;padding:0 10px}
+.lnk{border:0;background:transparent;color:var(--accentText);font-size:13px;font-weight:500;padding:0}
+.lnk:hover{text-decoration:underline}
+</style>
+</helmet>
+<div class="root {{themeClass}}" style="width:100%;height:900px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);box-sizing:border-box;position:relative">
+
+  <header style="height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;gap:16px;background:var(--panel)">
+    <div style="display:flex;align-items:center;gap:14px">
+      <div style="display:flex;gap:8px" aria-hidden="true"><span style="width:12px;height:12px;border-radius:50%;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:50%;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:50%;background:#28C840"></span></div>
+      <button class="ib" aria-label="Recent captures"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14"/></svg></button>
+      <span style="font-size:14px;font-weight:600">Screenshot 2026-12-03 at 21.57.12</span>
+      <div style="display:flex;gap:2px">
+        <button class="ib" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6L4 11l5 5M4 11h9a4 4 0 010 8h-3"/></svg></button>
+        <button class="ib" aria-label="Redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l5 5-5 5M20 11h-9a4 4 0 000 8h3"/></svg></button>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <button class="sec"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h11v12H8zM5 16V4h11"/></svg>Copy</button>
+      <button class="sec"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"/></svg>Pin</button>
+      <button class="sec"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg>Share<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px"><path d="M7 10l5 5 5-5"/></svg></button>
+      <div style="display:flex">
+        <button class="pri" style="border-radius:10px 0 0 10px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Save</button>
+        <button class="pri" style="width:34px;padding:0;justify-content:center;border-radius:0 10px 10px 0;border-left:1px solid rgba(255,255,255,.3)" aria-label="More ways to save"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px"><path d="M7 10l5 5 5-5"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <nav aria-label="Ribbon tabs" style="flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:var(--panel)">
+    <div role="tablist" style="display:flex;gap:4px">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><button class="tab {{t.cls}}" role="tab" aria-selected="{{t.on}}">{{t.n}}</button></sc-for>
+    </div>
+    <span style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:20px;padding:4px 12px"><span style="width:7px;height:7px;border-radius:50%;background:#2FBF71"></span>Added when you copy or save. Your original stays untouched</span>
+  </nav>
+
+  <div role="toolbar" aria-label="Looks" style="flex:none;height:70px;box-sizing:border-box;display:flex;justify-content:center;align-items:center;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--border)">
+    <div class="pin" style="display:flex;gap:2px">
+      <sc-for list="{{pinned}}" as="t" hint-placeholder-count="3">
+        <button class="rb" title="{{t.tip}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px"><path d="{{t.d}}" stroke-dasharray="{{t.dash}}"/></svg><span>{{t.n}}</span></button>
+      </sc-for>
+    </div>
+    <div class="gp" style="display:flex;gap:2px">
+      <sc-for list="{{looks}}" as="l" hint-placeholder-count="8">
+        <button class="lk {{l.cls}}" title="Look: {{l.n}}" aria-pressed="{{l.on}}" onClick="{{l.pick}}"><span style="width:36px;height:22px;border-radius:6px;background:{{l.bg}};border:1px solid var(--border)"></span><span>{{l.n}}</span></button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="flex:none;height:48px;display:flex;align-items:center;justify-content:center;gap:16px;background:var(--panel2);border-bottom:1px solid var(--border)">
+    <span style="font-size:13px;color:var(--muted)"><span style="color:var(--text);font-weight:600">Beautify</span>  ·  Pick a look, then fine-tune it on the right</span>
+    <span class="sep"></span>
+    <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px">Shape</span>
+      <sc-for list="{{aspects}}" as="a" hint-placeholder-count="5"><button class="wd txt {{a.cls}}" aria-pressed="{{a.on}}" onClick="{{a.pick}}">{{a.n}}</button></sc-for>
+    </div>
+  </div>
+
+  <div style="flex:1;min-height:0;display:flex">
+    <main aria-label="Preview" style="flex:1;min-width:0;position:relative;overflow:hidden;background-color:var(--cvs);background-image:radial-gradient(var(--dot) 1.2px,transparent 1.2px);background-size:22px 22px;display:grid;place-items:center;padding:16px 0 40px">
+      <div style="position:relative;flex:none;width:{{sw}}px;height:{{sh}}px;box-shadow:var(--shadow);border-radius:{{outerRad}}px;overflow:hidden">
+        <div style="position:absolute;left:0;top:0;width:{{fw}}px;height:{{fh}}px;transform:scale({{scale}});transform-origin:0 0;{{bgCss}};display:flex;align-items:center;justify-content:center">
+          <div style="width:640px;display:flex;flex-direction:column;border-radius:{{rad}}px;box-shadow:{{shadowCss}}">
+            <sc-if value="{{isMac}}" hint-placeholder-val="{{ false }}">
+              <div style="height:32px;position:relative;display:flex;align-items:center;padding:0 12px;background:#F1F3F5;border-radius:{{rad}}px {{rad}}px 0 0;border-bottom:1px solid #DDE2E7"><span style="display:flex;gap:7px"><span style="width:11px;height:11px;border-radius:50%;background:#FF5F57"></span><span style="width:11px;height:11px;border-radius:50%;background:#FEBC2E"></span><span style="width:11px;height:11px;border-radius:50%;background:#28C840"></span></span><span style="position:absolute;left:0;right:0;text-align:center;font-size:12px;font-weight:500;color:#4A5866">{{winTitle}}</span></div>
+            </sc-if>
+            <sc-if value="{{isBrowser}}" hint-placeholder-val="{{ false }}">
+              <div style="height:44px;display:flex;align-items:center;gap:12px;padding:0 12px;background:#E9ECEF;border-radius:{{rad}}px {{rad}}px 0 0;border-bottom:1px solid #D5DADF"><span style="display:flex;gap:7px"><span style="width:11px;height:11px;border-radius:50%;background:#FF5F57"></span><span style="width:11px;height:11px;border-radius:50%;background:#FEBC2E"></span><span style="width:11px;height:11px;border-radius:50%;background:#28C840"></span></span>
+                <span style="flex:1;height:26px;border-radius:13px;background:#fff;display:flex;align-items:center;gap:6px;padding:0 12px;font-size:12px;color:#4A5866;overflow:hidden;white-space:nowrap"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;stroke-width:2.2"><path d="M7 11h10v9H7zM9 11V8a3 3 0 016 0v3"/></svg>{{winUrl}}</span></div>
+            </sc-if>
+            <div style="position:relative;width:640px;height:400px;overflow:hidden;background:#fff;border-radius:{{baseRad}}">
+              <div style="position:absolute;left:0;top:0;width:896px;height:560px;transform:scale(.7143);transform-origin:0 0;color:#1B2733">
+                <div style="position:absolute;left:0;top:0;bottom:0;width:150px;background:#F4F6F8;border-right:1px solid #E3E8ED">
+                  <div style="height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;font-size:14px;font-weight:600"><span style="width:20px;height:20px;border-radius:6px;background:#1B2733"></span>Acme Shop</div>
+                  <div style="padding:16px 10px;display:flex;flex-direction:column;font-size:13px;color:#4A5866">
+                    <div style="height:36px;display:flex;align-items:center;padding:0 10px">Overview</div>
+                    <div style="height:36px;display:flex;align-items:center;padding:0 10px;background:#E1EEF3;color:#0F5E78;font-weight:600;border-radius:8px">Orders</div>
+                    <div style="height:36px;display:flex;align-items:center;padding:0 10px">Products</div>
+                    <div style="height:36px;display:flex;align-items:center;padding:0 10px">Customers</div>
+                  </div>
+                </div>
+                <div style="position:absolute;left:150px;right:0;top:0;height:56px;border-bottom:1px solid #E3E8ED;display:flex;align-items:center;justify-content:space-between;padding:0 24px"><span style="font-size:18px;font-weight:600">Orders</span><span style="font-size:12px;font-weight:600;color:#fff;background:#1B2733;padding:7px 12px;border-radius:8px">New order</span></div>
+                <sc-for list="{{stats}}" as="st" hint-placeholder-count="3"><div style="position:absolute;top:76px;left:{{st.x}}px;width:222px;height:84px;box-sizing:border-box;border:1px solid #E3E8ED;border-radius:10px;padding:14px 16px"><div style="font-size:12px;color:#5A6877">{{st.l}}</div><div style="font-size:24px;font-weight:600;margin-top:4px">{{st.v}}</div></div></sc-for>
+                <div style="position:absolute;left:174px;top:180px;width:698px;height:256px;box-sizing:border-box;border:1px solid #E3E8ED;border-radius:10px;overflow:hidden">
+                  <div style="height:36px;background:#F7F9FB;display:flex;align-items:center;padding-left:16px;font-size:12px;color:#5A6877;font-weight:600"><span style="width:170px">Customer</span><span style="width:210px">Email</span><span style="width:150px">Status</span><span>Total</span></div>
+                  <sc-for list="{{rows}}" as="r" hint-placeholder-count="5"><div style="height:44px;box-sizing:border-box;border-top:1px solid #EDF1F4;display:flex;align-items:center;padding-left:16px;font-size:13px;color:#2A3846"><span style="width:170px">{{r.n}}</span><span style="width:210px">{{r.e}}</span><span style="width:150px;color:#7A4B00">Pending</span><span>{{r.t}}</span></div></sc-for>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="position:absolute;left:16px;bottom:12px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)"><span>Saves as {{outW}} × {{outH}} px</span><span class="sep" style="height:14px"></span><span>2× sharp for retina</span></div>
+      <sc-if value="{{toast}}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px 16px;font-size:13px;font-weight:500;box-shadow:var(--pop)">{{toast}}</div></sc-if>
+    </main>
+
+    <aside aria-label="Beautify settings" style="width:320px;flex:none;box-sizing:border-box;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0">
+      <div style="flex:1;min-height:0;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:22px">
+        <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Background</span>
+          <div class="sg" role="tablist"><sc-for list="{{bgTypes}}" as="t" hint-placeholder-count="4"><button class="{{t.cls}}" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}">{{t.n}}</button></sc-for></div>
+          <sc-if value="{{bgSwatches}}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{swatches}}" as="b" hint-placeholder-count="8"><button aria-label="{{b.n}}" title="{{b.n}}" aria-pressed="{{b.on}}" onClick="{{b.pick}}" style="width:38px;height:38px;border-radius:10px;padding:0;background:{{b.bg}};border:2px solid {{b.ring}};box-shadow:0 0 0 1px var(--border) inset"></button></sc-for></div>
+          </sc-if>
+          <sc-if value="{{isImage}}" hint-placeholder-val="{{ false }}">
+            <button class="sec" style="height:72px;border-style:dashed;justify-content:center;flex-direction:column;gap:4px" onClick="{{chooseImage}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01"/></svg><span style="font-size:13px">Choose a picture… or drop one here</span></button>
+          </sc-if>
+          <sc-if value="{{isGrad}}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><label for="angle">Angle</label><span style="color:var(--muted)">{{angle}}°</span></div><input id="angle" type="range" min="0" max="360" value="{{angle}}" onChange="{{setAngle}}" style="accent-color:#1D87A9;width:100%;margin:0"></div>
+          </sc-if>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px"><span class="lbl">Layout</span>
+          <sc-for list="{{layoutSliders}}" as="r" hint-placeholder-count="2">
+            <div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><label for="{{r.id}}">{{r.n}}</label><span style="color:var(--muted)">{{r.v}}</span></div><input id="{{r.id}}" type="range" min="{{r.min}}" max="{{r.max}}" value="{{r.v}}" onChange="{{r.change}}" style="accent-color:#1D87A9;width:100%;margin:0"></div>
+          </sc-for>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Shadow</span>
+          <div class="sg"><sc-for list="{{shadows}}" as="t" hint-placeholder-count="4"><button class="{{t.cls}}" aria-pressed="{{t.on}}" onClick="{{t.pick}}">{{t.n}}</button></sc-for></div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Window</span>
+          <div class="sg"><sc-for list="{{frames}}" as="t" hint-placeholder-count="3"><button class="{{t.cls}}" aria-pressed="{{t.on}}" onClick="{{t.pick}}">{{t.n}}</button></sc-for></div>
+          <sc-if value="{{isMac}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px"><label for="wt" style="font-size:13px;color:var(--muted)">Title</label><input id="wt" class="tin" type="text" value="{{winTitle}}" onChange="{{setTitle}}"></div></sc-if>
+          <sc-if value="{{isBrowser}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px"><label for="wu" style="font-size:13px;color:var(--muted)">Address</label><input id="wu" class="tin" type="text" value="{{winUrl}}" onChange="{{setUrl}}"></div></sc-if>
+        </div>
+      </div>
+      <div style="flex:none;padding:14px 20px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <button class="lnk" onClick="{{reset}}">Reset</button>
+        <button class="sec" onClick="{{saveLook}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M12 5v14M5 12h14"/></svg>Save as my look…</button>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+const GR = [['Soft','#CFE8F1','#EAF5F9'],['Ocean','#1D87A9','#0B3C52'],['Sunset','#FF8A5B','#D6336C'],['Violet','#7B61FF','#2B1B6B'],['Mono','#3A424B','#14181C'],['Mint','#9BE3C3','#2FBF71'],['Sand','#F6D9A8','#E8A87C'],['Night','#0F2027','#2C5364']];
+const SOLID = [['White','#FFFFFF'],['Paper','#F4F1EA'],['Mist','#DCE6EC'],['Teal','#1D87A9'],['Ink','#14181C'],['Rose','#F4C7D3']];
+const WALL = [['Dawn','radial-gradient(at 20% 20%,#FFD6A5 0,transparent 55%),radial-gradient(at 85% 15%,#FF9AA2 0,transparent 50%),radial-gradient(at 60% 90%,#7B61FF 0,transparent 55%),#2B1B6B'],['Lagoon','radial-gradient(at 15% 80%,#2FBF71 0,transparent 50%),radial-gradient(at 80% 20%,#1D87A9 0,transparent 55%),#0B3C52'],['Orchid','radial-gradient(at 80% 80%,#FF8AD8 0,transparent 50%),radial-gradient(at 20% 20%,#7B61FF 0,transparent 55%),#1B1340'],['Dune','radial-gradient(at 30% 25%,#FFF1D0 0,transparent 55%),radial-gradient(at 80% 80%,#E8A87C 0,transparent 55%),#B86B4B'],['Glacier','radial-gradient(at 20% 30%,#FFFFFF 0,transparent 50%),radial-gradient(at 80% 70%,#8FD3E8 0,transparent 55%),#3E8FB0'],['Ember','radial-gradient(at 75% 25%,#FFB020 0,transparent 50%),radial-gradient(at 20% 80%,#E5383B 0,transparent 55%),#2A0E10']];
+const LOOKS = [
+  ['Plain', null, { bgType:0, g:-1, pad:0, rad:6, sh:2, frame:0 }],
+  ['Clean', ['#CFE8F1','#EAF5F9'], { bgType:0, g:0, pad:56, rad:12, sh:1, frame:0 }],
+  ['Ocean', ['#1D87A9','#0B3C52'], { bgType:0, g:1, pad:64, rad:12, sh:2, frame:1 }],
+  ['Sunset', ['#FF8A5B','#D6336C'], { bgType:0, g:2, pad:72, rad:14, sh:2, frame:1 }],
+  ['Violet', ['#7B61FF','#2B1B6B'], { bgType:0, g:3, pad:64, rad:12, sh:3, frame:2 }],
+  ['Mono', ['#3A424B','#14181C'], { bgType:0, g:4, pad:48, rad:10, sh:2, frame:2 }],
+  ['Dawn', null, { bgType:2, w:0, pad:72, rad:14, sh:2, frame:1 }],
+  ['Mint', ['#9BE3C3','#2FBF71'], { bgType:0, g:5, pad:56, rad:12, sh:1, frame:0 }]
+];
+const ASPECTS = [['Auto',0],['1:1',1],['4:3',4/3],['16:9',16/9],['3:4',3/4]];
+const SHADOWS = [['Off',0],['Soft',.5],['Medium',1],['Strong',1.6]];
+const FRAMES = ['None','Mac window','Browser'];
+const ROWS = [['Maya Lindqvist','maya.l@example.com','$128.40'],['Tomás Reyes','t.reyes@example.com','$64.00'],['Aiko Tanaka','aiko@example.com','$212.75'],['Jonas Weber','j.weber@example.com','$39.90'],['Priya Nair','priya.n@example.com','$77.25']];
+const DEF = { look:2, bgType:0, g:1, solid:3, w:0, angle:135, pad:64, rad:12, sh:2, frame:1, aspect:0, title:'Acme Shop · Orders', url:'shop.acme.dev/orders' };
+
+class Component extends DCLogic {
+  state = { ...DEF, toast:'' };
+  flash(msg) { this.setState({ toast:msg }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast:'' }), 1900); }
+  renderVals() {
+    const s = this.state, dark = (this.props.theme ?? 'dark') === 'dark', set = o => this.setState(o);
+    const grad = (g, a) => `linear-gradient(${a}deg,${GR[g][1]},${GR[g][2]})`;
+    const bgOf = st => st.bgType === 0 ? (st.g < 0 ? 'transparent' : grad(st.g, st.angle)) : st.bgType === 1 ? SOLID[st.solid][1] : st.bgType === 2 ? WALL[st.w][1] : 'repeating-linear-gradient(45deg,#C9D1D8 0 12px,#E1E6EB 12px 24px)';
+    const bg = bgOf(s);
+    const bar = s.frame === 1 ? 32 : s.frame === 2 ? 44 : 0;
+    const cw = 640, ch = 400 + bar;
+    let W = cw + 2 * s.pad, H = ch + 2 * s.pad;
+    const r = ASPECTS[s.aspect][1];
+    if (r) { W = Math.max(W, H * r); H = W / r; if (H < ch + 2 * s.pad) { H = ch + 2 * s.pad; W = H * r; } }
+    const scale = Math.min(1, 1000 / W, 540 / H);
+    const sl = (id, n, min, max, v, fn) => ({ id, n, min, max, v, change:e => fn(Number(e.target.value)) });
+    const sh = SHADOWS[s.sh][1];
+    const applyLook = i => { const v = LOOKS[i][2]; set({ look:i, ...v, aspect:0 }); };
+    const swatches = s.bgType === 0 ? GR.map(([n,a,b],i) => ({ n, bg:`linear-gradient(135deg,${a},${b})`, on:s.g === i, ring:s.g === i ? 'var(--accentText)' : 'transparent', pick:() => set({ g:i, look:-1 }) }))
+      : s.bgType === 1 ? SOLID.map(([n,c],i) => ({ n, bg:c, on:s.solid === i, ring:s.solid === i ? 'var(--accentText)' : 'transparent', pick:() => set({ solid:i, look:-1 }) }))
+      : s.bgType === 2 ? WALL.map(([n,c],i) => ({ n, bg:c, on:s.w === i, ring:s.w === i ? 'var(--accentText)' : 'transparent', pick:() => set({ w:i, look:-1 }) })) : [];
+    return {
+      themeClass: dark ? 'dark' : 'light',
+      tabs: ['Annotate','Redact','Image','Beautify'].map(n => ({ n, on:n === 'Beautify', cls:n === 'Beautify' ? 'on' : '' })),
+      pinned: [['Select','M6 3l12 7-5.2 1.6L11 17z','none'],['Area','M4 4h16v16H4z','3 3'],['Lasso','M12 4c4.4 0 8 2 8 4.5S16.4 13 12 13 4 11 4 8.5 7.6 4 12 4zM9 13c-1 2-1 4 1 5s3-1 3-2','3 3']].map(([n,d,dash]) => ({ n, d, dash, tip:n })),
+      looks: LOOKS.map(([n,c,v],i) => ({ n, bg: c ? `linear-gradient(135deg,${c[0]},${c[1]})` : v.bgType === 2 ? WALL[v.w][1] : 'var(--panel2)', on:s.look === i, cls:s.look === i ? 'on' : '', pick:() => applyLook(i) })),
+      aspects: ASPECTS.map(([n],i) => ({ n, on:s.aspect === i, cls:s.aspect === i ? 'on' : '', pick:() => set({ aspect:i }) })),
+      bgTypes: ['Gradient','Color','Wallpaper','Picture'].map((n,i) => ({ n, on:s.bgType === i, cls:s.bgType === i ? 'on' : '', pick:() => set({ bgType:i }) })),
+      bgSwatches:s.bgType !== 3, swatches, isImage:s.bgType === 3, isGrad:s.bgType === 0 && s.g >= 0,
+      angle:s.angle, setAngle:e => set({ angle:Number(e.target.value), look:-1 }), chooseImage:() => this.flash('Pick any picture or drop one here. It fills the background'),
+      layoutSliders: [sl('b-pad','Padding',0,160,s.pad,v => set({ pad:v, look:-1 })), sl('b-rad','Corners',0,32,s.rad,v => set({ rad:v, look:-1 }))],
+      shadows: SHADOWS.map(([n],i) => ({ n, on:s.sh === i, cls:s.sh === i ? 'on' : '', pick:() => set({ sh:i, look:-1 }) })),
+      frames: FRAMES.map((n,i) => ({ n, on:s.frame === i, cls:s.frame === i ? 'on' : '', pick:() => set({ frame:i, look:-1 }) })),
+      isMac:s.frame === 1, isBrowser:s.frame === 2, winTitle:s.title, winUrl:s.url, setTitle:e => set({ title:e.target.value }), setUrl:e => set({ url:e.target.value }),
+      fw:W, fh:H, sw:Math.round(W * scale), sh:Math.round(H * scale), scale, bgCss:'background:' + bg, rad:s.rad, outerRad: s.pad ? 4 : 0, baseRad: s.frame ? `0 0 ${s.rad}px ${s.rad}px` : `${s.rad}px`,
+      shadowCss: sh ? `0 ${Math.round(18 * sh)}px ${Math.round(48 * sh)}px rgba(0,0,0,.42),0 2px 6px rgba(0,0,0,.2)` : 'none',
+      outW:Math.round(W * 2), outH:Math.round(H * 2),
+      stats: [{ x:174, l:'Open orders', v:'128' }, { x:412, l:'Pending', v:'23' }, { x:650, l:'Revenue today', v:'$4,820' }], rows:ROWS.map(([n,e,t]) => ({ n, e, t })),
+      reset:() => set({ ...DEF }), saveLook:() => this.flash('Saved as “My look 1”. Find it at the end of the Looks row'), toast:s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>
