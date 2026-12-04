@@ -37,3 +37,13 @@ By submitting a contribution (code, documentation, artwork or anything else) to 
 6. **No payment and no warranty.** You do not expect payment, and you provide your contribution as it is, without warranty.
 
 The pull request form asks you to confirm that you agree. If you do not agree, please open an issue to share your idea and do not submit the work itself.
+
+## Screenshots in the docs
+
+The pictures in the README, [Features](Features.md) and the User Guide are drawn by the app itself, on made-up data, so they never go out of date or show anything real. To redraw them:
+
+```sh
+README_SHOTS_DIR=docs/images ./scripts/test.sh --filter ReadmeShots
+```
+
+Look at the pictures before you commit them. Tests that drive the real editor with mouse and key events (`ToolDriver` in `Tests/EditorUITests`) are the way to check a new tool.

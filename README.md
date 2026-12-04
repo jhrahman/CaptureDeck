@@ -20,12 +20,14 @@
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-lightgrey?logo=apple">
   <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white">
   <img alt="Universal binary" src="https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-success">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-470%2B-brightgreen">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-700%2B-brightgreen">
   <a href="LICENSE"><img alt="License: Apache 2.0 with Commons Clause" src="https://img.shields.io/badge/license-Apache%202.0%20%2B%20Commons%20Clause-blue"></a>
 </p>
 
 <p align="center">
+  <a href="Features.md"><b>✨ All features</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="USER-GUIDE.md"><b>📖 User Guide</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#-whats-new">What's new</a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#-screenshots">Screenshots</a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#-text-recognition-ocr">OCR</a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#-screen-recording">Recording</a>&nbsp;&nbsp;·&nbsp;&nbsp;
@@ -38,7 +40,9 @@
   <img src="docs/images/annotate.png" alt="The CaptureDeck editor with a highlight, numbered steps and a speech bubble on a revenue dashboard" width="860">
 </p>
 
-I started CaptureDeck as a weekend project because I kept opening a second app every time a screenshot needed an arrow or a blurred password. It has since grown into the tool I actually use all day. It lives in the menu bar, runs fully on your Mac, and has no account, no analytics and no network code.
+I started CaptureDeck as a weekend project because I kept opening a second app every time a screenshot needed an arrow or a blurred password. It has since grown into the tool I actually use all day. It lives in the menu bar, runs on your Mac, and has no account and no analytics. The only time it goes online is when you ask it to: to check for a new version, or to upload a picture.
+
+<p align="center"><a href="Features.md"><b>✨ See every feature, with screenshots →</b></a></p>
 
 ---
 
@@ -52,8 +56,8 @@ I started CaptureDeck as a weekend project because I kept opening a second app e
     </td>
     <td width="33%" valign="top">
       <h3>✏️ Edit</h3>
-      Arrows, shapes, bubbles, numbered steps, text, highlighter, spotlight, magnifier, crop and resize.
-      <br><br><b>🔤 OCR</b> built in: copy text from the screen or a picture.
+      Arrows, shapes, bubbles, steps, text, stamps, a ruler with real units, highlighter, spotlight, magnifier, crop, resize, color adjustments and background removal.
+      <br><br><b>🔤 OCR</b> built in: copy text from the screen or a picture, in Thai, Arabic, Malay and more.
     </td>
     <td width="33%" valign="top">
       <h3>🎬 Record</h3>
@@ -63,7 +67,7 @@ I started CaptureDeck as a weekend project because I kept opening a second app e
   <tr>
     <td valign="top">
       <h3>🙈 Hide</h3>
-      Click a word to cover it. Text is read on your Mac, so it never leaves it.
+      Click a word to cover it, or let <b>Auto-redact</b> find emails, phone numbers, cards, keys and faces. All of it is read on your Mac.
     </td>
     <td valign="top">
       <h3>⚙️ Make it yours</h3>
@@ -71,10 +75,49 @@ I started CaptureDeck as a weekend project because I kept opening a second app e
     </td>
     <td valign="top">
       <h3>🔒 Private</h3>
-      No account. No analytics. No network code.
+      No account. No analytics. Online only when you ask: updates and uploads.
     </td>
   </tr>
 </table>
+
+---
+
+## 🆕 What's new
+
+The editor has been rebuilt around **four tabs** (Annotate, Redact, Image, Beautify) and a panel on the right, so every tool fits. New on the `main` branch, arriving with the next release:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="Features.md#-beautify"><img src="docs/images/beautify.png" alt="Beautify: a screenshot on a gradient inside a window frame" width="100%"></a>
+      <b>✨ Beautify.</b> Gradients, wallpapers, padding and shadow, with Mac, Windows, Linux, terminal and browser window frames. Pick <b>Social post</b>, <b>Square</b> or <b>Slide</b> and the shape is set for you.
+    </td>
+    <td width="50%" valign="top">
+      <a href="Features.md#-redact-and-keep-secrets-safe"><img src="docs/images/auto-redact.png" alt="Auto-redact outlining an email, keys and a phone number" width="100%"></a>
+      <b>🙈 Auto-redact.</b> Finds emails, phone numbers, card numbers, API keys and faces, then hides what you check in one undo step.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <a href="Features.md#-remove-background-done-properly"><img src="docs/images/remove-background.png" alt="Remove background with Keep and Erase brushes" width="100%"></a>
+      <b>🪄 Remove background.</b> Preview the cut-out, touch it up with a brush, soften the edge, then apply.
+    </td>
+    <td valign="top">
+      <a href="Features.md#-measure-with-real-units"><img src="docs/images/measure.png" alt="Measure tool with rulers in millimetres, stamps and a turned rectangle" width="100%"></a>
+      <b>📏 Measure and Stamp.</b> A ruler in px, mm, cm, in or ft with a movable label, stamps and emoji, and objects you can turn.
+    </td>
+  </tr>
+</table>
+
+| | |
+| --- | --- |
+| 🎚️ **Adjust** | Brightness, contrast, saturation, sharpness, presets and Invert, kept editable until you save |
+| 💾 **Save menu** | PNG, JPEG, TIFF, **HEIC**, **AVIF**, a searchable PDF, and editable **`.deck` projects** that open from Finder |
+| 📌 **Pin and share** | Pin a picture above every window, drag it out of the editor, share it, or upload it to imgbb |
+| 🌏 **More languages** | OCR for Thai, Arabic and Malay, with Arabic and Urdu copied right to left. An optional reader adds Bengali, Hindi, Sinhala, Tamil and exact Urdu |
+| 🔄 **Automatic updates** | A checkbox in **Settings > General**. Verified against the release's checksum and signature, and installed when the app is idle |
+
+<p align="right"><a href="Features.md"><b>Every feature →</b></a></p>
 
 ---
 
@@ -105,7 +148,11 @@ I started CaptureDeck as a weekend project because I kept opening a second app e
 | 🙈 **Respects covers** | Text behind a solid cover in the editor is never read |
 | 🌍 **Your way** | Automatic or chosen language, line breaks and spelling correction |
 
-It runs on your Mac, using Apple's Vision framework.
+It runs on your Mac, using Apple's Vision framework. Thai, Arabic and Malay are read exactly, and Arabic and Urdu are copied right to left. For Bengali, Hindi, Sinhala, Tamil and exact Urdu, which macOS cannot read, an optional reader (open-source Tesseract) can be added with one script. See [all the languages](Features.md#-text-recognition-in-your-language).
+
+<p align="center">
+  <img src="docs/images/languages.png" alt="Thai, Arabic, Malay, Bengali, Hindi, Urdu, Sinhala and Tamil, each shown as the picture and what CaptureDeck read" width="760">
+</p>
 
 ---
 
@@ -141,7 +188,7 @@ The menu bar icon shows what is happening at a glance. While recording, only its
 
 ## ⚙️ Settings you can actually find
 
-A solid sidebar with a page for each area, search across every page (`⌘F`), and nothing changes until you press **Apply**. Settings that can change while you record are marked **Applies while recording**. The window follows light and dark mode, like the editor.
+A solid sidebar with a page for each area, search across every page (`⌘F`), and nothing changes until you press **Apply**. Settings that can change while you record are marked **Applies while recording**. The window follows light and dark mode, like the editor. **General** has a checkbox to **update CaptureDeck automatically** from the latest GitHub release.
 
 <p align="center">
   <img src="docs/images/settings.png" alt="CaptureDeck Settings: sidebar with search, and the Recording page" width="760">
@@ -181,6 +228,7 @@ All of these can be changed. The [User Guide](USER-GUIDE.md#14-shortcut-cheat-sh
 
 1. Grab **CaptureDeck.dmg** from the badge above or the [Releases](https://github.com/jhrahman/CaptureDeck/releases) page.
 2. Drag the app to **Applications** and open it. The icon shows up in your menu bar.
+3. Optional: in **Settings > General**, switch on **Update CaptureDeck automatically** to stay on the latest release.
 
 It is not notarized yet, so macOS may complain on first launch. Right click the app, choose **Open**, and confirm once. If there is no Open button, use **Open Anyway** in System Settings > Privacy & Security.
 
@@ -200,6 +248,7 @@ You need macOS 13+ and Swift 6 (Xcode or the Command Line Tools).
 
 ```sh
 ./scripts/test.sh              # run the tests
+./scripts/install-ocr-languages.sh   # optional: Bengali, Hindi, Sinhala, Tamil, exact Urdu
 ./scripts/build-app.sh         # build/CaptureDeck.app, universal
 ./scripts/package-release.sh   # dist/CaptureDeck.dmg and CaptureDeck.zip
 ```
@@ -210,7 +259,7 @@ Tip: run `./scripts/setup-dev-signing.sh` once, so macOS keeps your permissions 
 
 ## 🧩 Under the hood
 
-Eleven small Swift modules, so each part can be tested alone. It is built on ScreenCaptureKit, AVFoundation, Vision, AppKit and SwiftUI, with no third-party packages.
+Twelve small Swift modules, so each part can be tested alone. It is built on ScreenCaptureKit, AVFoundation, Vision, AppKit and SwiftUI, with no third-party packages.
 
 ```mermaid
 flowchart TD
@@ -219,6 +268,7 @@ flowchart TD
     App --> EditorUI
     App --> SettingsUI
     App --> RecordingUI
+    App --> Updates
     EditorUI --> EditorEngine
     EditorUI --> Settings
     EditorUI --> Platform
@@ -241,14 +291,17 @@ flowchart TD
 | `CaptureEngine` | Screen grabbing, region picking, scroll stitching |
 | `RecordingEngine` | Capture, audio, movie writing, trimming and export |
 | `RecordingUI` | Floating controls, pointer effects, review and trim |
-| `EditorEngine` | Document model, shapes, rendering, OCR, code reading, searchable PDF |
-| `EditorUI` | Canvas and tools in AppKit |
+| `EditorEngine` | Document model, shapes, rendering, Adjust, Beautify, Auto-redact, background removal, projects, OCR, code reading, searchable PDF |
+| `EditorUI` | Tabs, canvas, tools and the inspector in AppKit and SwiftUI |
+| `Updates` | Release check, checksum and signature verification, and the safe swap. Foundation only |
 | `Settings`, `SettingsUI` | One registry of settings, and the window built from it |
 | `Platform`, `DesignSystem`, `CoreModels` | System services, the brand, the editor's colors and dotted canvas, shared types |
 
-The parts I enjoyed most: stitching scroll captures by matching overlapping rows, live blur and pixelate previews while you paint, and tests that drive the real editor to catch the focus and input bugs unit tests miss. There are more than 470 of them.
+The parts I enjoyed most: stitching scroll captures by matching overlapping rows, live blur and pixelate previews while you paint, and tests that drive the real editor with real mouse and key events, tool by tool, to catch the focus and input bugs unit tests miss. There are more than 700 of them.
 
 It is also light on your Mac: idle, the app uses no CPU and about 20 MB of memory, and the editor redraws only the part of the picture that changed.
+
+The pictures in this README and in [Features](Features.md) are drawn by the app itself, from made-up data, by `README_SHOTS_DIR=docs/images ./scripts/test.sh --filter ReadmeShots`.
 
 Brand artwork lives in [`CaptureDeck-brand-assets`](CaptureDeck-brand-assets).
 
@@ -256,7 +309,7 @@ Brand artwork lives in [`CaptureDeck-brand-assets`](CaptureDeck-brand-assets).
 
 ## 🗺️ Next up
 
-Notarized builds and a shelf of recent captures.
+Notarized builds, a shelf of recent captures, WebP export (macOS cannot write it yet), and upload to Google Drive.
 
 ## 🤝 Contributing
 

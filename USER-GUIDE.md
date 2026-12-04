@@ -4,7 +4,7 @@
 
 <h1 align="center">CaptureDeck User Guide</h1>
 
-<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.3.0</b> on macOS 13 or later.</p>
+<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.3.0</b> and the newer features on the <code>main</code> branch, marked 🆕, on macOS 13 or later.<br>Want the short tour first? <a href="Features.md"><b>See every feature, with screenshots</b></a>.</p>
 
 ---
 
@@ -183,19 +183,47 @@ The title bar has **Undo**, **Redo**, **Copy**, **Pin**, **Share** and **Save**.
 
 ### Turn, stamp and measure
 
+<p align="center">
+  <img src="docs/images/measure.png" alt="The Measure tool with rulers reading 90.0 mm and 186 mm, stamps, a turned rectangle, and the unit buttons in the options bar" width="760">
+</p>
+
 - **Turn any object.** Select it and drag the round handle above it. Hold `Shift` for steps of 15°. The floating bar shows the angle. Resizing a turned object follows its own edges.
 - **Stamp (`Z`).** Pick a symbol, an emoji or one of your own pictures in the panel, then click the picture. Drag to size it.
-- **Measure (`⇧M`).** Drag between two points to read the distance. It reads in pixels until you press **Set scale…**, drag over something whose real size you know, and enter its length. Then choose mm, cm, in or ft.
+- **Measure (`⇧M`).** Drag between two points to read the distance, then choose px, pt, mm, cm, in, ft or m. Before you calibrate, real units are an estimate from your screen's resolution, shown as **≈ 1.00 in**. Press **Set scale…**, drag over something whose real size you know, and enter its length to make every ruler exact. Drag a ruler's label anywhere you like; a thin leader line ties it back.
 
 ### Auto-redact (`⇧E`)
+
+<p align="center">
+  <img src="docs/images/auto-redact.png" alt="Auto-redact: an email, two keys and a phone number outlined on the picture and listed in the panel" width="760">
+</p>
 
 Finds emails, phone numbers, card numbers (checked with the Luhn test), API keys, faces and, if you switch them on, names. Everything is read on your Mac. Each find is outlined on the picture and listed on the right: click a box or a row to leave it out, choose **Blur**, **Pixelate** or **Solid**, then **Hide**. All of it is one undo step, and every cover is a normal object. Always check the picture yourself before sharing: reading text from pixels is not perfect.
 
 ### Adjust, Remove BG and Beautify
 
-- **Adjust** changes brightness, contrast, saturation and sharpness, with presets and Invert. It is applied when you copy or save, so it stays editable.
-- **Remove BG** cuts out the main subject of a photo, with a transparent or colored background. It needs macOS 14 and works on your Mac.
-- **Beautify** adds a gradient, color, wallpaper or picture behind the image, with padding, rounded corners, a shadow and an optional Mac or browser window frame. The canvas shows a preview of exactly what Copy and Save will produce. **Save look** keeps your own.
+<p align="center">
+  <img src="docs/images/adjust.png" alt="Adjust: sliders for brightness, contrast, saturation and sharpness, and a Compare with original button" width="760">
+</p>
+
+- **Adjust** changes brightness, contrast, saturation and sharpness, with presets and Invert. It is applied when you copy or save, so it stays editable. **Compare with original** shows the before.
+
+<p align="center">
+  <img src="docs/images/remove-background.png" alt="Remove background: the subject over a checkerboard, with Keep and Erase brushes in the panel" width="760">
+</p>
+
+- **Remove BG** cuts out the main subject of a photo. Press **Remove background** and the result appears over a checkerboard. Switch between **Result** and **Original** to compare, paint **Keep** or **Erase** to fix the edges (hold `⌥` to swap them), **Soften** the edge, and choose a transparent or colored background. Nothing changes until you press **Apply**, and Undo brings the background back. It needs macOS 14 and works on your Mac.
+
+<p align="center">
+  <img src="docs/images/beautify.png" alt="Beautify: a screenshot on a sunset gradient inside a Mac window frame, with looks along the top and the panel on the right" width="760">
+</p>
+
+- **Beautify** makes a screenshot ready to share. Pick a **look** along the ribbon, or a use case in the panel (**Social post** 16:9, **Square**, **Docs and tutorials**, **Slide**, **Clean edge**). Then change the background (gradient, color, wallpaper or your own picture), the window frame, the space around it, the shadow and the shape. The canvas shows a preview of exactly what Copy and Save will produce, and your original is never touched. The first time you open it, it starts with the Clean look; choose **Plain** to remove it. **Save as my look** keeps your own.
+
+<p align="center">
+  <img src="docs/images/window-frames.png" alt="The same screenshot in macOS, Windows 11, Ubuntu, terminal, browser and dark macOS window frames" width="760">
+</p>
+
+Window frames come for **macOS** (light and dark), **Windows 11** (light and dark), **Linux / Ubuntu** (light and dark), **Terminal** and **Browser** (light and dark, with an address bar).
 
 ### Select and crop
 
@@ -320,6 +348,10 @@ A **searchable PDF** looks just like your picture, but you can search, select an
 
 ### Languages
 
+<p align="center">
+  <img src="docs/images/languages.png" alt="Thai, Arabic, Malay, Bengali, Hindi, Urdu, Sinhala and Tamil: each shown as the picture and what CaptureDeck read" width="760">
+</p>
+
 Text is read on your Mac, in the language of the picture, found automatically. Choose one in **Settings > Editor > Text recognition (OCR)** if a picture is misread.
 
 | Language | How it is read |
@@ -392,6 +424,10 @@ While using a drawing tool, you can also hold `⌥` and click the picture to bor
 
 ## 10. Saving and sharing images
 
+<p align="center">
+  <img src="docs/images/save-menu.png" alt="The Save menu: format buttons, a quality slider, and Save As and Save buttons" width="560">
+</p>
+
 | To | Do this |
 | --- | --- |
 | Copy the picture, or just the selected area | `⌘C` |
@@ -402,7 +438,7 @@ While using a drawing tool, you can also hold `⌥` and click the picture to bor
 | Close the current tab | `⌘W` |
 
 - Images can be saved as **PNG**, **JPEG**, **HEIC**, **AVIF** or **TIFF** (HEIC and AVIF where your Mac can write them). The arrow beside **Save** shows each file's real size and a quality slider.
-- **Editable project:** switch on *Also save an editable project* (or **File > Save Editable Project…**) to get a `.deck` file. Open it later from **File > Open** and every annotation, adjustment and Beautify setting is still editable.
+- **Editable project:** switch on *Also save an editable project*, or choose **Project** in the Save menu (or **File > Save Editable Project…**), to get a `.deck` file. Open it later from **File > Open** or by double-clicking it, and every annotation, adjustment and Beautify setting is still editable; `⌘S` saves back to it. **A project keeps the original picture**, so anything you blurred, pixelated or covered can be recovered from it. CaptureDeck warns you before saving one that hides details. Share the picture, not the project.
 - **Pin** keeps the picture floating above every window. Double-click it to close, scroll to resize, right-click for opacity.
 - **Share** opens the macOS share sheet, shows the file in Finder, copies its path, or uploads to **imgbb** with your own API key (kept in the Keychain, used only when you press Upload).
 - Each capture opens in its own tab.
@@ -656,8 +692,9 @@ Still stuck? [Open an issue](https://github.com/jhrahman/CaptureDeck/issues) and
 
 ## 16. Your privacy
 
-- CaptureDeck works **on your Mac**. It has no account, no analytics and no network code.
-- Reading text, for **OCR** and **Hide Text**, also happens on your Mac. Links in QR codes are never opened automatically.
+- CaptureDeck works **on your Mac**. It has no account and no analytics. It goes online only when you ask: to check for a new version (if you switch on **Update CaptureDeck automatically** or press **Check Now**) and to upload a picture to imgbb (only when you press **Upload**). Nothing about you is sent.
+- Reading pictures, for **OCR**, **Hide Text**, **Auto-redact** and **Remove BG**, happens on your Mac too. An upload service's API key is kept in the Keychain, never in a settings file or a project.
+- Links in QR codes are never opened automatically.
 - Screenshots go to your clipboard, and to a folder if you save them. Other apps and clipboard syncing features may be able to read what you copy.
 - Unsaved recordings are kept in CaptureDeck's own folder until you save or discard them.
 - Before you share anything, look over the whole picture or watch the whole video.
