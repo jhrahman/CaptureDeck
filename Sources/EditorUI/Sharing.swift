@@ -247,11 +247,24 @@ final class ExportModel: ObservableObject {
     var onCopyPath: (() -> Void)?
     var onCopyLink: ((URL) -> Void)?
     var currentFileURL: () -> URL?
+    /// Whether the picture hides anything (a project would still hold what is hidden).
+    var hasRedactions: () -> Bool = { false }
     var snapshot: () -> CapturedImage
     var path: () -> String
 
     init(snapshot: @escaping () -> CapturedImage, currentFileURL: @escaping () -> URL?, path: @escaping () -> String) {
         self.snapshot = snapshot; self.currentFileURL = currentFileURL; self.path = path
+    }
+
+    /// A project is about to be written and the picture hides details: say that the project keeps the original.
+    var showsProjectWarning: Bool {
+        let writesProject: Bool
+        switch choice {
+        case .project: writesProject = true
+        case .image: writesProject = alsoSaveProject
+        case .pdf: writesProject = false
+        }
+        return writesProject && hasRedactions()
     }
 
     func quality(for format: ImageFileFormat) -> Double { quality[format] ?? format.defaultQuality }
@@ -342,6 +355,13 @@ struct SaveMenuView: View {
                 }
                 Toggle(isOn: $model.alsoSaveProject) { Text("Also keep an editable project (.deck)").font(.system(size: 12)) }
                     .toggleStyle(.checkbox)
+            }
+            if model.showsProjectWarning {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(red: 0.96, green: 0.62, blue: 0.1)).font(.system(size: 12))
+                    Text("This picture hides details. A project keeps the original, so they can be recovered from the .deck file. Share the picture, not the project.")
+                        .font(.system(size: 11)).foregroundStyle(Color(editor: EditorTheme.muted)).fixedSize(horizontal: false, vertical: true)
+                }
             }
             HStack(spacing: 8) {
                 SecondaryButton(title: "Save As…") { close(); model.onSaveAs?(model.choice, model.quality(for: model.format), model.alsoSaveProject) }

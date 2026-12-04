@@ -276,6 +276,9 @@ struct PrivacyScannerTests {
         #expect(scan("sk_live_51Nq8x2KJd93LmPz0aT", [.key]).count == 1)
         #expect(scan("AKIAIOSFODNN7EXAMPLE", [.key]).count == 1)
         #expect(scan("ghp_abcdefghijklmnopqrstuvwxyz0123456789", [.key]).count == 1)
+        #expect(scan("nw_live_8fK2mQ9xTz41LcVb7sRaYp03", [.key]).count == 1)
+        #expect(scan("whsec_4Jd9Pq27XnT0cVuB6eMk", [.key]).count == 1)
+        #expect(scan("my_test_value", [.key]).isEmpty, "a short word with underscores is not a key")
         #expect(scan("hello world", [.key]).isEmpty)
     }
 
@@ -724,5 +727,31 @@ struct EditableProjectSavingTests {
         #expect((tags?["public.filename-extension"] as? [String])?.contains(ProjectFile.fileExtension) == true)
         let docs = try #require(info["CFBundleDocumentTypes"] as? [[String: Any]])
         #expect(docs.contains { ($0["LSItemContentTypes"] as? [String])?.contains("app.capturedeck.project") == true && $0["CFBundleTypeRole"] as? String == "Editor" })
+    }
+}
+
+@MainActor
+struct ProjectRedactionWarningTests {
+    @Test func aPictureThatHidesDetailsIsRecognised() {
+        let doc = EditorDocument(original: CapturedImage(cgImage: blank(60, 40), scale: 1), title: "t")
+        #expect(!doc.containsRedactions)
+        doc.addAnnotation(Annotation(shape: RectangleShape(rect: CGRect(x: 1, y: 1, width: 5, height: 5)), style: .default))
+        #expect(!doc.containsRedactions, "a plain rectangle hides nothing")
+        for shape in [BlurShape(rect: CGRect(x: 0, y: 0, width: 9, height: 9)) as any AnnotationShape, PixelateShape(rect: CGRect(x: 0, y: 0, width: 9, height: 9)),
+                      RedactBrushShape(points: [CGPoint(x: 2, y: 2), CGPoint(x: 20, y: 2)])] {
+            let d = EditorDocument(original: CapturedImage(cgImage: blank(60, 40), scale: 1), title: "t")
+            d.addAnnotation(Annotation(shape: shape, style: .default))
+            #expect(d.containsRedactions, "\(shape.shapeType)")
+        }
+    }
+
+    @Test func theProjectReallyHoldsTheOriginalSoTheWarningIsTrue() throws {
+        // Hide a red square, save the project, and the unhidden red is still inside it.
+        let doc = EditorDocument(original: CapturedImage(cgImage: blank(60, 40, color: red), scale: 1), title: "t")
+        doc.addAnnotation(Annotation(shape: RedactBrushShape(points: [CGPoint(x: 5, y: 20), CGPoint(x: 55, y: 20)]),
+                                     style: AnnotationStyle(strokeColor: .black, lineWidth: 60, redaction: .solid)))
+        #expect(px(doc.flattenedImage().cgImage, 30, 20) == [0, 0, 0, 255], "the exported picture is covered")
+        let back = try EditorDocument.project(from: try doc.projectData())
+        #expect(px(back.original.cgImage, 30, 20) == [255, 0, 0, 255], "but the project still holds the original")
     }
 }

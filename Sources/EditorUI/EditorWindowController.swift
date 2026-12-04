@@ -17,6 +17,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     private var closeConfirmed = false
     private var popover: NSPopover?
     private let anchors = TitleBarAnchors()
+    /// The user has been told that a project keeps what the redactions hide, for this picture.
+    private var acknowledgedProjectRedactions = false
     private var shareButton: NSView? { anchors.share }
     private var saveMoreButton: NSView? { anchors.saveMore }
     private var exportQuality: Double?
@@ -28,18 +30,21 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
                                     let folder = self.editorDocument.fileURL?.deletingLastPathComponent()
                                         ?? self.editorDocument.projectURL?.deletingLastPathComponent() ?? self.store?.saveFolder
                                     return ((folder?.path ?? "") as NSString).abbreviatingWithTildeInPath })
+        model.hasRedactions = { [unowned self] in self.editorDocument.containsRedactions }
         model.onSave = { [weak self] choice, quality, project in
             switch choice {
-            case .image(let format): self?.quickSave(format: format, quality: quality, project: project)
-            case .project: self?.quickSaveProject()
+            case .image(let format): self?.confirmProject(needed: project) { self?.quickSave(format: format, quality: quality, project: project) }
+            case .project: self?.confirmProject(needed: true) { self?.quickSaveProject() }
             case .pdf: self?.saveSearchablePDF(nil)
             }
         }
         model.onSaveAs = { [weak self] choice, quality, project in
             switch choice {
             case .image(let format):
-                self?.exportQuality = quality; self?.alsoSaveProject = project
-                self?.saveAs(format: format) { _ in }
+                self?.confirmProject(needed: project) {
+                    self?.exportQuality = quality; self?.alsoSaveProject = project
+                    self?.saveAs(format: format) { _ in }
+                }
             case .project: self?.saveProjectAs(nil)
             case .pdf: self?.saveSearchablePDF(nil)
             }
@@ -214,8 +219,27 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         } catch { ToastView.show("Could not save the project", symbol: "exclamationmark.triangle", in: window) }
     }
 
+    /// Before a project is written for a picture that hides details: a project keeps the original, so say so once and let the user decide.
+    private func confirmProject(needed: Bool, proceed: @escaping () -> Void) {
+        guard needed, editorDocument.containsRedactions, !acknowledgedProjectRedactions, let window else { return proceed() }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "This project keeps what you hid"
+        alert.informativeText = "A project holds the original picture, so the blur, pixelation and covers in it can be undone by anyone who opens the .deck file. Share the picture, not the project."
+        alert.addButton(withTitle: "Save the Project")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            self?.acknowledgedProjectRedactions = true
+            proceed()
+        }
+    }
+
     @objc func saveProjectAs(_ sender: Any?) {
         guard let window else { return }
+        if editorDocument.containsRedactions, !acknowledgedProjectRedactions {
+            return confirmProject(needed: true) { [weak self] in self?.saveProjectAs(nil) }
+        }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.init(filenameExtension: ProjectFile.fileExtension) ?? .data]
         panel.nameFieldStringValue = "\(editorDocument.title).\(ProjectFile.fileExtension)"
@@ -366,8 +390,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     func save(completion: @escaping (Bool) -> Void) {
         // A document opened from (or saved as) an editable project saves back to that project.
         if editorDocument.projectURL != nil, editorDocument.fileURL == nil {
-            quickSaveProject()
-            return completion(!editorDocument.isDirty)
+            confirmProject(needed: true) { [weak self] in
+                self?.quickSaveProject()
+                completion(self?.editorDocument.isDirty == false)
+            }
+            return
         }
         if let url = editorDocument.fileURL { write(to: url, completion: completion) } else { saveAs(completion: completion) }
     }

@@ -98,6 +98,12 @@ extension EditorDocument {
 }
 
 extension EditorDocument {
+    /// Whether anything on the picture hides details (a blur, a pixelation, a redaction cover). A project keeps the original picture
+    /// underneath, so what is hidden in the exported picture can be recovered from the project file.
+    public var containsRedactions: Bool {
+        annotations.contains { ["blur", "pixelate", "redactBrush"].contains($0.shape.shapeType) }
+    }
+
     /// Writes the project to `url` (replacing a file already there), and from then on this is the document's project: ⌘S saves back to
     /// it, and the title follows its name. Marks the document as saved.
     public func saveProject(to url: URL) throws {

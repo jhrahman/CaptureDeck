@@ -76,6 +76,8 @@ public enum PrivacyScanner {
     private static let card = try! NSRegularExpression(pattern: #"(?<!\d)(?:\d[ \-]?){12,18}\d(?!\d)"#)
     private static let keys: [NSRegularExpression] = [
         #"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}\b"#,
+        #"\b[a-z]{2,10}_(?:live|test|prod|secret)_[A-Za-z0-9]{12,}\b"#,            // a provider's own prefix: nw_live_…, acme_test_…
+        #"\bwhsec_[A-Za-z0-9]{16,}\b"#,                                              // a webhook signing secret
         #"\bAKIA[0-9A-Z]{16}\b"#,
         #"\bgh[pousr]_[A-Za-z0-9]{20,}\b"#,
         #"\bxox[abprs]-[A-Za-z0-9\-]{10,}\b"#,
