@@ -162,15 +162,40 @@ To throw it away, click **Cancel** or press `Esc`. It also stops by itself at th
   <img src="docs/images/annotate.png" alt="The editor with numbered steps, a highlight, a box, an arrow and a speech bubble" width="760">
 </p>
 
-The editor has three parts: the **tool ribbon** along the top, the **options bar** under it, and your picture on a dotted background. The window follows light and dark mode.
+The editor has four parts: the **tabs and tool ribbon** along the top, the **options bar** under them, your picture on a dotted background, and a **panel on the right** that opens for the tools that need room.
 
-- **The ribbon** shows every tool with its name under the icon, in groups: select, selection areas, shapes, lines, text and numbers, then paint, privacy and capture. The editor opens wide enough for all of it. In a narrower window the ribbon scrolls, and arrows at its ends take you to the first or last tools. Hover a tool to see its name and key.
-- **The options bar** changes to show what the current tool can do. Colors come with six ready choices next to the full color box, and line width has **thin**, **medium** and **thick** buttons next to its slider.
-- **Along the bottom** the picture's size is at the left (with the selection's size when an area is selected), and the **zoom** control is at the right.
+- **The tabs** are **Annotate**, **Redact**, **Image** and **Beautify**. Each shows only its own tools, so everything fits. **Select**, **Area** and **Lasso** stay at the left of every tab. Pressing a tool's key opens its tab.
+- **Annotate** has shapes, lines, **Measure**, pencil, highlighter, fill, text, bubbles, numbers, **Stamp**, spotlight and magnifier. **Redact** has the brush, Blur, Pixelate, Hide Text and **Auto-redact**. **Image** has Crop, rotate, flip, Resize, Canvas, **Adjust**, **Remove BG**, Extract Text and Pick Color. **Beautify** has one-click looks.
+- **The options bar** changes to show what the current tool can do, with a line on what the tool does.
+- **The right panel** opens for Stamp, Auto-redact, Adjust, Remove BG and Beautify.
+- **Along the bottom** the picture's size, a **Drag image out** handle (drag the finished picture into Finder, Mail or any app), and the zoom control.
 
-**Undo, redo, rotate, flip, Crop, Copy and Save** are in the window's title bar. **Copy** and **Save** are named buttons, and Save is the colored one.
+The title bar has **Undo**, **Redo**, **Copy**, **Pin**, **Share** and **Save**. The arrow beside Save opens formats, quality and the editable-project switch.
 
-Press a tool's letter to switch to it. `Tab` moves to the next tool, and `Esc` leaves a drawing tool.
+### Working faster with objects
+
+- **Pick up anything.** With any drawing tool, point at an object and the cursor becomes a hand: press to select and drag it. Hold `⌘` to do the same with the Pencil, Redact brush, Hide Text, Pick Color and Extract Text, which otherwise draw over objects.
+- **Move a shape from inside.** Once a shape is selected, drag anywhere inside it to move it, even an unfilled box.
+- **Copy by dragging.** With Select, hold `Option` while dragging an object to leave the original and drag a copy.
+- **Nudge.** Arrow keys move the selection by 1 pixel; hold `Shift` or `Option` for 10.
+- **Select all.** `⌘A` selects every object when you are working with objects, and the whole picture with the Area tools.
+- **Tabs.** `⌘1` Annotate, `⌘2` Redact, `⌘3` Image, `⌘4` Beautify. Choosing a tab never arms a drawing tool by itself, and opening Beautify and coming back returns you to the tool and selection you left.
+
+### Turn, stamp and measure
+
+- **Turn any object.** Select it and drag the round handle above it. Hold `Shift` for steps of 15°. The floating bar shows the angle. Resizing a turned object follows its own edges.
+- **Stamp (`Z`).** Pick a symbol, an emoji or one of your own pictures in the panel, then click the picture. Drag to size it.
+- **Measure (`⇧M`).** Drag between two points to read the distance. It reads in pixels until you press **Set scale…**, drag over something whose real size you know, and enter its length. Then choose mm, cm, in or ft.
+
+### Auto-redact (`⇧E`)
+
+Finds emails, phone numbers, card numbers (checked with the Luhn test), API keys, faces and, if you switch them on, names. Everything is read on your Mac. Each find is outlined on the picture and listed on the right: click a box or a row to leave it out, choose **Blur**, **Pixelate** or **Solid**, then **Hide**. All of it is one undo step, and every cover is a normal object. Always check the picture yourself before sharing: reading text from pixels is not perfect.
+
+### Adjust, Remove BG and Beautify
+
+- **Adjust** changes brightness, contrast, saturation and sharpness, with presets and Invert. It is applied when you copy or save, so it stays editable.
+- **Remove BG** cuts out the main subject of a photo, with a transparent or colored background. It needs macOS 14 and works on your Mac.
+- **Beautify** adds a gradient, color, wallpaper or picture behind the image, with padding, rounded corners, a shadow and an optional Mac or browser window frame. The canvas shows a preview of exactly what Copy and Save will produce. **Save look** keeps your own.
 
 ### Select and crop
 
@@ -293,6 +318,21 @@ Choose the **Extract Text** tool. Every line it finds is outlined, and codes are
 
 A **searchable PDF** looks just like your picture, but you can search, select and copy its words.
 
+### Languages
+
+Text is read on your Mac, in the language of the picture, found automatically. Choose one in **Settings > Editor > Text recognition (OCR)** if a picture is misread.
+
+| Language | How it is read |
+| --- | --- |
+| English, French, Italian, German, Spanish, Portuguese, Chinese, Cantonese, Korean, Japanese, Russian, Ukrainian, Vietnamese, Turkish, Indonesian, Czech, Danish, Dutch, Norwegian, Polish, Romanian, Swedish | By macOS |
+| **Thai**, **Arabic**, **Malay** | By macOS, exactly in our checks |
+| **Urdu** | By macOS as Arabic: the words are found, but some Urdu-only letters come out as their Arabic neighbours. Exact with the optional reader below |
+| **Bengali, Hindi, Sinhala, Tamil** | macOS cannot read these. With the optional reader below they are found automatically or by choosing the language |
+
+Arabic and Urdu are copied in the right order, from the right-hand end of each line.
+
+**The optional reader.** To read Bengali, Hindi, Sinhala and Tamil (and Urdu exactly), run `./scripts/install-ocr-languages.sh` once. It installs the open-source Tesseract with Homebrew and downloads the language files (about 12 MB) into `~/Library/Application Support/CaptureDeck/tessdata`. Nothing is added to the app and nothing leaves your Mac. Without it, choosing one of these languages says what is missing instead of failing silently.
+
 ### Covered text stays covered
 
 In the editor, text is read from the picture **as you see it**. Words hidden behind a **solid** cover cannot be read, copied or put into a PDF. Blurred or pixelated words may still be partly readable, so use **Solid** for secrets.
@@ -361,7 +401,10 @@ While using a drawing tool, you can also hold `⌥` and click the picture to bor
 | Edit an image from the clipboard | Menu bar icon > **Edit Image from Clipboard**, or `⌘V` in the editor |
 | Close the current tab | `⌘W` |
 
-- Images can be saved as **PNG**, **JPEG** or **TIFF**.
+- Images can be saved as **PNG**, **JPEG**, **HEIC**, **AVIF** or **TIFF** (HEIC and AVIF where your Mac can write them). The arrow beside **Save** shows each file's real size and a quality slider.
+- **Editable project:** switch on *Also save an editable project* (or **File > Save Editable Project…**) to get a `.deck` file. Open it later from **File > Open** and every annotation, adjustment and Beautify setting is still editable.
+- **Pin** keeps the picture floating above every window. Double-click it to close, scroll to resize, right-click for opacity.
+- **Share** opens the macOS share sheet, shows the file in Finder, copies its path, or uploads to **imgbb** with your own API key (kept in the Keychain, used only when you press Upload).
 - Each capture opens in its own tab.
 - To save every screenshot automatically, turn on **Settings > Capture > Save the image to a file automatically**.
 - Choose the folder, format and file names in **Settings > Output**.
@@ -379,6 +422,14 @@ In **Settings > Output > File name**, use these codes:
 | `####` | A counter: 0001, 0002… | | |
 
 ---
+
+### Keeping CaptureDeck up to date
+
+In **Settings > General > Updates**, **Update CaptureDeck automatically** (off until you switch it on) checks the latest release on GitHub every few hours. When there is a newer one it downloads it, checks it against the checksum published with the release and checks the app's signature and identity, and only then installs it: straight away when CaptureDeck is idle, or when it next quits. Nothing is replaced during a recording or while an editor is open, and the old copy is put back if anything goes wrong. A download that fails any check is thrown away.
+
+**Check Now** asks straight away and shows the result: your version, whether you are up to date, and when it last checked. If an update is ready, **Restart to Update** installs it.
+
+Only a standard web request goes to GitHub: no information about you is sent. Because release builds are signed ad hoc, macOS may ask you to allow Screen Recording again after an update.
 
 ## 11. Recording your screen
 
