@@ -77,3 +77,6 @@ scroll-debug/
 
 # ---- Private project notes (kept on disk, not published) ----
 Project Plan.md
+
+# Design references (kept locally, not part of the repository)
+design/
