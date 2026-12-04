@@ -16,7 +16,7 @@ public enum CodeReader {
     public static func codes(in image: CGImage) -> [DetectedCode] {
         let request = VNDetectBarcodesRequest()
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
-        guard (try? handler.perform([request])) != nil, let observations = request.results else { return [] }
+        guard VisionGate.perform({ (try? handler.perform([request])) != nil }), let observations = request.results else { return [] }
         let width = CGFloat(image.width), height = CGFloat(image.height)
         var found: [DetectedCode] = []
         for observation in observations {

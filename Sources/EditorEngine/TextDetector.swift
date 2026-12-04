@@ -9,9 +9,11 @@ public struct DetectedWord: Sendable, Equatable {
     public let rect: CGRect
     /// The whole line the word belongs to.
     public let lineRect: CGRect
+    /// How sure the reader was, 0...1.
+    public let confidence: Float
 
-    public init(text: String, rect: CGRect, lineRect: CGRect) {
-        (self.text, self.rect, self.lineRect) = (text, rect, lineRect)
+    public init(text: String, rect: CGRect, lineRect: CGRect, confidence: Float = 1) {
+        (self.text, self.rect, self.lineRect, self.confidence) = (text, rect, lineRect, confidence)
     }
 }
 
@@ -24,6 +26,42 @@ public enum TextDetector {
 
     /// Reads all the words in `image`. Slow (a moment for a screenshot): call it off the main thread.
     public static func words(in image: CGImage, options: TextReadingOptions = TextReadingOptions()) -> [DetectedWord] {
+        // A language Apple's reader does not know goes to Tesseract, when it is installed.
+        if let language = options.language, let name = TesseractEngine.tesseractName(for: language),
+           TesseractEngine.canRead(language), shouldPreferTesseract(language) {
+            let extra = TesseractEngine.installedLanguages().contains("eng") ? [name, "eng"] : [name]
+            return TesseractEngine.words(in: image, languages: extra)
+        }
+        let apple = appleWords(in: image, options: options)
+        // Automatic: if Apple's reader found little it trusts, try the other scripts too.
+        if options.language == nil, looksUnreliable(apple), let fallback = otherScriptWords(in: image), !fallback.isEmpty { return fallback }
+        return apple
+    }
+
+    /// Urdu is read by Tesseract when it can (exactly); the other languages only when Apple's reader has no model for them.
+    private static func shouldPreferTesseract(_ language: String) -> Bool {
+        language == TextReadingOptions.urduIdentifier
+            || !TextReadingOptions.supportedLanguages().contains { $0.hasPrefix(String(language.prefix { $0 != "-" })) }
+    }
+
+    /// Nothing found, or what was found is doubtful (a script it does not know comes out as scattered guesses).
+    private static func looksUnreliable(_ words: [DetectedWord]) -> Bool {
+        guard !words.isEmpty else { return true }
+        return words.reduce(0) { $0 + $1.confidence } / Float(words.count) < 0.45
+    }
+
+    /// All the extra scripts at once, accepted only when Tesseract is confident, so ordinary pictures are never "improved" into noise.
+    private static func otherScriptWords(in image: CGImage) -> [DetectedWord]? {
+        guard TesseractEngine.isInstalled else { return nil }
+        let have = TesseractEngine.installedLanguages().subtracting(["eng", "osd"])
+        guard !have.isEmpty else { return nil }
+        let languages = have.sorted() + (TesseractEngine.installedLanguages().contains("eng") ? ["eng"] : [])
+        let words = TesseractEngine.words(in: image, languages: languages)
+        guard !words.isEmpty, words.reduce(0, { $0 + $1.confidence }) / Float(words.count) >= 0.55 else { return nil }
+        return words
+    }
+
+    static func appleWords(in image: CGImage, options: TextReadingOptions) -> [DetectedWord] {
         var found: [DetectedWord] = []
         var top = 0
         while top < image.height {
@@ -55,14 +93,14 @@ public enum TextDetector {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = options.correctsSpelling      // off unless asked: screens hold names, codes and numbers
-        if let language = options.language {
-            request.recognitionLanguages = [language]
+        if let languages = options.recognitionLanguages {
+            request.recognitionLanguages = languages
         } else {
             request.automaticallyDetectsLanguage = true
         }
         request.minimumTextHeight = min(max(8 / Float(image.height), 0.001), 0.03)    // small interface text counts
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
-        guard (try? handler.perform([request])) != nil, let observations = request.results else { return [] }
+        guard VisionGate.perform({ (try? handler.perform([request])) != nil }), let observations = request.results else { return [] }
 
         let width = CGFloat(image.width), height = CGFloat(image.height)
         func toImage(_ box: CGRect) -> CGRect {                        // Vision: normalised, origin at the bottom-left
@@ -74,6 +112,7 @@ public enum TextDetector {
             guard let candidate = observation.topCandidates(1).first else { continue }
             let line = toImage(observation.boundingBox)
             let string = candidate.string
+            let confidence = candidate.confidence
             var index = string.startIndex
             while index < string.endIndex {
                 if string[index].isWhitespace { index = string.index(after: index); continue }
@@ -81,7 +120,7 @@ public enum TextDetector {
                 while end < string.endIndex, !string[end].isWhitespace { end = string.index(after: end) }
                 let range = index..<end
                 if let box = try? candidate.boundingBox(for: range) {
-                    words.append(DetectedWord(text: String(string[range]), rect: toImage(box.boundingBox), lineRect: line))
+                    words.append(DetectedWord(text: String(string[range]), rect: toImage(box.boundingBox), lineRect: line, confidence: confidence))
                 }
                 index = end
             }

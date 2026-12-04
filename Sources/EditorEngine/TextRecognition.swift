@@ -20,6 +20,44 @@ public struct TextReadingOptions: Sendable, Equatable {
         request.recognitionLevel = .accurate
         return (try? request.supportedRecognitionLanguages()) ?? ["en-US"]
     }
+
+    /// Urdu has no model of its own on the Mac. Its script is Arabic's, so the Arabic model reads the words, though some letters
+    /// that only Urdu uses come out as their nearest Arabic ones. "ur" is offered as a choice and read that way.
+    public static let urduIdentifier = "ur"
+
+    /// The identifiers to hand to the recognizer for a chosen language.
+    public var recognitionLanguages: [String]? {
+        guard let language else { return nil }
+        return language == Self.urduIdentifier ? ["ar-SA"] : [language]
+    }
+
+    /// Languages people ask for that this Mac's text recognition cannot read at all. (Worked out from what it does support, so the
+    /// list shrinks by itself when a newer macOS adds one.)
+    public static func unsupportedWishes(supported: [String] = supportedLanguages()) -> [(code: String, name: String)] {
+        let wished: [(String, String)] = [("bn", "Bengali"), ("hi", "Hindi"), ("si", "Sinhala"), ("ta", "Tamil")]
+        let have = Set(supported.map { String($0.prefix { $0 != "-" }) })
+        return wished.filter { !have.contains($0.0) }.map { (code: $0.0, name: $0.1) }
+    }
+}
+
+/// Which way a piece of text reads.
+enum ScriptDirection {
+    /// Arabic, Persian and Urdu, Hebrew, Syriac and Thaana letters (and their presentation forms).
+    private static func isRightToLeft(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF: true
+        default: false
+        }
+    }
+
+    /// True when most of the letters in `text` are written right to left.
+    static func isRightToLeft(_ text: String) -> Bool {
+        var rtl = 0, other = 0
+        for scalar in text.unicodeScalars where scalar.properties.isAlphabetic {
+            if isRightToLeft(scalar) { rtl += 1 } else { other += 1 }
+        }
+        return rtl > other
+    }
 }
 
 /// Puts words found in a picture back together as text, in reading order: top to bottom, and left to right within a line.
@@ -29,6 +67,7 @@ public enum TextLayout {
     private struct Piece {
         var text: String
         var rect: CGRect
+        var rtl = false
     }
 
     public static func text(from words: [DetectedWord], keepsLineBreaks: Bool = true) -> String {
@@ -42,9 +81,11 @@ public enum TextLayout {
             }
         }
         let pieces = lines.map { line -> Piece in
-            let ordered = line.words.sorted { $0.rect.minX < $1.rect.minX }
+            // A line of Arabic, Urdu or Hebrew starts at its right-hand end.
+            let rtl = ScriptDirection.isRightToLeft(line.words.map(\.text).joined(separator: " "))
+            let ordered = line.words.sorted { rtl ? $0.rect.maxX > $1.rect.maxX : $0.rect.minX < $1.rect.minX }
             let box = ordered.dropFirst().reduce(ordered[0].rect) { $0.union($1.rect) }
-            return Piece(text: ordered.map(\.text).joined(separator: " "), rect: box)
+            return Piece(text: ordered.map(\.text).joined(separator: " "), rect: box, rtl: rtl)
         }.sorted { $0.rect.midY < $1.rect.midY }
 
         // Lines level with each other (a label and its value, cells of a table) become one row.
@@ -57,13 +98,16 @@ public enum TextLayout {
             }
         }
         let joined = rows.map { row -> Piece in
-            let ordered = row.sorted { $0.rect.minX < $1.rect.minX }
+            // Side by side pieces read from the right when they are right to left.
+            let rtl = row.filter(\.rtl).count * 2 > row.count
+            let ordered = row.sorted { rtl ? $0.rect.maxX > $1.rect.maxX : $0.rect.minX < $1.rect.minX }
             var text = ordered[0].text
             for (before, piece) in zip(ordered, ordered.dropFirst()) {
                 // A wide gap is a column of a table or a form, kept apart with a tab.
-                text += (piece.rect.minX - before.rect.maxX > piece.rect.height * 2 ? "\t" : " ") + piece.text
+                let gap = rtl ? before.rect.minX - piece.rect.maxX : piece.rect.minX - before.rect.maxX
+                text += (gap > piece.rect.height * 2 ? "\t" : " ") + piece.text
             }
-            return Piece(text: text, rect: ordered.dropFirst().reduce(ordered[0].rect) { $0.union($1.rect) })
+            return Piece(text: text, rect: ordered.dropFirst().reduce(ordered[0].rect) { $0.union($1.rect) }, rtl: rtl)
         }
 
         // A paragraph ends at a gap that is clear in itself and clearly bigger than the usual space between these lines, so
