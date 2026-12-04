@@ -26,6 +26,9 @@ final class AddAnnotationsCommand: EditorCommand {
         case "callout": "Speech Bubble"
         case "text": "Text"
         case "step": "Step"
+        case "redactBrush": "Redaction"
+        case "stamp": "Stamp"
+        case "measure": "Measurement"
         default: "Annotation"
         }
     }
@@ -106,4 +109,48 @@ final class ReorderAnnotationsCommand: EditorCommand {
     }
 
     func revert(on document: EditorDocument) { document.setAnnotationOrder(before) }
+}
+
+/// Changes one piece of document state (adjustments, beautify) and puts it back on undo.
+@MainActor
+final class SetValueCommand<Value>: EditorCommand {
+    let name: String
+    private let old: Value
+    private let new: Value
+    private let set: (EditorDocument, Value) -> Void
+
+    init(name: String, old: Value, new: Value, set: @escaping (EditorDocument, Value) -> Void) {
+        (self.name, self.old, self.new, self.set) = (name, old, new, set)
+    }
+
+    func apply(to document: EditorDocument) -> Bool { set(document, new); return true }
+    func revert(on document: EditorDocument) { set(document, old) }
+}
+
+/// Sets the measuring scale, and rewrites the label of every measurement on the picture to match; undo restores both.
+@MainActor
+final class SetMeasurementScaleCommand: EditorCommand {
+    let name = "Set Scale"
+    private let new: MeasurementScale
+    private var old = MeasurementScale.pixels
+    private var before: [Annotation] = []
+
+    init(new: MeasurementScale) { self.new = new }
+
+    func apply(to document: EditorDocument) -> Bool {
+        old = document.measurementScale
+        before = document.annotations.filter { $0.shape is MeasureShape }
+        document.applyMeasurementScale(new)
+        document.replaceAnnotations(before.map { annotation in
+            var shape = annotation.shape as! MeasureShape
+            shape.scale = new
+            return Annotation(id: annotation.id, shape: shape, style: annotation.style, rotation: annotation.rotation)
+        })
+        return true
+    }
+
+    func revert(on document: EditorDocument) {
+        document.applyMeasurementScale(old)
+        document.replaceAnnotations(before)
+    }
 }

@@ -25,7 +25,7 @@ public enum StepNumbering {
         for (index, newNumber) in rank {
             guard var step = annotations[index].shape as? StepShape, step.number != newNumber else { continue }
             step.number = newNumber
-            result[index] = Annotation(id: annotations[index].id, shape: step, style: annotations[index].style)
+            result[index] = Annotation(id: annotations[index].id, shape: step, style: annotations[index].style, rotation: annotations[index].rotation)
         }
         return result
     }

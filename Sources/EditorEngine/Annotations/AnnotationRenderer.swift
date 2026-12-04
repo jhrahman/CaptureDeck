@@ -8,6 +8,7 @@ public enum AnnotationRenderer {
     /// `backdrop` is the picture under the annotations; effects like blur read from it.
     public static func draw(_ annotations: [Annotation], in context: CGContext, backdrop: CGImage? = nil) {
         func drawOne(_ annotation: Annotation) {
+            if annotation.isRotated { context.concatenate(annotation.rotationTransform) }
             if let effect = annotation.shape as? any BackdropAnnotationShape {
                 if let backdrop { effect.draw(in: context, style: annotation.style, backdrop: backdrop) }
             } else {

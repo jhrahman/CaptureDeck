@@ -47,6 +47,8 @@ public final class EditorDocument: ObservableObject, Identifiable {
     @Published public var title: String
     /// Where this image was last saved to or opened from.
     @Published public var fileURL: URL?
+    /// The editable project (`.deck`) this document was opened from or last saved as. ⌘S writes back to it.
+    @Published public var projectURL: URL?
     @Published public private(set) var operations: [ImageOperation] = []
     @Published public private(set) var workingImage: CapturedImage
     @Published public private(set) var undoNames: [String] = []
@@ -55,6 +57,12 @@ public final class EditorDocument: ObservableObject, Identifiable {
     @Published public private(set) var selection: EditorSelection?
     /// Shapes drawn on the picture, bottom to top.
     @Published public private(set) var annotations: [Annotation] = []
+    /// Colour and sharpness changes to the whole picture. Applied when the picture is shown, copied or saved; the pixels stay as they were.
+    @Published public private(set) var adjustments = ImageAdjustments.none
+    /// The background, padding, shadow and frame added when the picture is copied or saved; nil leaves the picture as it is.
+    @Published public private(set) var beautify: BeautifyStyle?
+    /// What a pixel stands for on the Measure tool (pixels until the scale is set).
+    @Published public private(set) var measurementScale = MeasurementScale.pixels
     /// The annotations currently selected (in the order they were selected).
     @Published public private(set) var selectedAnnotationIDs: [UUID] = []
 
@@ -79,10 +87,61 @@ public final class EditorDocument: ObservableObject, Identifiable {
     public var redoName: String? { redoNames.last }
     public var isDirty: Bool { savedDepth != undoStack.count }
 
-    /// The picture as it should be exported, with the annotations drawn in.
+    /// The picture with its adjustments applied: what the canvas shows under the annotations.
+    public var displayImage: CGImage {
+        if adjustments.isIdentity { return workingImage.cgImage }
+        if let cached = adjustedCache, cached.source === workingImage.cgImage, cached.adjustments == adjustments { return cached.image }
+        let image = adjustments.apply(to: workingImage.cgImage)
+        adjustedCache = (workingImage.cgImage, adjustments, image)
+        return image
+    }
+    private var adjustedCache: (source: CGImage, adjustments: ImageAdjustments, image: CGImage)?
+
+    /// Everything needed to draw the finished picture, detached from the document, so it can be rendered off the main thread.
+    public struct ExportSnapshot: Sendable {
+        let base: CapturedImage
+        let adjustments: ImageAdjustments
+        let annotations: [Annotation]
+        let beautify: BeautifyStyle?
+
+        /// The picture with adjustments and annotations drawn in, as the canvas shows it (no background or frame).
+        public func flattened() -> CapturedImage {
+            let adjusted = adjustments.isIdentity ? base.cgImage : adjustments.apply(to: base.cgImage)
+            guard !annotations.isEmpty, let image = AnnotationRenderer.render(annotations, onto: adjusted) else {
+                return adjustments.isIdentity ? base : CapturedImage(cgImage: adjusted, scale: base.scale)
+            }
+            return CapturedImage(cgImage: image, scale: base.scale)
+        }
+
+        /// `flattened()` plus the Beautify background and frame.
+        public func exported() -> CapturedImage {
+            let flat = flattened()
+            guard let beautify, !beautify.isPlain,
+                  let dressed = BeautifyRenderer.render(flat.cgImage, scale: flat.scale, style: beautify) else { return flat }
+            return CapturedImage(cgImage: dressed, scale: flat.scale)
+        }
+    }
+
+    public func exportSnapshot() -> ExportSnapshot {
+        ExportSnapshot(base: workingImage, adjustments: adjustments, annotations: annotations, beautify: beautify)
+    }
+
+    /// The picture with adjustments and annotations drawn in, as the canvas shows it (no background or frame).
     public func flattenedImage() -> CapturedImage {
-        guard !annotations.isEmpty, let image = AnnotationRenderer.render(annotations, onto: workingImage.cgImage) else { return workingImage }
+        // The adjusted picture is cached, so reading it while annotating is cheap.
+        let base = displayImage
+        guard !annotations.isEmpty, let image = AnnotationRenderer.render(annotations, onto: base) else {
+            return adjustments.isIdentity ? workingImage : CapturedImage(cgImage: base, scale: workingImage.scale)
+        }
         return CapturedImage(cgImage: image, scale: workingImage.scale)
+    }
+
+    /// The picture as it should be copied, saved or shared: `flattenedImage()` plus the Beautify background and frame.
+    public func exportImage() -> CapturedImage {
+        let flat = flattenedImage()
+        guard let beautify, !beautify.isPlain,
+              let dressed = BeautifyRenderer.render(flat.cgImage, scale: flat.scale, style: beautify) else { return flat }
+        return CapturedImage(cgImage: dressed, scale: flat.scale)
     }
 
     // MARK: History
@@ -133,7 +192,7 @@ public final class EditorDocument: ObservableObject, Identifiable {
 
     /// The rectangle around all selected annotations.
     public var selectedAnnotationBounds: CGRect? {
-        let boxes = selectedAnnotations.map(\.bounds)
+        let boxes = selectedAnnotations.map(\.visualBounds)
         guard var union = boxes.first else { return nil }
         for box in boxes.dropFirst() { union = union.union(box) }
         return union
@@ -219,7 +278,55 @@ public final class EditorDocument: ObservableObject, Identifiable {
         return perform(ReorderAnnotationsCommand(before: annotations.map(\.id), after: after, name: order == .toFront ? "Bring to Front" : "Send to Back"))
     }
 
+    // MARK: Adjust, Beautify and the measuring scale
+
+    /// Sets the adjustments as one undoable step.
+    @discardableResult
+    public func setAdjustments(_ new: ImageAdjustments) -> Bool {
+        guard new != adjustments else { return false }
+        return perform(SetValueCommand(name: "Adjust", old: adjustments, new: new) { $0.adjustments = $1 })
+    }
+
+    /// Shows an adjustment while its slider is still moving, without touching the undo history.
+    public func previewAdjustments(_ new: ImageAdjustments) { adjustments = new }
+
+    /// Ends a slider drag: records `original` -> the current values as one undoable step.
+    @discardableResult
+    public func commitAdjustments(from original: ImageAdjustments) -> Bool {
+        let current = adjustments
+        guard current != original else { return false }
+        adjustments = original
+        return setAdjustments(current)
+    }
+
+    @discardableResult
+    public func setBeautify(_ new: BeautifyStyle?) -> Bool {
+        guard new != beautify else { return false }
+        return perform(SetValueCommand(name: "Beautify", old: beautify, new: new) { $0.beautify = $1 })
+    }
+
+    public func previewBeautify(_ new: BeautifyStyle?) { beautify = new }
+
+    @discardableResult
+    public func commitBeautify(from original: BeautifyStyle?) -> Bool {
+        let current = beautify
+        guard current != original else { return false }
+        beautify = original
+        return setBeautify(current)
+    }
+
+    /// Sets what a pixel stands for. Measurements already drawn follow it, as part of the same step.
+    @discardableResult
+    public func setMeasurementScale(_ new: MeasurementScale) -> Bool {
+        guard new != measurementScale else { return false }
+        return perform(SetMeasurementScaleCommand(new: new))
+    }
+
     // Used by commands (and image operations).
+
+    func applyMeasurementScale(_ scale: MeasurementScale) { measurementScale = scale }
+    func applyAdjustmentsValue(_ value: ImageAdjustments) { adjustments = value }
+    func applyBeautifyValue(_ value: BeautifyStyle?) { beautify = value }
 
     func insertAnnotations(_ items: [(index: Int, annotation: Annotation)]) {
         var list = annotations
@@ -319,6 +426,18 @@ public final class EditorDocument: ObservableObject, Identifiable {
     }
 
     // MARK: Used by commands
+
+    /// Replays a saved project onto this (fresh) document. False if an operation no longer applies.
+    func restore(operations saved: [ImageOperation], annotations: [Annotation], adjustments: ImageAdjustments,
+                 beautify: BeautifyStyle?, measurementScale: MeasurementScale) -> Bool {
+        for operation in saved where !appendOperation(operation) { return false }
+        self.annotations = annotations
+        self.adjustments = adjustments
+        self.beautify = beautify
+        self.measurementScale = measurementScale
+        selection = nil
+        return true
+    }
 
     func appendOperation(_ operation: ImageOperation) -> Bool {
         guard let image = operation.apply(to: workingImage.cgImage) else { return false }

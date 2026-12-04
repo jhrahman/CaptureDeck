@@ -34,6 +34,8 @@ public protocol AnnotationShape: Sendable {
     func movingHandle(_ index: Int, to point: CGPoint) -> any AnnotationShape
     /// True when the extra handles replace the eight box handles (a line is aimed by its two ends, not resized as a box).
     var handlesReplaceBounds: Bool { get }
+    /// Whether the user can turn this kind of object (a line is aimed instead, and effects work on the picture under them).
+    var supportsRotation: Bool { get }
 }
 
 public extension AnnotationShape {
@@ -41,6 +43,7 @@ public extension AnnotationShape {
     var extraHandles: [CGPoint] { [] }
     func movingHandle(_ index: Int, to point: CGPoint) -> any AnnotationShape { self }
     var handlesReplaceBounds: Bool { false }
+    var supportsRotation: Bool { !handlesReplaceBounds }
 }
 
 /// A shape that works on the picture underneath it (blur, pixelate, spotlight, magnifier), so it needs to see it.
@@ -52,38 +55,93 @@ public protocol BackdropAnnotationShape: AnnotationShape {
 public extension BackdropAnnotationShape {
     /// Without a backdrop there is nothing to work on.
     func draw(in context: CGContext, style: AnnotationStyle) {}
+    /// An effect looks at the picture under it, so turning it would not mean anything.
+    var supportsRotation: Bool { false }
 }
 
-/// An annotation on the picture: a shape plus how it looks.
+/// An annotation on the picture: a shape plus how it looks, and how far it is turned.
 public struct Annotation: Identifiable, Sendable {
     public let id: UUID
     public var shape: any AnnotationShape
     public var style: AnnotationStyle
+    /// Clockwise turn in radians around the centre of the shape's bounds. 0 for an upright object.
+    public var rotation: Double
 
-    public init(id: UUID = UUID(), shape: any AnnotationShape, style: AnnotationStyle) {
+    public init(id: UUID = UUID(), shape: any AnnotationShape, style: AnnotationStyle, rotation: Double = 0) {
         self.id = id
         self.shape = shape
         self.style = style
+        self.rotation = shape.supportsRotation ? Annotation.normalized(rotation) : 0
     }
 
+    /// An angle in (-π, π], with float noise near 0 removed.
+    static func normalized(_ angle: Double) -> Double {
+        guard angle.isFinite else { return 0 }
+        var a = angle.truncatingRemainder(dividingBy: 2 * .pi)
+        if a > .pi { a -= 2 * .pi } else if a <= -.pi { a += 2 * .pi }
+        return abs(a) < 1e-9 ? 0 : a
+    }
+
+    /// The geometry's box, before any turn.
     public var bounds: CGRect { shape.geometryBounds }
+    public var center: CGPoint { CGPoint(x: bounds.midX, y: bounds.midY) }
+    public var isRotated: Bool { rotation != 0 }
+
+    /// The transform that turns the shape from its upright pose into where it shows.
+    public var rotationTransform: CGAffineTransform {
+        guard isRotated else { return .identity }
+        let c = center
+        return CGAffineTransform(translationX: c.x, y: c.y).rotated(by: CGFloat(rotation)).translatedBy(x: -c.x, y: -c.y)
+    }
+
+    /// The box around the object as it shows (the turned corners).
+    public var visualBounds: CGRect {
+        guard isRotated else { return bounds }
+        return bounds.applying(rotationTransform)
+    }
+
+    /// Where `point` (as shown) lies in the object's own upright frame.
+    public func unrotated(_ point: CGPoint) -> CGPoint { isRotated ? point.applying(rotationTransform.inverted()) : point }
 
     public func hitTest(_ point: CGPoint, tolerance: CGFloat) -> Bool {
-        shape.hitTest(point, style: style, tolerance: tolerance)
+        shape.hitTest(unrotated(point), style: style, tolerance: tolerance)
     }
 
+    /// Moves, scales or turns the picture or the object as a whole (a crop, a flip, a drag).
     public func applying(_ transform: CGAffineTransform) -> Annotation {
-        Annotation(id: id, shape: shape.applying(transform), style: style)
+        let determinant = transform.a * transform.d - transform.b * transform.c
+        let turnsOrFlips = abs(transform.b) > 1e-9 || abs(transform.c) > 1e-9 || determinant < 0
+        guard turnsOrFlips, shape.supportsRotation else {
+            return Annotation(id: id, shape: shape.applying(transform), style: style, rotation: rotation)
+        }
+        let angle = Double(atan2(transform.b, transform.a))
+        let isQuarterTurn = abs(abs(sin(angle * 2))) < 1e-6          // a multiple of 90°
+        if determinant < 0 {
+            // A flip of the whole picture: the box mirrors, and so does the object's turn.
+            let mirrored = Double(atan2(-transform.b, -transform.a)) - rotation
+            return Annotation(id: id, shape: shape.applying(transform), style: style, rotation: mirrored)
+        }
+        if isQuarterTurn {
+            return Annotation(id: id, shape: shape.applying(transform), style: style, rotation: rotation + angle)
+        }
+        // Any other turn of the picture: the object keeps its size, moves with its centre and turns by the same angle.
+        let moved = center.applying(transform)
+        let shift = CGAffineTransform(translationX: moved.x - center.x, y: moved.y - center.y)
+        return Annotation(id: id, shape: shape.applying(shift), style: style, rotation: rotation + angle)
     }
 
-    /// True if both look exactly the same (same kind of shape, same geometry, same style).
+    /// The same object turned to `angle`.
+    public func rotated(to angle: Double) -> Annotation { Annotation(id: id, shape: shape, style: style, rotation: angle) }
+
+    /// True if both look exactly the same (same kind of shape, same geometry, same style, same turn).
     func looksSame(as other: Annotation) -> Bool {
-        style == other.style && shape.shapeType == other.shape.shapeType && (try? shape.payload()) == (try? other.shape.payload())
+        style == other.style && rotation == other.rotation && shape.shapeType == other.shape.shapeType
+            && (try? shape.payload()) == (try? other.shape.payload())
     }
 
     /// Same object, new copy (a fresh id), moved by `offset`.
     public func duplicated(offset: CGSize) -> Annotation {
-        Annotation(shape: shape.applying(CGAffineTransform(translationX: offset.width, y: offset.height)), style: style)
+        Annotation(shape: shape.applying(CGAffineTransform(translationX: offset.width, y: offset.height)), style: style, rotation: rotation)
     }
 }
 
@@ -93,15 +151,21 @@ public struct AnnotationRecord: Codable, Sendable {
     public let type: String
     public let style: AnnotationStyle
     public let payload: Data
+    /// Missing in files saved before objects could be turned.
+    public let rotation: Double?
+
+    public init(id: UUID, type: String, style: AnnotationStyle, payload: Data, rotation: Double? = nil) {
+        (self.id, self.type, self.style, self.payload, self.rotation) = (id, type, style, payload, rotation)
+    }
 }
 
 public extension Annotation {
     func record() throws -> AnnotationRecord {
-        AnnotationRecord(id: id, type: shape.shapeType, style: style, payload: try shape.payload())
+        AnnotationRecord(id: id, type: shape.shapeType, style: style, payload: try shape.payload(), rotation: isRotated ? rotation : nil)
     }
 
     init(record: AnnotationRecord) {
-        self.init(id: record.id, shape: AnnotationRegistry.shape(typeID: record.type, payload: record.payload), style: record.style)
+        self.init(id: record.id, shape: AnnotationRegistry.shape(typeID: record.type, payload: record.payload), style: record.style, rotation: record.rotation ?? 0)
     }
 }
 
@@ -125,6 +189,8 @@ public enum AnnotationRegistry {
         TextShape.typeID: { try JSONDecoder().decode(TextShape.self, from: $0) },
         CalloutShape.typeID: { try JSONDecoder().decode(CalloutShape.self, from: $0) },
         StepShape.typeID: { try JSONDecoder().decode(StepShape.self, from: $0) },
+        StampShape.typeID: { try JSONDecoder().decode(StampShape.self, from: $0) },
+        MeasureShape.typeID: { try JSONDecoder().decode(MeasureShape.self, from: $0) },
     ]
 
     /// Unknown or damaged types are kept untouched (as `UnknownShape`), so a file saved by a newer

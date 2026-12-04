@@ -1,5 +1,7 @@
 import CoreGraphics
 import CoreModels
+import Foundation
+import ImageIO
 
 /// Where the existing picture sits when the canvas is resized.
 public enum CanvasAnchor: String, Sendable, Codable, CaseIterable {
@@ -43,6 +45,9 @@ public enum ImageOperation: Sendable, Equatable, Codable {
     case fillArea(CGRect, RGBAColor)
     /// Paints the inside of an outline with a solid colour.
     case fillPolygon([CGPoint], RGBAColor)
+    /// Keeps only what a mask lets through (a cut-out of the main subject). `mask` is a grey PNG the size of the picture at this
+    /// point: white keeps, black removes. What is removed becomes transparent, or `fill` when that has any opacity.
+    case maskBackground(mask: Data, fill: RGBAColor)
 
     public var name: String {
         switch self {
@@ -55,13 +60,14 @@ public enum ImageOperation: Sendable, Equatable, Codable {
         case .rotateByAngle(let degrees, _): "Rotate \(Self.format(degrees))°"
         case .clearArea, .clearPolygon: "Delete Area"
         case .fillArea, .fillPolygon: "Fill Area"
+        case .maskBackground: "Remove Background"
         }
     }
 
     /// False for operations that only repaint pixels inside the picture (the picture keeps its size, so a selection still applies).
     public var changesShape: Bool {
         switch self {
-        case .clearArea, .clearPolygon, .fillArea, .fillPolygon: false
+        case .clearArea, .clearPolygon, .fillArea, .fillPolygon, .maskBackground: false
         default: true
         }
     }
@@ -141,6 +147,7 @@ public enum ImageOperation: Sendable, Equatable, Codable {
         case .clearPolygon(let points): return Self.paint(image, rect: nil, polygon: points, color: nil)
         case .fillArea(let rect, let color): return Self.paint(image, rect: rect, polygon: nil, color: color)
         case .fillPolygon(let points, let color): return Self.paint(image, rect: nil, polygon: points, color: color)
+        case .maskBackground(let mask, let fill): return Self.cutOut(image, mask: mask, fill: fill)
         }
     }
 
@@ -168,6 +175,35 @@ public enum ImageOperation: Sendable, Equatable, Codable {
         } else {
             return nil
         }
+        return ctx.makeImage()
+    }
+
+    /// The picture with everything outside the mask removed (or painted with `fill`).
+    private static func cutOut(_ image: CGImage, mask data: Data, fill: RGBAColor) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return cutOut(image, mask: decoded, fill: fill)
+    }
+
+    /// Same, with the mask already decoded. The mask is redrawn as 8-bit grey at exactly the picture's size, so it lines up
+    /// whatever size it was made at.
+    static func cutOut(_ image: CGImage, mask decoded: CGImage, fill: RGBAColor) -> CGImage? {
+        let w = image.width, h = image.height
+        guard let grey = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                   space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        grey.interpolationQuality = .high
+        grey.draw(decoded, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let maskImage = grey.makeImage(),
+              let ctx = context(width: w, height: h, like: image) else { return nil }
+        let rect = CGRect(x: 0, y: 0, width: w, height: h)
+        if fill.alpha > 0 {
+            ctx.setFillColor(fill.cgColor)
+            ctx.fill(rect)
+        }
+        ctx.saveGState()
+        ctx.clip(to: rect, mask: maskImage)
+        ctx.draw(image, in: rect)
+        ctx.restoreGState()
         return ctx.makeImage()
     }
 
@@ -202,7 +238,7 @@ public enum ImageOperation: Sendable, Equatable, Codable {
         case .canvasSize(let nw, let nh, let anchor, _):
             let f = anchor.fractions
             return CGAffineTransform(translationX: (CGFloat(nw - w) * f.x).rounded(), y: (CGFloat(nh - h) * f.y).rounded())
-        case .clearArea, .clearPolygon, .fillArea, .fillPolygon: return .identity
+        case .clearArea, .clearPolygon, .fillArea, .fillPolygon, .maskBackground: return .identity
         case .rotateByAngle(let degrees, _):
             let (nw, nh) = Self.rotatedSize(width: w, height: h, degrees: degrees)
             return CGAffineTransform(translationX: -W / 2, y: -H / 2)
