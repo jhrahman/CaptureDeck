@@ -70,7 +70,9 @@ struct ImageImportTests {
         #expect(ImageFileFormat(fileExtension: "PNG") == .png)
         #expect(ImageFileFormat(fileExtension: "jpeg") == .jpeg)
         #expect(ImageFileFormat(fileExtension: "tif") == .tiff)
-        #expect(ImageFileFormat(fileExtension: "webp") == nil)
+        #expect(ImageFileFormat(fileExtension: "gif") == nil)
+        #expect(ImageFileFormat(fileExtension: "HEIC") == .heic)
+        #expect(ImageFileFormat(fileExtension: "avif") == .avif)
     }
 
     @Test func savedFileLoadsBackWithSameSizeAndScale() throws {

@@ -80,3 +80,31 @@ struct FileSaverTests {
         #expect(px[0] > 240 && px[1] > 240 && px[2] > 240)    // transparent became white, not black
     }
 }
+
+struct ModernFormatTests {
+    @Test(arguments: ImageFileFormat.available) func everyAvailableFormatWritesAFileThatReadsBack(format: ImageFileFormat) throws {
+        let folder = tempFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try FileSaver().save(image(), to: folder, template: "t", format: format, jpegQuality: 0.7, date: date)
+        #expect(url.pathExtension == format.fileExtension)
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let decoded = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(decoded.width == 30 && decoded.height == 20)
+    }
+
+    @Test func lowerQualityMakesASmallerFile() throws {
+        for format in ImageFileFormat.available where format.isLossy {
+            let big = CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            for i in 0..<400 { big.setFillColor(CGColor(red: CGFloat(i % 7) / 7, green: CGFloat(i % 13) / 13, blue: CGFloat(i % 5) / 5, alpha: 1)); big.fill(CGRect(x: i, y: 0, width: 1, height: 300)) }
+            let picture = CapturedImage(cgImage: big.makeImage()!, scale: 1)
+            let high = try ImageEncoding.data(for: picture, format: format, jpegQuality: 0.95)
+            let low = try ImageEncoding.data(for: picture, format: format, jpegQuality: 0.1)
+            #expect(low.count < high.count, "\(format.displayName)")
+        }
+    }
+
+    @Test func heicAndAvifAreOfferedWhereTheSystemCanWriteThem() {
+        #expect(ImageFileFormat.available.contains(.png) && ImageFileFormat.available.contains(.jpeg) && ImageFileFormat.available.contains(.tiff))
+        #expect(ImageFileFormat.heic.isLossy && ImageFileFormat.avif.isLossy && !ImageFileFormat.png.isLossy)
+    }
+}
