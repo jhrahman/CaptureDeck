@@ -498,11 +498,38 @@ final class CanvasView: NSView {
         default: break
         }
         guard image.width > 0, image.height > 0 else { return false }
-        // One GPU step: the smallest alpha anywhere in the picture. Fully opaque means no checkerboard is needed.
+        // Read the alpha bytes straight from the picture's own memory: no copy, no GPU, a few milliseconds for a big screenshot.
+        if let found = alphaBytesShowTransparency(image) { return found }
         if let lowest = minimumAlpha(of: image) { return lowest < 255 }
         return hasTransparentPixelsByRows(image)
     }
 
+
+    /// Whether any pixel is not fully opaque, read from the picture's bytes when it is the usual 8-bit, four-channel kind. Nil when the
+    /// picture is laid out some other way (the slower checks then take over).
+    static func alphaBytesShowTransparency(_ image: CGImage) -> Bool? {
+        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, let provider = image.dataProvider, let data = provider.data else { return nil }
+        let first: Bool
+        switch image.alphaInfo {
+        case .premultipliedFirst, .first: first = true
+        case .premultipliedLast, .last: first = false
+        default: return nil
+        }
+        // In memory the alpha byte is first for ARGB and last for RGBA, and both flip when the 32-bit words are little-endian.
+        let little = image.byteOrderInfo == .order32Little
+        let offset = (first != little) ? 0 : 3
+        let bytes = CFDataGetBytePtr(data), count = CFDataGetLength(data)
+        let rowBytes = image.bytesPerRow, width = image.width
+        guard let bytes, rowBytes >= width * 4, count >= rowBytes * (image.height - 1) + width * 4 else { return nil }
+        for y in 0..<image.height {
+            var p = bytes + y * rowBytes + offset
+            for _ in 0..<width {
+                if p.pointee != 255 { return true }
+                p += 4
+            }
+        }
+        return false
+    }
 
     private static func minimumAlpha(of image: CGImage) -> UInt8? {
         let input = CIImage(cgImage: image)

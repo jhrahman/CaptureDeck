@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import CoreModels
 import EditorEngine
 import Platform
@@ -132,6 +133,17 @@ public final class EditorStore: NSObject {
     func controllerDidClose(_ controller: EditorWindowController) {
         controllers.removeAll { $0 === controller }
         ActivationPolicyManager.shared.release(controller)
+        releaseMemory()
+    }
+
+    /// Hands freed memory back to the system once an editor is gone, so the menu-bar app returns to its small footprint.
+    private func releaseMemory() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)       // after the window and its images are released
+            guard controllers.isEmpty else { return }
+            SharedCoreImage.context.clearCaches()
+            malloc_zone_pressure_relief(nil, 0)
+        }
     }
 
     // MARK: Hiding during captures

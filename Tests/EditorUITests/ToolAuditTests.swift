@@ -476,3 +476,55 @@ struct SaveMenuTests {
         #expect(ImageFileFormat.jpeg.isLossy && !ImageFileFormat.png.isLossy)
     }
 }
+
+@MainActor
+struct ProjectWarningMenuTests {
+    @Test func theSaveMenuWarnsOnlyWhenAProjectWouldKeepWhatIsHidden() {
+        let m = ExportModel(snapshot: { UXSnapshotTests.sampleImage() }, currentFileURL: { nil }, path: { "~" })
+        var hides = false
+        m.hasRedactions = { hides }
+        m.choice = .project
+        #expect(!m.showsProjectWarning, "nothing is hidden")
+        hides = true
+        #expect(m.showsProjectWarning)
+        m.choice = .image(.png)
+        #expect(!m.showsProjectWarning, "a picture alone is safe to share")
+        m.alsoSaveProject = true
+        #expect(m.showsProjectWarning, "but a project saved with it is not")
+        m.choice = .pdf
+        #expect(!m.showsProjectWarning)
+    }
+}
+
+@MainActor
+struct TransparencyScanTests {
+    private func make(_ info: CGImageAlphaInfo, little: Bool, hole: Bool) -> CGImage {
+        let order: UInt32 = little ? CGBitmapInfo.byteOrder32Little.rawValue : CGBitmapInfo.byteOrder32Big.rawValue
+        let ctx = CGContext(data: nil, width: 120, height: 80, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: info.rawValue | order)!
+        ctx.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.9, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 120, height: 80))
+        if hole { ctx.clear(CGRect(x: 100, y: 60, width: 1, height: 1)) }
+        return ctx.makeImage()!
+    }
+
+    @Test func everyCommonPixelLayoutIsReadCorrectly() {
+        for info in [CGImageAlphaInfo.premultipliedFirst, .premultipliedLast] {
+            for little in [true, false] {
+                let opaque = make(info, little: little, hole: false), holed = make(info, little: little, hole: true)
+                #expect(CanvasView.alphaBytesShowTransparency(opaque) == false, "opaque \(info.rawValue) little=\(little)")
+                #expect(CanvasView.alphaBytesShowTransparency(holed) == true, "one see-through pixel \(info.rawValue) little=\(little)")
+                #expect(CanvasView.hasTransparentPixels(holed) && !CanvasView.hasTransparentPixels(opaque))
+            }
+        }
+    }
+
+    @Test func aHugeScreenshotIsCheckedInMillisecondsWithoutTheGPU() {
+        let ctx = CGContext(data: nil, width: 5120, height: 2880, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+        ctx.setFillColor(CGColor(gray: 0.5, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 5120, height: 2880))
+        let image = ctx.makeImage()!
+        let start = Date()
+        #expect(CanvasView.alphaBytesShowTransparency(image) == false)
+        #expect(Date().timeIntervalSince(start) < 8, "a 5K screenshot took \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+    }
+}

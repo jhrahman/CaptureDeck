@@ -35,6 +35,8 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
     private var inspectorHost: NSHostingView<InspectorView>?
     private var scrollTrailingToWindow: NSLayoutConstraint?
     private var scrollTrailingToInspector: NSLayoutConstraint?
+    private var inspectorConstraints: [NSLayoutConstraint] = []
+    private weak var optionsAnchorView: NSView?
     /// The ribbon tab that is open. Beautify swaps the canvas for a preview of the finished picture.
     private(set) var tab = EditorTab.annotate
     private let beautifyPreview = BeautifyPreviewView()
@@ -112,11 +114,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         ribbon.sizingOptions = []
         let ribbonHeight = ribbon.heightAnchor.constraint(equalToConstant: ToolRibbonView.height)
 
-        let inspectorView = NSHostingView(rootView: InspectorView(state: inspector))
-        inspectorView.translatesAutoresizingMaskIntoConstraints = false
-        inspectorView.sizingOptions = []
-        inspectorView.isHidden = true
-        inspectorHost = inspectorView
+        optionsAnchorView = options
         beautifyPreview.translatesAutoresizingMaskIntoConstraints = false
         beautifyPreview.isHidden = true
         zoomHostView = zoomHost
@@ -125,20 +123,13 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         container.addSubview(options)
         container.addSubview(scrollView)
         container.addSubview(beautifyPreview)
-        container.addSubview(inspectorView)
         container.addSubview(chip)
         container.addSubview(drag)
         container.addSubview(zoomHost)
         let toWindow = scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor)
-        let toInspector = scrollView.trailingAnchor.constraint(equalTo: inspectorView.leadingAnchor)
         scrollTrailingToWindow = toWindow
-        scrollTrailingToInspector = toInspector
         NSLayoutConstraint.activate([
             toWindow,
-            inspectorView.topAnchor.constraint(equalTo: options.bottomAnchor),
-            inspectorView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            inspectorView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            inspectorView.widthAnchor.constraint(equalToConstant: InspectorView.width),
             beautifyPreview.topAnchor.constraint(equalTo: scrollView.topAnchor),
             beautifyPreview.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
             beautifyPreview.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
@@ -607,14 +598,44 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         ToastView.show("Added the Clean look · choose another, or Plain to remove it", symbol: "sparkles", in: view.window)
     }
 
+    /// The inspector's SwiftUI view exists only while a panel is showing, so a plain editing session holds none of its memory.
+    private func setInspectorVisible(_ visible: Bool) {
+        NSLayoutConstraint.deactivate([scrollTrailingToWindow, scrollTrailingToInspector].compactMap { $0 })
+        NSLayoutConstraint.deactivate(inspectorConstraints)
+        inspectorConstraints = []
+        scrollTrailingToInspector = nil
+        guard visible, let container = scrollView.superview, let options = optionsAnchorView else {
+            inspectorHost?.removeFromSuperview()
+            inspectorHost = nil
+            scrollTrailingToWindow?.isActive = true
+            return
+        }
+        let host: NSHostingView<InspectorView>
+        if let existing = inspectorHost { host = existing } else {
+            host = NSHostingView(rootView: InspectorView(state: inspector))
+            host.translatesAutoresizingMaskIntoConstraints = false
+            host.sizingOptions = []
+            container.addSubview(host, positioned: .above, relativeTo: scrollView)
+            inspectorHost = host
+        }
+        let toInspector = scrollView.trailingAnchor.constraint(equalTo: host.leadingAnchor)
+        scrollTrailingToInspector = toInspector
+        inspectorConstraints = [
+            host.topAnchor.constraint(equalTo: options.bottomAnchor),
+            host.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            host.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            host.widthAnchor.constraint(equalToConstant: InspectorView.width),
+            toInspector,
+        ]
+        NSLayoutConstraint.activate(inspectorConstraints)
+    }
+
     /// Shows the panel the active tool or tab wants, and the picture or its Beautify preview.
     private func updateModeViews() {
         let beautifying = tab == .beautify
         let panel: InspectorPanel? = beautifying ? .beautify : activeTool.descriptor.inspector
         inspector.panel = panel
-        inspectorHost?.isHidden = panel == nil
-        NSLayoutConstraint.deactivate([scrollTrailingToWindow, scrollTrailingToInspector].compactMap { $0 })
-        NSLayoutConstraint.activate([(panel == nil ? scrollTrailingToWindow : scrollTrailingToInspector)].compactMap { $0 })
+        setInspectorVisible(panel != nil)
         scrollView.isHidden = beautifying
         zoomHostView?.isHidden = beautifying
         beautifyPreview.isHidden = !beautifying
