@@ -177,6 +177,7 @@ The title bar has **Undo**, **Redo**, **Copy**, **Pin**, **Share** and **Save**.
 - **Pick up anything.** With any drawing tool, point at an object and the cursor becomes a hand: press to select and drag it. Hold `⌘` to do the same with the Pencil, Redact brush, Hide Text, Pick Color and Extract Text, which otherwise draw over objects.
 - **Move a shape from inside.** Once a shape is selected, drag anywhere inside it to move it, even an unfilled box.
 - **Copy by dragging.** With Select, hold `Option` while dragging an object to leave the original and drag a copy.
+- **Put a tool down.** Click a tool to pick it, and click it again to put it down. You go back to the starting tool, the same place Esc goes, and what you drew stays. Select, Area and Lasso are the starting tools, so they stay picked.
 - **Nudge.** Arrow keys move the selection by 1 pixel; hold `Shift` or `Option` for 10.
 - **Curved arrow (`⇧A`).** Pick **Curved** on the Annotate tab, next to Arrow, and drag once: the arrow is drawn already bent. Drag the dot in the middle to shape it.
 - **Bend any line.** Double-click a line or arrow to add a point, and drag it: the line becomes a smooth curve. Add as many points as you like. Double-click a point to remove it; with two left it is straight again. Switch this off in Settings → Editor → Tools.

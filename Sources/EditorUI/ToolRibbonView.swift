@@ -21,6 +21,12 @@ final class ToolRibbonModel: ObservableObject {
 /// of any normal width holds them all; Select, Area and Lasso stay pinned at the left of every tab. In a window narrower than a
 /// row, the row scrolls, with arrows at the ends to reach the rest.
 struct ToolRibbonView: View {
+    /// The tooltip (and VoiceOver label) of a tool's button. The picked tool says how to put it down.
+    static func tooltip(_ tool: EditorToolDescriptor, selected: Bool) -> String {
+        let name = tool.key.isEmpty ? tool.title : "\(tool.title)  (\(tool.key.uppercased()))"
+        return selected && !EditorToolRegistry.pinned.contains { $0.id == tool.id } ? name + " · click again to deselect" : name
+    }
+
     @ObservedObject var model: ToolRibbonModel
     @ObservedObject var beautify: BeautifyModel
     @State private var contentWidth: CGFloat = 0
@@ -223,12 +229,13 @@ private struct RibbonButton: View {
 
     private var tooltip: String {
         switch item {
-        case .tool(let tool): tool.key.isEmpty ? tool.title : "\(tool.title)  (\(tool.key.uppercased()))"
+        case .tool(let tool): ToolRibbonView.tooltip(tool, selected: selected)
         case .action(let action): action.tooltip
         }
     }
 
     private var isNew: Bool { EditorToolRegistry.newToolIDs.contains(item.id) }
+
 
     /// Short names that fit under an icon. (The full names stay in tooltips, menus and VoiceOver.)
     static func shortName(_ tool: EditorToolDescriptor) -> String {

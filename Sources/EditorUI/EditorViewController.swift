@@ -239,7 +239,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
             }
             .store(in: &cancellables)
         ribbonModel.selectedID = activeTool.descriptor.id
-        ribbonModel.onSelect = { [weak self] descriptor in self?.selectTool(id: descriptor.id) }
+        ribbonModel.onSelect = { [weak self] descriptor in self?.ribbonToolClicked(descriptor) }
         ribbonModel.onTab = { [weak self] tab in self?.selectTab(tab) }
         ribbonModel.onAction = { [weak self] action in self?.performRibbonAction(action) }
         inspector.stamps.onPick = { [weak self] in self?.selectTool(id: EditorToolRegistry.stamp.id) }
@@ -364,6 +364,22 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         canvas.keyDown(with: event)
     }
     var canvasHasFocus: Bool { view.window?.firstResponder === canvas }
+
+    /// A click on a tool in the ribbon. Like in any editor: it picks the tool, and clicking the tool that is already picked puts it
+    /// down again, back to the starting tool (the same place Esc goes). Select, Area and Lasso are the starting tools themselves,
+    /// so clicking them again changes nothing.
+    func ribbonToolClicked(_ descriptor: EditorToolDescriptor) {
+        guard descriptor.id == activeTool.descriptor.id, tab != .beautify, canPutDown(activeTool) else { selectTool(id: descriptor.id); return }
+        leaveCurrentTool()
+    }
+
+    /// Whether clicking the active tool again may switch it off. Not for the selection tools, and not while Remove Background has
+    /// a cut-out in progress (switching away would throw the work away; Esc and its own buttons are the ways out).
+    private func canPutDown(_ tool: any EditorTool) -> Bool {
+        if EditorToolRegistry.pinned.contains(where: { $0.id == tool.descriptor.id }) { return false }
+        if tool is CutoutTool, inspector.removeBackground.isEditing || inspector.removeBackground.isPicking { return false }
+        return true
+    }
 
     /// Esc in a drawing tool: back to the tool images open with (Rectangle Select unless Settings says otherwise).
     func leaveCurrentTool() {
