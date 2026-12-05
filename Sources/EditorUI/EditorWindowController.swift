@@ -15,6 +15,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     private let viewController: EditorViewController
     private var cancellables = Set<AnyCancellable>()
     private var closeConfirmed = false
+    /// "Don't Save" was chosen: the edits are gone, and must not be kept anywhere either.
+    private var discardedEdits = false
     private var popover: NSPopover?
     private let anchors = TitleBarAnchors()
     /// The user has been told that a project keeps what the redactions hide, for this picture.
@@ -469,6 +471,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
                 self.save { saved in if saved { self.closeConfirmed = true; sender.close() } }
             case .alertSecondButtonReturn:
                 self.closeConfirmed = true
+                self.discardedEdits = true
                 sender.close()
             default: break
             }
@@ -480,7 +483,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         popover?.close()
         // The picture made for dragging out is only needed while the editor is open.
         try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("capturedeck-drag", isDirectory: true))
-        store?.controllerDidClose(self)
+        store?.controllerDidClose(self, keepEdits: !discardedEdits)
     }
 
     // MARK: Validation

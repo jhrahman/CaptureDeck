@@ -100,6 +100,15 @@ enum SettingID {
     static let panelShowsRecord = "panel.showRecordButton"
 
     static let togglePanelHotkey = "hotkey.togglePanel"
+    static let historyHotkey = "hotkey.history"
+    static let historyEnabled = "history.enabled"
+    static let historyKeepEditable = "history.keepEditable"
+    static let historyFlatten = "history.flattenRedactions"
+    static let historyMaxItems = "history.maxItems"
+    static let historyMaxAge = "history.maxAgeDays"
+    static let historyMaxMB = "history.maxMegabytes"
+    static let historyIndexText = "history.indexText"
+    static let historyMenuItems = "history.menuItems"
     static func hotkey(_ modeID: String) -> String { "hotkey.\(modeID)" }
 
     static let panelVisible = "panel.visible"
@@ -245,6 +254,36 @@ enum AppSettings {
             ?? URL(fileURLWithPath: NSHomeDirectory())).appendingPathComponent("CaptureDeck").path
     }
 
+    /// Capture history: what is kept, for how long, and how much space it may use.
+    private static func historyDefinitions() -> [SettingDefinition] {
+        [
+            .init(id: SettingID.historyEnabled, section: .history, group: "History", title: "Keep a history of my captures",
+                  help: "Every screenshot is saved in a folder inside this app's data, so you can find, open and edit it again. Nothing leaves your Mac. Turn off to stop saving; what is already there stays until you clear it.",
+                  defaultValue: .bool(true), control: .toggle, order: 0),
+            .init(id: SettingID.historyKeepEditable, section: .history, group: "History", title: "Keep my edits so I can change them later",
+                  help: "When you close an editor, your annotations are saved with the capture as an editable project. Off keeps only the plain screenshot.",
+                  defaultValue: .bool(true), control: .toggle, dependsOn: SettingID.historyEnabled, order: 1),
+            .init(id: SettingID.historyFlatten, section: .history, group: "History", title: "Keep only the finished picture when something is hidden",
+                  help: "If you blurred, covered or erased something, the history keeps the picture as you finished it and not the original underneath, so hidden details cannot be brought back.",
+                  defaultValue: .bool(true), control: .toggle, dependsOn: SettingID.historyEnabled, order: 2),
+            .init(id: SettingID.historyIndexText, section: .history, group: "Search", title: "Read the text in captures so I can search for it",
+                  help: "Runs quietly in the background on this Mac after each capture. Uses a little extra power, so it is off by default.",
+                  defaultValue: .bool(false), control: .toggle, dependsOn: SettingID.historyEnabled, order: 0),
+            .init(id: SettingID.historyMaxItems, section: .history, group: "How much to keep", title: "Most captures to keep",
+                  help: "The oldest are removed first. 0 = no limit.",
+                  defaultValue: .int(100), control: .stepper(0...5000, unit: nil), dependsOn: SettingID.historyEnabled, order: 0),
+            .init(id: SettingID.historyMaxAge, section: .history, group: "How much to keep", title: "Keep captures for",
+                  help: "Older ones are removed. 0 = for ever.",
+                  defaultValue: .int(30), control: .stepper(0...3650, unit: "days"), dependsOn: SettingID.historyEnabled, order: 1),
+            .init(id: SettingID.historyMaxMB, section: .history, group: "How much to keep", title: "Most disk space to use",
+                  help: "The newest capture is always kept. 0 = no limit.",
+                  defaultValue: .int(500), control: .stepper(0...50000, unit: "MB"), dependsOn: SettingID.historyEnabled, order: 2),
+            .init(id: SettingID.historyMenuItems, section: .history, group: "Menu bar", title: "Recent captures in the menu bar menu",
+                  help: "How many show under \"Recent Captures\". 0 hides the list.",
+                  defaultValue: .int(8), control: .stepper(0...20, unit: nil), order: 0),
+        ]
+    }
+
     static func registry(modes: [any CaptureMode]) -> SettingsRegistry {
         var defs: [SettingDefinition] = []
 
@@ -363,6 +402,10 @@ enum AppSettings {
         defs.append(.init(id: SettingID.togglePanelHotkey, section: .hotkeys, group: "Capture panel", title: "Show / hide the capture panel",
                           help: "Click a shortcut, then press the new keys. Delete clears it; Esc cancels.",
                           defaultValue: .shortcut(toggleDefault), control: .shortcut))
+
+        defs.append(.init(id: SettingID.historyHotkey, section: .hotkeys, group: "History", title: "Show capture history",
+                          defaultValue: .shortcut(KeyShortcut(keyCode: 0x04, modifiers: [.control, .shift], keyLabel: "H")), control: .shortcut))
+        defs += historyDefinitions()
 
         defs += recordingDefinitions()
 

@@ -97,11 +97,41 @@ extension EditorDocument {
     }
 }
 
+/// Everything in a project except the original picture, as plain values that can leave the main thread. The project's bytes are then
+/// built (and the PNG read from disk) elsewhere, so closing an editor never waits on encoding.
+public struct ProjectSnapshot: Sendable {
+    let title: String
+    let scale: Double
+    let operations: [ImageOperation]
+    let annotations: [AnnotationRecord]
+    let adjustments: ImageAdjustments
+    let beautify: BeautifyStyle?
+    let measurementScale: MeasurementScale
+
+    /// The project file's bytes, with `originalPNG` as the picture inside.
+    public func encoded(originalPNG: Data) throws -> Data {
+        try ProjectFile(title: title, scale: scale, originalPNG: originalPNG, operations: operations, annotations: annotations,
+                        adjustments: adjustments, beautify: beautify, measurementScale: measurementScale).encoded()
+    }
+}
+
+extension EditorDocument {
+    public func projectSnapshot() throws -> ProjectSnapshot {
+        ProjectSnapshot(title: title, scale: Double(original.scale), operations: operations, annotations: try annotations.map { try $0.record() },
+                        adjustments: adjustments, beautify: beautify, measurementScale: measurementScale)
+    }
+
+    /// True when the picture has been changed in any way: cropped, drawn on, adjusted or beautified.
+    public var hasEdits: Bool {
+        !operations.isEmpty || !annotations.isEmpty || adjustments != .none || beautify != nil
+    }
+}
+
 extension EditorDocument {
     /// Whether anything on the picture hides details (a blur, a pixelation, a redaction cover). A project keeps the original picture
     /// underneath, so what is hidden in the exported picture can be recovered from the project file.
     public var containsRedactions: Bool {
-        annotations.contains { ["blur", "pixelate", "redactBrush"].contains($0.shape.shapeType) }
+        annotations.contains { ["blur", "pixelate", "redactBrush", "smartErase"].contains($0.shape.shapeType) }
     }
 
     /// Writes the project to `url` (replacing a file already there), and from then on this is the document's project: ⌘S saves back to

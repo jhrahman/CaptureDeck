@@ -27,8 +27,9 @@ public struct SettingsSection: Hashable, Sendable, Identifiable {
     public static let editor = SettingsSection(id: "editor", title: "Editor", symbol: "slider.horizontal.3", order: 5, summary: "How images open, crop, resize and close")
     public static let drawing = SettingsSection(id: "drawing", title: "Draw Tools", symbol: "pencil.and.outline", order: 6, summary: "The starting look of every drawing tool")
     public static let output = SettingsSection(id: "output", title: "Output", symbol: "square.and.arrow.down", order: 7, summary: "Where screenshots are saved, and in what format")
-    public static let appearance = SettingsSection(id: "appearance", title: "Appearance", symbol: "paintbrush", order: 8, summary: "Light, dark or follow your Mac")
-    public static let advanced = SettingsSection(id: "advanced", title: "Advanced", symbol: "wrench.and.screwdriver", order: 9, summary: "Less common options")
+    public static let history = SettingsSection(id: "history", title: "History", symbol: "clock.arrow.circlepath", order: 8, summary: "Keeping your recent captures so you can find and edit them again")
+    public static let appearance = SettingsSection(id: "appearance", title: "Appearance", symbol: "paintbrush", order: 9, summary: "Light, dark or follow your Mac")
+    public static let advanced = SettingsSection(id: "advanced", title: "Advanced", symbol: "wrench.and.screwdriver", order: 10, summary: "Less common options")
 }
 
 /// Everything the app knows about one setting. The Settings window, validation, reset and

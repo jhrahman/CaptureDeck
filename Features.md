@@ -245,6 +245,19 @@ Press `⌃⇧T`, drag a box, and the text is copied to your clipboard. You can a
 
 ---
 
+## Capture history (New)
+Every screenshot is kept, so you can find it again, search it and keep editing it.
+
+| | |
+| --- | --- |
+| **Where** | **Capture History…** in the menu bar menu (`⌃⇧H`), or **Recent Captures** for the latest few |
+| **Find** | A grid of thumbnails with search by name, and by the text inside the picture if you turn that on |
+| **Edit again** | Close an editor and your annotations are saved with the capture. Open it from the history and they are all still objects you can change |
+| **Use** | Open in editor, Copy, Save As, Show in Finder, Delete, or drag the picture into another app |
+| **Limits** | Most captures, how many days, and how much disk space. The oldest go first, and the newest capture is always kept |
+| **Hidden details** | If you blurred, covered or erased something, only the finished picture is kept, so what you hid cannot be brought back. You can change this |
+| **Control** | Settings → History: turn it off, keep edits or not, the limits, the menu list, the shortcut. **Clear history** is in the history window |
+
 ## Save, share and pin
 
 <table>
@@ -324,6 +337,7 @@ In **Settings > General > Updates**, enable **Update CaptureDeck automatically**
 
 - **No account and no analytics.** CaptureDeck works on your Mac.
 - **Processing is local.** OCR, Hide Text, Auto-redact and Remove BG all run on your Mac.
+- **History stays on your Mac.** Captures are kept in this app's folder in Application Support, never uploaded. Turn it off in Settings → History, or clear it from the history window. By default, anything you hid in a capture is not kept under the hiding.
 - **Network use is opt-in.** The only cases are the update check (if you enable automatic updates or press **Check Now**) and the imgbb upload (only when you press **Upload**).
 - **Links in QR codes are never opened automatically.**
 - **A project keeps the original.** Content you hid in an image can be recovered from its `.deck` file, so CaptureDeck warns you before you save one. Share the exported image instead.
@@ -341,6 +355,7 @@ In **Settings > General > Updates**, enable **Update CaptureDeck automatically**
 | `⌃⇧4` | Window or object | `⌃⇧S` | Scrolling window |
 | `⌃⇧5` | Freehand | `⌃⇧0` | Show or hide the panel |
 | `⌃⇧R` | Start or stop recording | `⌃⇧P` | Pause or resume recording |
+| `⌃⇧H` | Show the capture history | | |
 | `⌃⇧T` | Capture Text (OCR) | | |
 
 **In the editor:** `V` Select · `S` Area · `R` Rectangle · `A` Arrow · `T` Text · `N` Number · `Z` Stamp (New) · `⇧M` Measure (New) · `W` Hide Text · `E` Redact brush · `⇧E` Auto-redact (New) · `J` Extract Text · `Y` Pick Color · `⌘1`–`⌘4` Tabs (New) · `⌘S` Save · `⇧⌘S` Save As · `⌥⌘S` Save project (New) · `⇧⌘P` Pin (New).

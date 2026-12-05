@@ -4,6 +4,7 @@ import Combine
 import CoreModels
 import DesignSystem
 import EditorUI
+import History
 import RecordingUI
 import Settings
 
@@ -16,7 +17,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let panel: CapturePanelController
     private let store: SettingsStore
     private let editor: EditorStore
+    private let history: HistoryController
+    private let showHistory: () -> Void
     private let openSettings: () -> Void
+    private let recentMenu = NSMenu()
     private var toggleItem: NSMenuItem?
     private var subscription: AnyCancellable?
     private var appearanceObservation: NSKeyValueObservation?
@@ -26,14 +30,18 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var shownIconKey: String?
     private let blinkingDot = MenuBarBlinkingDot()
 
-    init(coordinator: CaptureCoordinator, recording: RecordingCoordinator, panel: CapturePanelController, store: SettingsStore, editor: EditorStore, openSettings: @escaping () -> Void) {
+    init(coordinator: CaptureCoordinator, recording: RecordingCoordinator, panel: CapturePanelController, store: SettingsStore, editor: EditorStore, history: HistoryController,
+         showHistory: @escaping () -> Void, openSettings: @escaping () -> Void) {
         self.coordinator = coordinator
         self.recording = recording
         self.panel = panel
         self.store = store
         self.editor = editor
+        self.history = history
+        self.showHistory = showHistory
         self.openSettings = openSettings
         super.init()
+        recentMenu.delegate = self
         updateIcon()
         // The menu bar turns light or dark with the wallpaper and the system theme; the recording icon has to follow.
         appearanceObservation = statusItem.button?.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -49,7 +57,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.updateIcon() } }
         recording.onMenuBarTime = { [weak self] time in self?.showRecordingTime(time) }
         subscription = store.changes
-            .filter { $0.hasPrefix("hotkey.") || $0 == SettingID.appearance || $0 == SettingID.recSource }
+            .filter { $0.hasPrefix("hotkey.") || $0 == SettingID.appearance || $0 == SettingID.recSource || $0 == SettingID.historyEnabled }
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.rebuildMenu() } }
     }
 
@@ -98,6 +106,18 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         showEditors.target = self
         showEditors.tag = 77
         menu.addItem(showEditors)
+        menu.addItem(.separator())
+
+        // The history: the latest few captures to reopen at once, and the whole list in its own window.
+        if store.bool(SettingID.historyEnabled) {
+            let recent = NSMenuItem(title: "Recent Captures", action: nil, keyEquivalent: "")
+            recent.submenu = recentMenu
+            menu.addItem(recent)
+        }
+        let historyItem = NSMenuItem(title: "Capture History…", action: #selector(openHistory), keyEquivalent: "")
+        historyItem.target = self
+        applyShortcut(store.shortcut(SettingID.historyHotkey), to: historyItem)
+        menu.addItem(historyItem)
         menu.addItem(.separator())
 
         let toggle = NSMenuItem(title: "Hide Capture Panel", action: #selector(togglePanel), keyEquivalent: "")
@@ -216,10 +236,39 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func pauseRecording() { recording.togglePause() }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu === recentMenu { fillRecent(); return }
         menu.item(withTag: 77)?.title = editor.hasOpenEditors ? "Show Editor" : "Open Editor"
         toggleItem?.title = panel.isVisible ? "Hide Capture Panel" : "Show Capture Panel"
     }
 
+    /// The latest captures, from the list the history keeps ready (so the menu opens at once).
+    private func fillRecent() {
+        recentMenu.removeAllItems()
+        let entries = history.recent
+        if entries.isEmpty {
+            let none = NSMenuItem(title: "No captures yet", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            recentMenu.addItem(none)
+            return
+        }
+        let format = RelativeDateTimeFormatter()
+        format.unitsStyle = .short
+        for entry in entries {
+            let item = NSMenuItem(title: "\(entry.width)×\(entry.height)  ·  \(format.localizedString(for: entry.date, relativeTo: Date()))",
+                                  action: #selector(openRecent(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = entry.id
+            item.image = NSImage(systemSymbolName: entry.hasProject ? "pencil.tip.crop.circle" : "photo", accessibilityDescription: nil)
+            recentMenu.addItem(item)
+        }
+    }
+
+    @objc private func openRecent(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID, let entry = history.recent.first(where: { $0.id == id }) else { return }
+        history.open(entry)
+    }
+
+    @objc private func openHistory() { showHistory() }
     @objc private func openImageInEditor() { editor.openDocument(nil) }
     @objc private func editClipboardImage() { editor.pasteAsNewTab(nil) }
     @objc private func showOpenEditors() { editor.showEditors() }

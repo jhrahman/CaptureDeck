@@ -49,6 +49,8 @@ public final class EditorDocument: ObservableObject, Identifiable {
     @Published public var fileURL: URL?
     /// The editable project (`.deck`) this document was opened from or last saved as. ⌘S writes back to it.
     @Published public var projectURL: URL?
+    /// The capture history entry this document belongs to (edits are saved back to it when the editor closes).
+    public var historyID: UUID?
     @Published public private(set) var operations: [ImageOperation] = []
     @Published public private(set) var workingImage: CapturedImage
     @Published public private(set) var undoNames: [String] = []

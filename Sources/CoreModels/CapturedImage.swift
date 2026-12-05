@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// An immutable captured bitmap plus its Retina scale (pixels per point).
 /// `CGImage` is immutable, so sharing it across concurrency domains is safe.
@@ -8,15 +9,22 @@ public struct CapturedImage: @unchecked Sendable {
     public let scale: CGFloat
     /// What was captured, when it can be captured again ("repeat last capture").
     public let source: CaptureTarget?
+    /// The capture history entry this picture was saved as, so edits can be saved back to it.
+    public let historyID: UUID?
 
-    public init(cgImage: CGImage, scale: CGFloat, source: CaptureTarget? = nil) {
+    public init(cgImage: CGImage, scale: CGFloat, source: CaptureTarget? = nil, historyID: UUID? = nil) {
         self.cgImage = cgImage
         self.scale = scale
         self.source = source
+        self.historyID = historyID
     }
 
     public func withSource(_ source: CaptureTarget?) -> CapturedImage {
-        CapturedImage(cgImage: cgImage, scale: scale, source: source)
+        CapturedImage(cgImage: cgImage, scale: scale, source: source, historyID: historyID)
+    }
+
+    public func withHistoryID(_ id: UUID?) -> CapturedImage {
+        CapturedImage(cgImage: cgImage, scale: scale, source: source, historyID: id)
     }
 
     public var pixelSize: CGSize { CGSize(width: cgImage.width, height: cgImage.height) }

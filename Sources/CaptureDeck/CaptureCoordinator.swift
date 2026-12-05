@@ -60,6 +60,8 @@ final class CaptureCoordinator {
     var openInEditor: (@MainActor (CapturedImage) -> Void)?
     /// The thumbnail that appears in a corner after each capture.
     private(set) var preview: CapturePreviewController?
+    /// Saves each finished capture to the history. Returns the entry's id (nil when history is off).
+    var recordHistory: (@MainActor (CapturedImage) -> UUID?)?
 
     init(modes: [any CaptureMode], lastCapture: LastCaptureStore, store: SettingsStore, grabber: any ScreenGrabber = ScreenCaptureKitGrabber(), clipboard: ClipboardManager = ClipboardManager()) {
         self.modes = modes
@@ -123,6 +125,8 @@ final class CaptureCoordinator {
                 do { try clipboard.copy(image) } catch { copyError = error }
             }
             if settings.autoSave { save(image, settings: settings) }
+            // From here on the picture carries its history entry, so edits made in the editor are saved back to it.
+            let image = recordHistory?(image).map { image.withHistoryID($0) } ?? image
             if settings.openEditor { openInEditor?(image.withSource(nil)) }
             if settings.playSound { NSSound(named: NSSound.Name(settings.soundName))?.play() }
             preview?.show(image.withSource(nil))

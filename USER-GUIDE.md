@@ -473,6 +473,17 @@ In **Settings > General > Updates**, **Update CaptureDeck automatically** (off u
 
 Only a standard web request goes to GitHub: no information about you is sent. Because release builds are signed ad hoc, macOS may ask you to allow Screen Recording again after an update.
 
+### Capture history
+
+CaptureDeck keeps your screenshots so you do not have to save each one.
+
+- **Open it.** Menu bar icon → **Capture History…** (`⌃⇧H`). **Recent Captures** in the same menu reopens one of the latest few at once.
+- **Find one.** Type in the search box. By default it searches the names. Turn on **Settings → History → Read the text in captures** to search the words in the pictures too.
+- **Open and edit.** Double-click a capture to open it in the editor. Close the editor and your changes are saved with it. A small pencil on a thumbnail means it has edits you can still change.
+- **Other actions.** Right-click for Copy Image, Save As…, Show in Finder and Delete. Drag a thumbnail into any app to use it.
+- **How much it keeps.** Settings → History sets the most captures (100), how long (30 days) and the most disk space (500 MB). The newest capture is always kept. Use 0 for no limit.
+- **Private by design.** Everything stays on your Mac. If you blurred, covered or erased something, only the finished picture is kept, not the original under it (switch this off in Settings if you want the editable version). Turn the history off entirely, or clear it with the trash button in the history window.
+
 ## 11. Recording your screen
 
 ### Record in three steps

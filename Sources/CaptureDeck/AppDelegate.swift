@@ -4,6 +4,7 @@ import Combine
 import CoreModels
 import DesignSystem
 import EditorUI
+import History
 import Platform
 import Settings
 import SettingsUI
@@ -19,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotkeys: HotkeyBindings!
     private var panel: CapturePanelController!
     private var editor: EditorStore!
+    private var history: HistoryController!
+    private var historyWindow: HistoryWindowController!
     private var settingsWindow: SettingsWindowController!
     private var updates: UpdateController?
     private var statusItem: StatusItemController!
@@ -64,6 +67,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 && self.settingsWindow?.isVisible != true
         })
         editor.openSettings = { [weak self] in self?.settingsWindow.show() }
+        history = HistoryController(settings: store, editor: editor)
+        historyWindow = HistoryWindowController(controller: history)
+        coordinator.recordHistory = { [history] image in history?.record(image) }
+        editor.documentWillClose = { [history] document in history?.documentWillClose(document) }
+        history.start()
 
         appearance.set(AppearancePreference(rawValue: store.string(SettingID.appearance)) ?? .system)
         store.changes.filter { $0 == SettingID.appearance }.sink { [weak self] _ in
@@ -92,7 +100,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         recording.afterRecording = { [panel] in panel?.resume() }
         coordinator.openInEditor = { [editor] image in editor?.open(image: image) }
 
-        statusItem = StatusItemController(coordinator: coordinator, recording: recording, panel: panel, store: store, editor: editor) { [weak self] in
+        statusItem = StatusItemController(coordinator: coordinator, recording: recording, panel: panel, store: store, editor: editor, history: history,
+                                          showHistory: { [weak self] in self?.historyWindow.show() }) { [weak self] in
             self?.settingsWindow.show()
         }
 
@@ -110,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hotkeys?.setTemporary(KeyShortcut(keyCode: 53, modifiers: [], keyLabel: "Esc"), name: "recording.cancelCountdown", action: action)
         }
         hotkeys.bind(settingID: SettingID.togglePanelHotkey) { [panel] in panel?.toggle() }
+        hotkeys.bind(settingID: SettingID.historyHotkey) { [historyWindow] in historyWindow?.show() }
         hotkeys.start()
 
         updates?.start()

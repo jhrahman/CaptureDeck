@@ -25,6 +25,8 @@ let package = Package(
         .target(name: "Platform", dependencies: ["CoreModels"]),
         // Settings registry and typed store: the only code that touches UserDefaults. Features read values through it.
         .target(name: "Settings", dependencies: ["CoreModels"]),
+        // Saved captures on disk: one folder per capture, pruning by count, age and size. Foundation and ImageIO only. No UI.
+        .target(name: "History"),
         // Checking GitHub for a newer release, proving the download is genuine, and swapping it in. Foundation only.
         .target(name: "Updates"),
         // The tabbed Settings window, generated from the registry.
@@ -36,14 +38,16 @@ let package = Package(
         // App shell and composition root.
         .executableTarget(
             name: "CaptureDeck",
-            dependencies: ["CoreModels", "CaptureEngine", "Platform", "DesignSystem", "EditorUI", "Settings", "SettingsUI", "RecordingEngine", "RecordingUI", "Updates"]
+            dependencies: ["CoreModels", "CaptureEngine", "Platform", "DesignSystem", "EditorUI", "Settings", "SettingsUI", "RecordingEngine", "RecordingUI", "Updates", "History"]
         ),
         .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
+        .testTarget(name: "HistoryTests", dependencies: ["History"]),
+        .testTarget(name: "CaptureDeckAppTests", dependencies: ["CaptureDeck", "History", "EditorUI", "EditorEngine", "CoreModels", "Settings"]),
         .testTarget(name: "CoreModelsTests", dependencies: ["CoreModels"]),
         .testTarget(name: "DesignSystemTests", dependencies: ["DesignSystem"]),
         .testTarget(name: "CaptureEngineTests", dependencies: ["CaptureEngine", "CoreModels"]),
         .testTarget(name: "SettingsTests", dependencies: ["Settings", "CoreModels"]),
-        .testTarget(name: "EditorUITests", dependencies: ["EditorUI", "EditorEngine", "CoreModels"]),
+        .testTarget(name: "EditorUITests", dependencies: ["EditorUI", "EditorEngine", "CoreModels", "History"]),
         .testTarget(name: "EditorEngineTests", dependencies: ["EditorEngine", "CoreModels"]),
         .testTarget(name: "PlatformTests", dependencies: ["Platform", "CoreModels"]),
         .testTarget(name: "RecordingEngineTests", dependencies: ["RecordingEngine"]),

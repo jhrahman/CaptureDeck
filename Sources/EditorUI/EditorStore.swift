@@ -24,6 +24,12 @@ public final class EditorStore: NSObject {
     @objc func showSettings(_ sender: Any?) { openSettings?() }
 
     public var hasOpenEditors: Bool { !controllers.isEmpty }
+    var openControllersForTests: [EditorWindowController] { controllers }
+    var openDocumentsForTests: [EditorDocument] { controllers.map(\.editorDocument) }
+    /// The documents of the open editors.
+    public var openDocuments: [EditorDocument] { controllers.map(\.editorDocument) }
+    /// Closes every editor without asking (keeping each one's edits in the history, as for any close).
+    public func closeAllEditors() { for controller in controllers { controller.forceClose() } }
 
     // MARK: Opening
 
@@ -32,8 +38,15 @@ public final class EditorStore: NSObject {
         let name = title ?? suggestedName()
         let document = EditorDocument(original: image, title: name)
         document.startsWithFullSelection = startsSelected
+        document.historyID = image.historyID
         show(document)
     }
+
+    /// Opens a document that was made elsewhere (a project from the capture history).
+    public func open(document: EditorDocument) { show(document) }
+
+    /// Called as an editor closes, unless its edits were thrown away on purpose. The capture history saves the edits here.
+    public var documentWillClose: ((EditorDocument) -> Void)?
 
     /// The name a new capture gets: the "File name" setting from Settings > Output (the same one auto-save uses), so what the
     /// editor shows, and offers when saving, matches the files that auto-save writes.
@@ -130,7 +143,8 @@ public final class EditorStore: NSObject {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func controllerDidClose(_ controller: EditorWindowController) {
+    func controllerDidClose(_ controller: EditorWindowController, keepEdits: Bool = true) {
+        if keepEdits { documentWillClose?(controller.editorDocument) }
         controllers.removeAll { $0 === controller }
         ActivationPolicyManager.shared.release(controller)
         releaseMemory()
