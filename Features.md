@@ -221,7 +221,7 @@ Press `⌃⇧T`, drag a box, and the text is copied to your clipboard. You can a
 | **View and edit** | Correct the text, then copy it or save it as a text file |
 | **Searchable PDF** | Looks identical to your image, with searchable and selectable text |
 | **Respects covers** | Text under a solid cover is never read |
-| **Translate** (New) | Translate the recognised text into another language. By default it runs on your Mac with Apple's translator (macOS 15 or later; each language downloads once). Or choose **Online**, which needs no download and works on any macOS. The language is detected for you, and numbers and blank lines are left as they were |
+| **Translate** (New) | Translate the recognised text into another language. **Automatic** by default: it uses Apple's translator on your Mac when the language is already installed, and otherwise translates online, so there is never a download to wait for. You can also choose **On this Mac only** or **Online only**. The language is detected for you, and numbers and blank lines are left as they were |
 | **Replace text in the picture** (New) | Erases each line of text and writes its translation in the same place, as normal text objects you can edit. One Undo puts the original back |
 
 <p align="center">
@@ -340,7 +340,7 @@ In **Settings > General > Updates**, enable **Update CaptureDeck automatically**
 - **No account and no analytics.** CaptureDeck works on your Mac.
 - **Processing is local.** OCR, Hide Text, Auto-redact and Remove BG all run on your Mac.
 - **History stays on your Mac.** Captures are kept in this app's folder in Application Support, never uploaded. Turn it off in Settings → History, or clear it from the history window. By default, anything you hid in a capture is not kept under the hiding.
-- **Translation stays on your Mac, unless you choose otherwise.** By default text is translated by Apple's on-device translator, and macOS downloads each language once. If you pick **Online** (a button in the Translate panel, or Settings → Editor → Translation), the recognised text is sent over the internet to MyMemory (translated.net) to be translated, and nothing else. CaptureDeck asks before it does this for the first time, and says in the panel where each translation was made.
+- **Translation goes online only when a language is not on your Mac, and only after you agree.** Text is translated by Apple's on-device translator whenever the language is installed. When it is not, CaptureDeck asks once before sending the recognised text, and only that text, over the internet to MyMemory (translated.net). Your answer is remembered, and each result says where it was translated. Choose **On this Mac only** in Settings → Editor → Translation to never send anything.
 - **Network use is opt-in.** The only cases are the update check (if you enable automatic updates or press **Check Now**) and the imgbb upload (only when you press **Upload**).
 - **Links in QR codes are never opened automatically.**
 - **A project keeps the original.** Content you hid in an image can be recovered from its `.deck` file, so CaptureDeck warns you before you save one. Share the exported image instead.

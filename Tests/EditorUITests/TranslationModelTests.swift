@@ -22,6 +22,8 @@ final class FakeTranslator: TextTranslationRunner {
     }
     func supportedLanguageCodes() async -> Set<String>? { supported }
     func cancel() { cancelled += 1 }
+    var installed = false
+    func isInstalled(from source: String?, to target: String, sample: String) async -> Bool { installed }
     var onDownloadChange: ((Bool) -> Void)?
     var cancelled = 0
 }
@@ -222,17 +224,22 @@ final class FakeTranslator: TextTranslationRunner {
 
     // MARK: Online translation
 
+    private func waitFor(_ condition: () -> Bool) async {
+        let end = Date().addingTimeInterval(30)
+        while !condition(), Date() < end { try? await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
     @Test func withoutAppleTranslatorNothingIsSentUntilTheUserAgrees() async {
         let online = FakeTranslator()
         let m = TranslationModel.make(settings: TranslationSettings(targetCode: "fr"), appleAvailable: false, onlineRunner: { online })!
         m.translate(english)
+        await waitFor { m.awaitingConsent }
         #expect(m.awaitingConsent, "the question is shown first")
         #expect(m.phase == .idle)
         #expect(online.calls.isEmpty, "and nothing has been sent")
         m.chooseOnline()
-        #expect(!m.awaitingConsent && m.isOnline)
-        await waitForEnd(m)
-        #expect(m.phase == .done)
+        await waitFor { m.phase == .done }
+        #expect(m.phase == .done && m.isOnline)
         #expect(online.calls.count == 1, "agreeing translates the text that was waiting")
     }
 
@@ -240,10 +247,105 @@ final class FakeTranslator: TextTranslationRunner {
         let online = FakeTranslator()
         let m = TranslationModel.make(settings: TranslationSettings(targetCode: "fr"), appleAvailable: false, onlineRunner: { online })!
         m.translate(english)
+        await waitFor { m.awaitingConsent }
         m.declineOnline()
         #expect(!m.awaitingConsent && m.phase == .idle && online.calls.isEmpty)
         m.translate(english)
+        await waitFor { m.awaitingConsent }
         #expect(m.awaitingConsent, "it asks again; the answer was not remembered as a yes")
+    }
+
+    // MARK: Automatic: Apple when the language is installed, otherwise online
+
+    private func automatic(installed: Bool, agreed: Bool, appleFails: Error? = nil, persist: ((Bool) -> Void)? = nil)
+        -> (TranslationModel, apple: FakeTranslator, online: FakeTranslator) {
+        let apple = FakeTranslator(), online = FakeTranslator()
+        apple.installed = installed
+        apple.failure = appleFails
+        apple.transform = { "APPLE:" + $0 }
+        online.transform = { "ONLINE:" + $0 }
+        var settings = TranslationSettings(engine: .automatic, onlineAgreed: agreed, targetCode: "fr")
+        if let persist { settings.persistOnlineAgreed = { persist($0) } }
+        let m = TranslationModel.make(settings: settings, appleRunner: { apple }, onlineRunner: { online })!
+        return (m, apple, online)
+    }
+
+    @Test func automaticUsesApplesTranslatorPrivatelyWhenTheLanguageIsInstalled() async {
+        let (m, apple, online) = automatic(installed: true, agreed: false)
+        m.translate(english)
+        await waitFor { m.phase == .done }
+        #expect(m.result == "APPLE:\(english)")
+        #expect(!m.isOnline && !m.awaitingConsent)
+        #expect(apple.calls.count == 1 && online.calls.isEmpty, "nothing left the Mac, and nobody was asked")
+    }
+
+    @Test func automaticNeverTouchesApplesDownloadWhenTheLanguageIsNotInstalled() async {
+        let (m, apple, online) = automatic(installed: false, agreed: true)
+        m.translate(english)
+        await waitFor { m.phase == .done }
+        #expect(m.result == "ONLINE:\(english)" && m.isOnline)
+        #expect(apple.calls.isEmpty, "Apple's translator, and its download prompt, was never asked")
+        #expect(online.calls.count == 1)
+    }
+
+    @Test func theFirstTimeAnUninstalledLanguageIsNeededTheUserIsAskedOnceAndItIsRemembered() async {
+        var remembered = false
+        let (m, apple, online) = automatic(installed: false, agreed: false, persist: { remembered = $0 })
+        m.translate(english)
+        await waitFor { m.awaitingConsent }
+        #expect(m.awaitingConsent && m.phase == .idle)
+        #expect(online.calls.isEmpty && apple.calls.isEmpty, "nothing is sent before the yes")
+        m.chooseOnline()
+        await waitFor { m.phase == .done }
+        #expect(m.result == "ONLINE:\(english)")
+        #expect(remembered, "the agreement is saved")
+        #expect(m.onlineAgreed)
+        m.translate("Another sentence that is written in plain English for the second request.")
+        await waitFor { m.phase == .done && online.calls.count == 2 }
+        #expect(!m.awaitingConsent && online.calls.count == 2, "the second time nobody is asked")
+    }
+
+    @Test func ifApplesTranslatorFailsAutomaticFallsBackOnline() async {
+        let (m, apple, online) = automatic(installed: true, agreed: true, appleFails: TranslationFailure.unsupportedPair)
+        m.translate(english)
+        await waitFor { m.phase == .done }
+        #expect(m.result == "ONLINE:\(english)")
+        #expect(apple.calls.count == 1 && online.calls.count == 1)
+        #expect(m.isOnline, "and the panel says it was translated online")
+    }
+
+    @Test func ifApplesTranslatorFailsAndTheUserHasNotAgreedTheyAreAskedInsteadOfSeeingAnError() async {
+        let (m, _, online) = automatic(installed: true, agreed: false, appleFails: CancellationError())
+        m.translate(english)
+        await waitFor { m.awaitingConsent }
+        #expect(m.awaitingConsent && m.phase == .idle)
+        #expect(online.calls.isEmpty)
+    }
+
+    @Test func pressingCancelDuringAnAutomaticTranslationDoesNotFallBackOnline() async {
+        let (m, apple, online) = automatic(installed: true, agreed: true)
+        apple.delay = 2_000_000_000
+        m.translate(english)
+        await waitFor { apple.calls.count == 1 }
+        m.cancel()
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        #expect(m.phase == .idle && online.calls.isEmpty)
+    }
+
+    @Test func automaticOnAnOlderMacIsOnlineAfterAskingOnce() async {
+        let online = FakeTranslator()
+        let m = TranslationModel.make(settings: TranslationSettings(engine: .automatic, targetCode: "fr"), appleAvailable: false, onlineRunner: { online })!
+        #expect(m.isOnline)
+        m.translate(english)
+        await waitFor { m.awaitingConsent }
+        #expect(m.awaitingConsent && online.calls.isEmpty)
+    }
+
+    @Test func theDefaultIsAutomaticAndNothingIsAgreedYet() {
+        let s = TranslationSettings()
+        #expect(s.engine == .automatic && !s.onlineAgreed)
+        #expect(TranslationEngine.automatic.title.contains("Automatic"))
+        #expect(TranslationEngine.allCases.first == .automatic, "it is the first choice in the menu")
     }
 
     @Test func theOnlineEngineInSettingsMeansTheUserAlreadyAgreed() async {
@@ -291,8 +393,8 @@ final class FakeTranslator: TextTranslationRunner {
         settings.persistEngine?(.online)
         #expect(TranslationSettings(store: store).engine == .online)
         store.set("nonsense", for: TranslationSettings.engineKey)
-        #expect(TranslationSettings(store: store).engine == .apple, "an unknown value falls back to the private engine")
-        #expect(TranslationSettings(store: nil).engine == .apple, "private by default")
+        #expect(TranslationSettings(store: store).engine == .automatic, "an unknown value falls back to Automatic")
+        #expect(TranslationSettings(store: nil).engine == .automatic)
     }
 
     @Test func onlineErrorsReachThePanelInPlainWords() async {

@@ -362,9 +362,10 @@ The text windows (Capture Text, and **Show Text** in the editor) have a **Transl
 2. The translation appears below. **Copy Translation** copies it. Numbers, codes and blank lines are left as they were.
 3. In the editor, **Replace Text in Picture** erases each line of text and writes its translation in the same place. The new text is normal, editable text, and one Undo puts the picture back.
 
-**Two ways to translate** (Settings → Editor → Translation → Translate):
-- **On this Mac (Apple), the default.** Private and works offline. It needs macOS 15, and macOS downloads each language the first time you use it. Allow the download when asked.
-- **Online (MyMemory).** No download, no account, and it works on any macOS. The text you translate is sent over the internet to MyMemory (translated.net), and nothing else. The free allowance is about 5,000 characters a day. If a download is a problem, press **Translate Online Instead…** in the panel: CaptureDeck asks once, remembers your choice, and the panel says "Translated online" on every result.
+**Where it is translated** (Settings → Editor → Translation → Translate):
+- **Automatic, the default.** If the language is already installed on your Mac, Apple's translator is used: private, and it works offline. If it is not, the text is translated online instead, so you never wait for a download. The first time that happens CaptureDeck asks, once, to send the text to MyMemory (translated.net). Nothing else is sent, and your answer is remembered. Each result says "Translated on this Mac" or "Translated online".
+- **On this Mac only.** Nothing is ever sent anywhere. It needs macOS 15, and macOS has to download each language the first time you use it.
+- **Online only.** Always online, with no download, on any macOS. The free allowance is about 5,000 characters a day.
 
 To translate straight after a screenshot, set **Settings → Capture → After capturing text** to *Show it and translate it*. Settings → Editor → Translation also sets the languages, and can copy each translation for you.
 

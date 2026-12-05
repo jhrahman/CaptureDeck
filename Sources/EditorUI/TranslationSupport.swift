@@ -6,15 +6,19 @@ import SwiftUI
 
 /// Where translating happens.
 public enum TranslationEngine: String, CaseIterable, Sendable {
-    /// Apple's translator on this Mac. Private, works offline, but each language is downloaded once.
+    /// Apple's translator when the language is already on this Mac (private, offline), and the online one when it is not, so
+    /// there is never a download to wait for. Going online is asked about once.
+    case automatic
+    /// Apple's translator on this Mac only. Private, works offline, but each language is downloaded once.
     case apple
     /// A free online translator (MyMemory). Nothing to download, but the text is sent over the internet.
     case online
 
     public var title: String {
         switch self {
-        case .apple: "On this Mac (Apple), private"
-        case .online: "Online (MyMemory), no download"
+        case .automatic: "Automatic: on this Mac if the language is installed, otherwise online"
+        case .apple: "On this Mac only (Apple), private, may need a download"
+        case .online: "Online only (MyMemory), no download"
         }
     }
 }
@@ -23,6 +27,7 @@ public enum TranslationEngine: String, CaseIterable, Sendable {
 public struct TranslationSettings {
     public static let enabledKey = "translate.enabled"
     public static let engineKey = "translate.engine"
+    public static let onlineAgreedKey = "translate.onlineAgreed"
     public static let targetKey = "translate.target"
     public static let sourceKey = "translate.source"
     public static let copyKey = "translate.copyResult"
@@ -37,13 +42,16 @@ public struct TranslationSettings {
     public var copiesResult: Bool
     /// Start translating the moment the text window opens (Capture Text → Translate).
     public var startsAutomatically: Bool
-    /// Remembers the engine the user chose in the panel, in Settings.
+    /// The user has agreed to send text to the online translator when a language is not on this Mac.
+    public var onlineAgreed: Bool
+    /// Remembers the engine the user chose in the panel, and their agreement, in Settings.
     var persistEngine: (@MainActor (TranslationEngine) -> Void)?
+    var persistOnlineAgreed: (@MainActor (Bool) -> Void)?
 
-    public init(enabled: Bool = true, engine: TranslationEngine = .apple, targetCode: String = TranslationLanguage.forSystem().code,
+    public init(enabled: Bool = true, engine: TranslationEngine = .automatic, onlineAgreed: Bool = false, targetCode: String = TranslationLanguage.forSystem().code,
                 sourceCode: String? = nil, copiesResult: Bool = false, startsAutomatically: Bool = false) {
-        (self.enabled, self.engine, self.targetCode, self.sourceCode, self.copiesResult, self.startsAutomatically) =
-            (enabled, engine, targetCode, sourceCode, copiesResult, startsAutomatically)
+        (self.enabled, self.engine, self.onlineAgreed, self.targetCode, self.sourceCode, self.copiesResult, self.startsAutomatically) =
+            (enabled, engine, onlineAgreed, targetCode, sourceCode, copiesResult, startsAutomatically)
     }
 
     /// Reads the values, tolerating a settings registry that does not have them.
@@ -54,12 +62,14 @@ public struct TranslationSettings {
         let target = known(Self.targetKey) ? store.string(Self.targetKey) : "system"
         let source = known(Self.sourceKey) ? store.string(Self.sourceKey) : "auto"
         self.init(enabled: known(Self.enabledKey) ? store.bool(Self.enabledKey) : true,
-                  engine: known(Self.engineKey) ? (TranslationEngine(rawValue: store.string(Self.engineKey)) ?? .apple) : .apple,
+                  engine: known(Self.engineKey) ? (TranslationEngine(rawValue: store.string(Self.engineKey)) ?? .automatic) : .automatic,
+                  onlineAgreed: known(Self.onlineAgreedKey) ? store.bool(Self.onlineAgreedKey) : false,
                   targetCode: target == "system" || target.isEmpty ? TranslationLanguage.forSystem().code : target,
                   sourceCode: source == "auto" || source.isEmpty ? nil : source,
                   copiesResult: known(Self.copyKey) ? store.bool(Self.copyKey) : false,
                   startsAutomatically: startsAutomatically)
         if known(Self.engineKey) { persistEngine = { [weak store] engine in store?.set(engine.rawValue, for: Self.engineKey) } }
+        if known(Self.onlineAgreedKey) { persistOnlineAgreed = { [weak store] agreed in store?.set(agreed, for: Self.onlineAgreedKey) } }
     }
 
     /// Apple's translator needs macOS 15. (The online one works everywhere.)
@@ -74,6 +84,8 @@ protocol TextTranslationRunner: AnyObject {
     /// Languages this Mac can translate, or nil when that is not known (the whole list is then offered).
     func supportedLanguageCodes() async -> Set<String>?
     func cancel()
+    /// Whether this pair of languages is already on this Mac, so translating needs no download. (Only Apple's translator has the question.)
+    func isInstalled(from source: String?, to target: String, sample: String) async -> Bool
     /// Called with true while a language is being downloaded (macOS shows its own prompt for that), and false when that is over.
     var onDownloadChange: ((Bool) -> Void)? { get set }
 }
@@ -125,14 +137,24 @@ final class TranslationModel: ObservableObject {
     /// The panel asks "send this text to the online translator?"
     @Published var awaitingConsent = false
     private var waitingText: String?
+    /// How the translator is chosen: `.automatic` picks Apple's or the online one for each translation; the others use `runner` as it is.
+    let mode: TranslationEngine
+    private let appleRunner: (any TextTranslationRunner)?
+    private lazy var onlineRunner: any TextTranslationRunner = makeOnlineRunner()
+    /// The user has agreed to use the online translator when a language is not on this Mac.
+    private(set) var onlineAgreed: Bool
     /// Makes the online translator (replaced in tests, which must never touch the network).
     private let makeOnlineRunner: () -> any TextTranslationRunner
     private var task: Task<Void, Never>?
     var onResult: ((String) -> Void)?
 
     init(settings: TranslationSettings, runner: any TextTranslationRunner, engine: TranslationEngine = .apple, needsConsent: Bool = false,
+         mode: TranslationEngine = .apple, appleRunner: (any TextTranslationRunner)? = nil,
          onlineRunner: @escaping () -> any TextTranslationRunner = { OnlineTranslationRunner() }) {
         makeOnlineRunner = onlineRunner
+        self.mode = mode
+        self.appleRunner = appleRunner
+        onlineAgreed = settings.onlineAgreed
         self.settings = settings
         self.runner = runner
         self.engine = engine
@@ -140,19 +162,33 @@ final class TranslationModel: ObservableObject {
         target = settings.targetCode
         source = settings.sourceCode
         runner.onDownloadChange = { [weak self] downloading in self?.isDownloading = downloading }
+        appleRunner?.onDownloadChange = { [weak self] downloading in self?.isDownloading = downloading }
     }
 
     /// The translator the settings ask for, or nil when translating is switched off. Where Apple's translator does not exist (before
     /// macOS 15) the online one is offered, and nothing is sent until the user agrees.
     static func make(settings: TranslationSettings, appleAvailable: Bool = TranslationSettings.isAppleAvailable,
+                     appleRunner makeApple: (() -> any TextTranslationRunner)? = nil,
                      onlineRunner: @escaping () -> any TextTranslationRunner = { OnlineTranslationRunner() }) -> TranslationModel? {
         guard settings.enabled else { return nil }
-        if settings.engine == .online { return TranslationModel(settings: settings, runner: onlineRunner(), engine: .online, onlineRunner: onlineRunner) }
+        if settings.engine == .automatic {
+            // Apple's translator is used when the language is already installed; otherwise the online one, after the user agreed once.
+            var apple: (any TextTranslationRunner)?
+            if let makeApple { apple = makeApple() }
+            else if appleAvailable, #available(macOS 15.0, *) { apple = AppleTranslationBridge() }
+            return TranslationModel(settings: settings, runner: apple ?? onlineRunner(), engine: apple == nil ? .online : .apple,
+                                    mode: .automatic, appleRunner: apple, onlineRunner: onlineRunner)
+        }
+        if settings.engine == .online { return TranslationModel(settings: settings, runner: onlineRunner(), engine: .online, mode: .online, onlineRunner: onlineRunner) }
+        if let makeApple { return TranslationModel(settings: settings, runner: makeApple(), engine: .apple, onlineRunner: onlineRunner) }
         if appleAvailable, #available(macOS 15.0, *) {
             return TranslationModel(settings: settings, runner: AppleTranslationBridge(), engine: .apple, onlineRunner: onlineRunner)
         }
         return TranslationModel(settings: settings, runner: onlineRunner(), engine: .online, needsConsent: true, onlineRunner: onlineRunner)
     }
+
+    /// The runner that has the SwiftUI side (Apple's), for the view that hosts it.
+    var hostRunner: any TextTranslationRunner { appleRunner ?? runner }
 
     /// Whether the online translator is the one in use (so the panel says where the text goes).
     var isOnline: Bool { engine == .online }
@@ -160,6 +196,15 @@ final class TranslationModel: ObservableObject {
     /// The user agreed to use the online translator: switch to it, remember the choice, and translate what was waiting.
     func chooseOnline() {
         awaitingConsent = false
+        if mode == .automatic {
+            // Agreed once: from now on a language that is not on this Mac goes online without asking. The engine setting stays Automatic.
+            onlineAgreed = true
+            settings.persistOnlineAgreed?(true)
+            languages = TranslationLanguage.curated
+            offersLanguageSettings = false
+            if let text = waitingText { waitingText = nil; translate(text) }
+            return
+        }
         if !isOnline || needsConsent { runner.cancel(); runner = makeOnlineRunner() }
         needsConsent = false
         runner.onDownloadChange = { [weak self] downloading in self?.isDownloading = downloading }
@@ -182,6 +227,7 @@ final class TranslationModel: ObservableObject {
 
     /// Narrows the menus to the languages this Mac supports.
     func loadLanguages() async {
+        if mode == .automatic { return }                // the online translator handles every language in the menu
         guard let supported = await runner.supportedLanguageCodes() else { return }
         let usable = TranslationLanguage.curated.filter { language in
             supported.contains { TranslationLanguage.sameLanguage($0, language.code) && (language.primary != "zh" || $0 == language.code) }
@@ -208,20 +254,47 @@ final class TranslationModel: ObservableObject {
         offersLanguageSettings = false
         task = Task { [weak self] in
             guard let self else { return }
-            do {
-                let translated = try await self.runner.translate(pieces.texts, from: self.source ?? from, to: self.target)
+            let from = self.source ?? from
+            if self.mode == .automatic {
+                // Apple's translator only when it needs no download; everything else goes online (after the user agreed once).
+                let installed = await self.appleRunner?.isInstalled(from: from, to: self.target, sample: String(text.prefix(400))) ?? false
                 guard !Task.isCancelled else { return }
-                self.result = pieces.joined(with: translated)
-                self.phase = .done
-                self.onResult?(self.result)
-            } catch {
-                self.isDownloading = false
-                // Cancel pressed by the user: quietly stop. Anything else that ends in "cancelled" is the system giving up on the
-                // language download (a dismissed prompt, or one that could not start), which has to be said.
-                if Self.isCancellation(error), self.cancelledByUser || Task.isCancelled { self.phase = .idle; return }
-                self.offersLanguageSettings = Self.isCancellation(error) || Self.isLanguageProblem(error)
-                self.phase = .failed(Self.describe(error))
+                if installed, let apple = self.appleRunner {
+                    await self.attempt(apple, as: .apple, pieces: pieces, from: from, text: text, fallsBackOnline: true)
+                } else {
+                    await self.goOnline(pieces: pieces, from: from, text: text)
+                }
+            } else {
+                await self.attempt(self.runner, as: self.engine, pieces: pieces, from: from, text: text, fallsBackOnline: false)
             }
+        }
+    }
+
+    /// Translates with the online translator, or asks first if the user has not agreed to that yet.
+    private func goOnline(pieces: TranslationSegments, from: String?, text: String) async {
+        guard onlineAgreed else { phase = .idle; requestOnline(for: text); return }
+        await attempt(onlineRunner, as: .online, pieces: pieces, from: from, text: text, fallsBackOnline: false)
+    }
+
+    private func attempt(_ translator: any TextTranslationRunner, as used: TranslationEngine, pieces: TranslationSegments, from: String?,
+                         text: String, fallsBackOnline: Bool) async {
+        runner = translator
+        engine = used
+        do {
+            let translated = try await translator.translate(pieces.texts, from: from, to: target)
+            guard !Task.isCancelled else { return }
+            result = pieces.joined(with: translated)
+            phase = .done
+            onResult?(result)
+        } catch {
+            isDownloading = false
+            // Cancel pressed by the user: quietly stop.
+            if Self.isCancellation(error), cancelledByUser || Task.isCancelled { phase = .idle; return }
+            // Apple's translator failing is not the end: the online one can do it, if the user has agreed to that.
+            if fallsBackOnline { await goOnline(pieces: pieces, from: from, text: text); return }
+            // Anything else that ends in "cancelled" is the system giving up on a language download, which has to be said.
+            offersLanguageSettings = Self.isCancellation(error) || Self.isLanguageProblem(error)
+            phase = .failed(Self.describe(error))
         }
     }
 
@@ -234,6 +307,7 @@ final class TranslationModel: ObservableObject {
         cancelledByUser = true
         task?.cancel()
         runner.cancel()
+        appleRunner?.cancel()
         isDownloading = false
         if phase == .working { phase = .idle }
     }
@@ -289,6 +363,7 @@ final class OnlineTranslationRunner: TextTranslationRunner {
         try await translator.translate(texts, from: source, to: target)
     }
     func supportedLanguageCodes() async -> Set<String>? { nil }          // it handles every language in the menu
+    func isInstalled(from source: String?, to target: String, sample: String) async -> Bool { false }
     func cancel() {}                                                    // the model cancels the task, which stops the requests
 }
 
@@ -353,6 +428,17 @@ final class AppleTranslationBridge: ObservableObject, TextTranslationRunner {
 
     func supportedLanguageCodes() async -> Set<String>? { await Self.fetchSupportedCodes() }
 
+    func isInstalled(from source: String?, to target: String, sample: String) async -> Bool {
+        await Self.installed(from: source, to: target, sample: sample)
+    }
+
+    nonisolated static func installed(from source: String?, to target: String, sample: String) async -> Bool {
+        let availability = LanguageAvailability()
+        let to = Locale.Language(identifier: target)
+        if let source { return await availability.status(from: Locale.Language(identifier: source), to: to) == .installed }
+        return ((try? await availability.status(for: sample, to: to)) ?? .unsupported) == .installed
+    }
+
     /// Whether the language pair is already installed (so it can be used without any prompt).
     nonisolated static func status(from source: String, to target: String) async -> Bool {
         await LanguageAvailability().status(from: Locale.Language(identifier: source), to: Locale.Language(identifier: target)) == .installed
@@ -373,7 +459,7 @@ struct TranslationHost: ViewModifier {
     let model: TranslationModel?
 
     func body(content: Content) -> some View {
-        if #available(macOS 15.0, *), let bridge = model?.runner as? AppleTranslationBridge {
+        if #available(macOS 15.0, *), let bridge = model?.hostRunner as? AppleTranslationBridge {
             content.modifier(BridgeHost(bridge: bridge))
         } else {
             content
