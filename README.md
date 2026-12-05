@@ -46,11 +46,11 @@ I started CaptureDeck as a weekend project because I kept opening a second app e
 
 <p align="center">
   <a href="https://jhrahman.github.io/CaptureDeck/tvc/">
-    <img src="docs/tvc/poster.jpg" alt="CaptureDeck: Capture more. Explain better. Watch the three-minute film" width="860">
+    <img src="docs/tvc/poster.jpg" alt="Play the CaptureDeck film: Capture more. Explain better." width="860">
   </a>
 </p>
 <p align="center"><b>Capture more. Explain better.</b><br>
-<a href="https://jhrahman.github.io/CaptureDeck/tvc/"><b>▶ Watch the 3-minute film</b></a> &nbsp;·&nbsp; <a href="docs/tvc/capturedeck-tvc.mp4">MP4 (29 MB)</a><br>
+<a href="https://jhrahman.github.io/CaptureDeck/tvc/"><b>▶ Watch the 3-minute film</b></a> &nbsp;·&nbsp; <a href="docs/tvc/capturedeck-tvc.mp4">MP4 (28 MB)</a><br>
 <sub>Everything on screen is the real app, running on made-up demo data.</sub></p>
 
 <p align="center"><a href="Features.md"><b>✨ See every feature, with screenshots →</b></a></p>
