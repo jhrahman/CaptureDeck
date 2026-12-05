@@ -17,6 +17,13 @@
   h1 { font-size: clamp(22px, 3.2vw, 34px); margin: 26px 0 6px; letter-spacing: -.5px; }
   p { margin: 0; color: #9aa6c4; font-size: clamp(14px, 1.8vw, 17px); line-height: 1.5; }
   a { color: #7FA8FF; text-decoration: none; }
+  .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 22px; }
+  .dl { display: inline-flex; align-items: center; gap: 12px; padding: 14px 26px; background: #000; color: #fff; font-weight: 700; font-size: 18px; letter-spacing: -.2px; border-radius: 14px; box-shadow: 0 0 0 1px rgba(255,255,255,.28), 0 10px 30px rgba(0,0,0,.5); transition: transform .15s ease, box-shadow .15s ease; }
+  .dl:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgba(255,255,255,.5), 0 16px 40px rgba(0,0,0,.6); }
+  .dl:focus-visible { outline: 3px solid #7FA8FF; outline-offset: 3px; }
+  .dl svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
+  .dl .dl-arrow { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+  .dl-note { font-size: 14px; }
   .row { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 18px; font-size: 15px; }
 </style>
 </head>
@@ -27,9 +34,16 @@
   </video>
   <h1>Capture more. Explain better.</h1>
   <p>CaptureDeck is a native macOS screenshot and screen recording app. This film shows the real app at work.</p>
+  <div class="cta">
+    <a class="dl" href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg" aria-label="Download CaptureDeck for Mac">
+      <svg viewBox="0 0 384 512" aria-hidden="true"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>
+      <span>Download for Mac</span>
+      <svg class="dl-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+    </a>
+    <span class="dl-note">Latest release · macOS</span>
+  </div>
   <div class="row">
     <a href="https://github.com/jhrahman/CaptureDeck">GitHub</a>
-    <a href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg">Download for macOS</a>
     <a href="capturedeck-tvc.mp4" download>Download the film (MP4)</a>
   </div>
 </main>
