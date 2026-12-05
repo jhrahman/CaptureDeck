@@ -86,3 +86,6 @@ TVC-PLAN.md
 
 # TVC production workspace and renders (kept locally, not published from git)
 /tvc/
+
+# Private comparison notes (kept on disk, not published)
+MACSHOT-COMPARISON.md

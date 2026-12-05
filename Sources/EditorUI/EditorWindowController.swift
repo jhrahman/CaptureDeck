@@ -1,4 +1,5 @@
 import AppKit
+import Cloud
 import DesignSystem
 import Combine
 import CoreModels
@@ -35,6 +36,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
                                         ?? self.editorDocument.projectURL?.deletingLastPathComponent() ?? self.store?.saveFolder
                                     return ((folder?.path ?? "") as NSString).abbreviatingWithTildeInPath })
         model.hasRedactions = { [unowned self] in self.editorDocument.containsRedactions }
+        model.cloud = { [weak self] in
+            guard let settings = self?.store?.settings else { return CloudSettings() }
+            return CloudSettings.make(string: { settings.string($0) }, bool: { settings.bool($0) }, double: { settings.double($0) })
+        }
+        model.copyLinkAfterUpload = { [weak self] in self?.store?.settings.bool(CloudSettingKey.copyLink) ?? true }
+        model.onOpenSettings = { [weak self] in self?.store?.openSettings?() }
         model.onSave = { [weak self] choice, quality, project in
             switch choice {
             case .image(let format): self?.confirmProject(needed: project) { self?.quickSave(format: format, quality: quality, project: project) }

@@ -14,6 +14,8 @@
     <key>CFBundleVersion</key><string>4</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
+    <key>CaptureDeckGoogleClientID</key><string></string>
+    <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
@@ -28,6 +30,13 @@
             <key>LSHandlerRank</key><string>Alternate</string>
             <key>LSItemContentTypes</key>
             <array><string>public.png</string><string>public.jpeg</string><string>public.tiff</string><string>public.heic</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key><string>Video</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array><string>com.apple.quicktime-movie</string><string>public.mpeg-4</string><string>com.apple.m4v-video</string></array>
         </dict>
     </array>
     <key>UTExportedTypeDeclarations</key>

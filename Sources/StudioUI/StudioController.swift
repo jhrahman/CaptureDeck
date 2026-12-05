@@ -1,0 +1,179 @@
+import AVFoundation
+import AppKit
+import Platform
+import RecordingEngine
+import StudioEngine
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Opens and keeps track of Studio windows. Any number can be open, each editing its own video.
+@MainActor
+public final class StudioController: NSObject {
+    public static let shared = StudioController()
+    private var windows: [StudioWindowController] = []
+
+    /// File types Studio can open.
+    public static let videoExtensions: Set<String> = ["mov", "mp4", "m4v"]
+
+    public var hasOpenWindows: Bool { !windows.isEmpty }
+
+    public static func canOpen(_ url: URL) -> Bool { videoExtensions.contains(url.pathExtension.lowercased()) }
+
+    /// Opens a Studio window. With a file it opens that video; without one it shows the empty workspace, where a video can be dropped or the sample tried.
+    /// If a Studio window is already empty, it is reused.
+    public func show(url: URL? = nil) {
+        if let url, let existing = windows.first(where: { $0.document.sourceURL == url }) { existing.bringToFront(); return }
+        let target = windows.first { $0.document.phase == .empty } ?? makeWindow()
+        if let url { target.document.load(url: url) }
+        target.bringToFront()
+    }
+
+    /// Asks for a video, then opens it.
+    public func showOpenPanel() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie]
+        panel.allowsMultipleSelection = true
+        panel.message = "Choose a video to edit in Studio"
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls { show(url: url) }
+    }
+
+    private func makeWindow() -> StudioWindowController {
+        let controller = StudioWindowController(onClosed: { [weak self] closed in self?.windows.removeAll { $0 === closed } })
+        windows.append(controller)
+        return controller
+    }
+}
+
+@MainActor
+final class StudioWindowController: NSObject, NSWindowDelegate {
+    let document = StudioDocument()
+    private var window: NSWindow?
+    private var keyMonitor: Any?
+    private let onClosed: (StudioWindowController) -> Void
+    private static var cascade = NSPoint.zero
+
+    init(onClosed: @escaping (StudioWindowController) -> Void) {
+        self.onClosed = onClosed
+        super.init()
+    }
+
+    func bringToFront() {
+        if window == nil { build() }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func build() {
+        let view = StudioView(document: document, openFile: { [weak self] in self?.openFile() }, export: { [weak self] in self?.export() },
+                              reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]) })
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 780), styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                              backing: .buffered, defer: false)
+        window.title = "Studio"
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        window.minSize = NSSize(width: 980, height: 640)
+        window.setFrameAutosaveName("StudioWindow")
+        if !window.setFrameUsingName("StudioWindow") { window.center() }
+        Self.cascade = window.cascadeTopLeft(from: Self.cascade)
+        window.delegate = self
+        self.window = window
+        ActivationPolicyManager.shared.retain(self)
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            nonisolated(unsafe) let pressed = event
+            let used = MainActor.assumeIsolated { self?.handle(pressed) == true }
+            return used ? nil : event
+        }
+        titleObserver = document.$title.sink { [weak self] title in self?.window?.title = title }
+    }
+
+    private var titleObserver: Any?
+
+    // MARK: Keys
+
+    /// Space plays; ← → step a frame (⇧ for a second); S splits; Delete cuts the clip out; I and O trim; ⌘Z undoes; ⌘E exports.
+    private func handle(_ event: NSEvent) -> Bool {
+        guard let window, event.window === window, window.attachedSheet == nil, window.firstResponder as? NSText == nil else { return false }
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if flags == .command {
+            switch key {
+            case "z": document.undo()
+            case "e": export()
+            case "o": openFile()
+            default: return false
+            }
+            return true
+        }
+        if flags == [.command, .shift], key == "z" { document.redo(); return true }
+        guard flags.isEmpty || flags == .shift else { return false }
+        switch event.keyCode {
+        case 49: document.togglePlay()                                                              // space
+        case 123: flags == .shift ? document.step(seconds: -1) : document.step(frames: -1)         // left
+        case 124: flags == .shift ? document.step(seconds: 1) : document.step(frames: 1)           // right
+        case 115: document.seek(toSource: 0)                                                        // home
+        case 119: document.seek(toSource: document.timeline.sourceDuration)                         // end
+        case 51, 117: document.deleteSelection()                                                    // delete, forward delete
+        default:
+            guard flags.isEmpty else { return false }
+            switch key {
+            case "s": document.split()
+            case "i": document.setTrim(start: document.playhead)
+            case "o": document.setTrim(end: document.playhead)
+            case "k": document.pause()
+            default: return false
+            }
+        }
+        return true
+    }
+
+    // MARK: Actions
+
+    private func openFile() {
+        guard let window else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie]
+        panel.message = "Choose a video to edit in Studio"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            StudioController.shared.show(url: url)
+            _ = self
+        }
+    }
+
+    private func export() {
+        guard let window, document.canExport else { return }
+        let panel = NSSavePanel()
+        let format = document.exportFormat
+        if let type = UTType(filenameExtension: format.fileExtension) { panel.allowedContentTypes = [type] }
+        panel.nameFieldStringValue = document.suggestedFileName + "." + format.fileExtension
+        if let folder = document.sourceURL?.deletingLastPathComponent(), !document.isDemo { panel.directoryURL = folder }
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.document.export(to: url)
+        }
+    }
+
+    // MARK: Window
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard document.isExporting else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Stop the export?"
+        alert.informativeText = "The video is still being saved. Closing now cancels it."
+        alert.addButton(withTitle: "Keep Exporting")
+        alert.addButton(withTitle: "Stop and Close")
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
+        titleObserver = nil
+        document.close()
+        ActivationPolicyManager.shared.release(self)
+        window?.delegate = nil
+        window?.contentView = nil
+        window = nil
+        onClosed(self)
+    }
+}

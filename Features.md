@@ -37,7 +37,8 @@
 | [Capture](#capture) | [Annotate](#annotate) | [Redact](#redact-and-keep-secrets-safe) |
 | [Image tools](#image-tools) | [Beautify](#beautify) | [Text recognition](#text-recognition-in-your-language) |
 | [Save, share and pin](#save-share-and-pin) | [Record](#record-your-screen) | [Settings and updates](#settings-and-updates) |
-| [Privacy](#privacy) | [Shortcuts](#shortcuts) | [Requirements](#requirements) |
+| [Cloud upload](#cloud-upload-new) | [Studio](#studio-video-editor-new) | [Privacy](#privacy) |
+| [Shortcuts](#shortcuts) | [Requirements](#requirements) | |
 
 ---
 
@@ -282,8 +283,42 @@ Every screenshot is kept, so you can find it again, search it and keep editing i
 | **Pin to screen** (New) | Float an image above every window. Double-click to close, scroll to resize, right-click for opacity |
 | **Drag out** (New) | Drag the finished image from the editor into Finder, Mail or any app |
 | **Share** (New) | The macOS share sheet, Show in Finder, Copy file path |
+| **Cloud upload** (New) | Upload to **Google Drive** or any **S3-compatible** storage, and copy the link. See [Cloud upload](#cloud-upload-new) |
 | **imgbb upload** (New) | Optional. Uses your own API key (stored in the Keychain) and only when you press **Upload**. You choose when the link expires |
 | **Copy** | The image, or only the selected area, with Beautify and Adjust applied |
+
+---
+
+## Cloud upload (New)
+
+Send a screenshot to your own storage and get a link on the clipboard. Nothing is uploaded unless you press **Upload**, or turn on automatic upload yourself.
+
+| | |
+| --- | --- |
+| **Where** | **S3-compatible storage** (Amazon S3, Cloudflare R2, MinIO, DigitalOcean Spaces, Backblaze B2 and others), or **Google Drive**. Choose in **Settings → Cloud Upload** |
+| **How** | The **Upload** button on the capture preview, **Upload** in the history menu, and **Upload to…** in the editor's Share menu. Automatic upload after each capture is off by default |
+| **File names** | A template such as `{yyyy}/{MM}/{dd}/{app}-{random}`. `{date} {time} {timestamp} {unix} {app} {window} {kind} {random} {uuid}` and more. A `/` makes folders. A random part is added when a name could repeat, so an upload never replaces an earlier file |
+| **Format** | The same as saving, or choose PNG, JPEG, HEIC, AVIF or TIFF with a quality, just for uploads |
+| **S3 details** | Endpoint, region, bucket, an optional public address, an optional **public-read** setting, and **Test connection**. Keys are kept in the Keychain |
+| **Google Drive** | Sign in with Google. CaptureDeck only sees files it creates itself, and puts them in a folder you name. Links are private unless you choose "anyone with the link". Needs a Google client ID (built in once one is registered for the app, or paste your own in Settings) |
+| **Large files** | A file is sent from disk in pieces, so a long recording does not fill memory |
+
+---
+
+## Studio: video editor (New)
+
+A video editor in its own window, for any recording or video file. Open it from the menu bar (**Studio (Video Editor)…**), with `⌃⇧V`, by dropping a video on it, or with Finder's **Open With**. With no video open, **Try it with a sample** loads a short clip so every control can be explored.
+
+| | |
+| --- | --- |
+| **Timeline** | A ruler, pictures along the video, clips, what was cut out (hatched, with a button to put it back), speed changes, trim handles and a playhead |
+| **Edit** | **Split** at the playhead, **delete** a clip (later footage closes the gap), **speed** from 0.25× to 10× for a clip or the whole video, **trim** by dragging or with `I` and `O` |
+| **Undo** | Every edit is one undo step, up to 200 |
+| **Safe** | Your original file is never changed. Edits are saved for each video and come back when you open it again |
+| **Export** | **MP4**, **MOV** or **GIF**, at original quality or as a smaller file, with progress and a cancel. An unedited video is copied as it is. Sound keeps its pitch when sped up |
+| **Keys** | `Space` play, `←` `→` one frame (`⇧` one second), `S` split, `Delete` cut out, `⌘Z` undo, `⌘E` export, `⌘O` open |
+
+Recordings still open in the review window, as before. More Studio tools (backgrounds, pointer, zoom, camera, captions) are planned.
 
 ---
 
@@ -341,10 +376,10 @@ In **Settings > General > Updates**, enable **Update CaptureDeck automatically**
 - **Processing is local.** OCR, Hide Text, Auto-redact and Remove BG all run on your Mac.
 - **History stays on your Mac.** Captures are kept in this app's folder in Application Support, never uploaded. Turn it off in Settings → History, or clear it from the history window. By default, anything you hid in a capture is not kept under the hiding.
 - **Translation goes online only when a language is not on your Mac, and only after you agree.** Text is translated by Apple's on-device translator whenever the language is installed. When it is not, CaptureDeck asks once before sending the recognised text, and only that text, over the internet to MyMemory (translated.net). Your answer is remembered, and each result says where it was translated. Choose **On this Mac only** in Settings → Editor → Translation to never send anything.
-- **Network use is opt-in.** The only cases are the update check (if you enable automatic updates or press **Check Now**) and the imgbb upload (only when you press **Upload**).
+- **Network use is opt-in.** The only cases are the update check (if you enable automatic updates or press **Check Now**) and uploads you start yourself: imgbb, S3-compatible storage or Google Drive (only when you press **Upload**, or turn on automatic upload). Studio works entirely on your Mac.
 - **Links in QR codes are never opened automatically.**
 - **A project keeps the original.** Content you hid in an image can be recovered from its `.deck` file, so CaptureDeck warns you before you save one. Share the exported image instead.
-- **Secrets stay in the Keychain.** An upload service's API key is never written to a settings file or a project.
+- **Secrets stay in the Keychain.** An upload service's keys and sign-in are never written to a settings file or a project.
 
 ---
 

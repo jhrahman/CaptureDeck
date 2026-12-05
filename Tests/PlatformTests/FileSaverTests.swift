@@ -108,3 +108,43 @@ struct ModernFormatTests {
         #expect(ImageFileFormat.heic.isLossy && ImageFileFormat.avif.isLossy && !ImageFileFormat.png.isLossy)
     }
 }
+
+struct NamingTokenTests {
+    private var utc: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }
+    private let date = Date(timeIntervalSince1970: 1_796_465_700.123)   // 2026-12-05 10:15:00.123 UTC
+
+    @Test func namedTokensFillInDateAndContext() {
+        let context = NamingContext(app: "Safari", window: "Docs", kind: "recording", format: "mov", uuid: "ABC", random: { "r4nd0m12" })
+        let out = FilenameTemplate.render("{app}|{window}|{kind}|{format}|{yyyy}{MM}{dd}-{HH}{mm}{ss}.{ms}|{date} {time}|{timestamp}|{unix}|{random}|{uuid}|{index}",
+                                          date: date, sequence: 4, context: context, calendar: utc)
+        #expect(out == "Safari-Docs-recording-mov-20261205-101500.123-2026-12-05 10.15.00-20261205-101500-1796465700-r4nd0m12-abc-4")
+    }
+
+    @Test func oldAndNewTokensMixAndUnknownOnesStayVisible() {
+        #expect(FilenameTemplate.render("Shot $Y-$M-$D {nope} {unfinished", date: date, calendar: utc) == "Shot 2026-12-05 {nope} {unfinished")
+        #expect(FilenameTemplate.render("a { $Y } b", date: date, calendar: utc) == "a { 2026 } b")
+    }
+
+    @Test func missingContextFallsBackToNeutralWords() {
+        #expect(FilenameTemplate.render("{app}/{window}", date: date, calendar: utc) == "Screen-Screen")
+    }
+
+    @Test func aSlashMakesFoldersInAPathButNeverClimbsOut() {
+        let context = NamingContext(app: "My/App", random: { "x" })
+        #expect(FilenameTemplate.renderPath("{yyyy}/{MM}/{app}", date: date, context: context, calendar: utc) == "2026/12/My-App")
+        #expect(FilenameTemplate.renderPath("../../etc/./passwd", date: date, calendar: utc) == "etc/passwd")
+        #expect(FilenameTemplate.renderPath("///", date: date, calendar: utc) == "Screenshot")
+    }
+
+    @Test func aCounterTokenCountsUpToAFreeName() {
+        let name = FilenameTemplate.suggestedName(template: "img-{index}", date: date) { $0 == "img-1" || $0 == "img-2" }
+        #expect(name == "img-3")
+    }
+
+    @Test func namesAreCleanedForEveryServiceAndCappedWithoutSplittingACharacter() {
+        #expect(FilenameTemplate.render("a|b\u{0}c\u{7}d.", date: date, calendar: utc) == "a-bcd")
+        let long = String(repeating: "é", count: 150)   // 300 bytes
+        let cut = FilenameTemplate.render(long, date: date, calendar: utc)
+        #expect(cut.utf8.count <= FilenameTemplate.maxNameBytes && cut.allSatisfy { $0 == "é" } && cut.count == 100)
+    }
+}

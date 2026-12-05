@@ -23,6 +23,8 @@ let package = Package(
         .target(name: "RecordingUI", dependencies: ["RecordingEngine", "DesignSystem"]),
         // System services: permissions, clipboard, global hotkeys.
         .target(name: "Platform", dependencies: ["CoreModels"]),
+        // Uploading to S3-compatible storage and Google Drive. Foundation, CryptoKit and AuthenticationServices only. Does nothing until used.
+        .target(name: "Cloud", dependencies: ["Platform", "CoreModels"]),
         // Settings registry and typed store: the only code that touches UserDefaults. Features read values through it.
         .target(name: "Settings", dependencies: ["CoreModels"]),
         // Saved captures on disk: one folder per capture, pruning by count, age and size. Foundation and ImageIO only. No UI.
@@ -31,23 +33,32 @@ let package = Package(
         .target(name: "Updates"),
         // The tabbed Settings window, generated from the registry.
         .target(name: "SettingsUI", dependencies: ["Settings", "CoreModels", "DesignSystem", "Platform"]),
+        // The Studio video editor's engine: edit timeline maths, building the edited video, export. No UI.
+        .target(name: "StudioEngine", dependencies: ["RecordingEngine", "CoreModels"]),
+        // The Studio window: stage, timeline and inspector.
+        .target(name: "StudioUI", dependencies: ["StudioEngine", "RecordingEngine", "DesignSystem", "Platform"]),
         // Editor document model, image operations, commands (undo/redo). No UI.
         .target(name: "EditorEngine", dependencies: ["CoreModels"]),
         // Editor windows, tabs, canvas, menus (AppKit).
-        .target(name: "EditorUI", dependencies: ["EditorEngine", "CoreModels", "DesignSystem", "Platform", "Settings"]),
+        .target(name: "EditorUI", dependencies: ["EditorEngine", "CoreModels", "DesignSystem", "Platform", "Settings", "Cloud"]),
         // App shell and composition root.
         .executableTarget(
             name: "CaptureDeck",
-            dependencies: ["CoreModels", "CaptureEngine", "Platform", "DesignSystem", "EditorUI", "Settings", "SettingsUI", "RecordingEngine", "RecordingUI", "Updates", "History"]
+            dependencies: ["CoreModels", "CaptureEngine", "Platform", "DesignSystem", "EditorUI", "Settings", "SettingsUI", "RecordingEngine", "RecordingUI", "Updates", "History", "Cloud", "StudioUI"]
         ),
         .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
+        // End-to-end checks that run the real code against stand-in servers and synthetic media. Not part of the app.
+        .testTarget(name: "E2ETests", dependencies: ["Cloud", "Platform", "CoreModels", "CaptureEngine", "EditorEngine", "RecordingEngine", "RecordingUI", "StudioEngine", "StudioUI", "History"]),
+        .testTarget(name: "StudioEngineTests", dependencies: ["StudioEngine", "RecordingEngine"]),
+        .testTarget(name: "StudioUITests", dependencies: ["StudioUI", "StudioEngine", "RecordingEngine"]),
+        .testTarget(name: "CloudTests", dependencies: ["Cloud", "Platform", "CoreModels"]),
         .testTarget(name: "HistoryTests", dependencies: ["History"]),
         .testTarget(name: "CaptureDeckAppTests", dependencies: ["CaptureDeck", "History", "EditorUI", "EditorEngine", "CoreModels", "Settings"]),
         .testTarget(name: "CoreModelsTests", dependencies: ["CoreModels"]),
         .testTarget(name: "DesignSystemTests", dependencies: ["DesignSystem"]),
         .testTarget(name: "CaptureEngineTests", dependencies: ["CaptureEngine", "CoreModels"]),
         .testTarget(name: "SettingsTests", dependencies: ["Settings", "CoreModels"]),
-        .testTarget(name: "EditorUITests", dependencies: ["EditorUI", "EditorEngine", "CoreModels", "History"]),
+        .testTarget(name: "EditorUITests", dependencies: ["EditorUI", "EditorEngine", "CoreModels", "History", "Platform"]),
         .testTarget(name: "EditorEngineTests", dependencies: ["EditorEngine", "CoreModels"]),
         .testTarget(name: "PlatformTests", dependencies: ["Platform", "CoreModels"]),
         .testTarget(name: "RecordingEngineTests", dependencies: ["RecordingEngine"]),

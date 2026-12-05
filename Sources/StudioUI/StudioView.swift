@@ -1,0 +1,291 @@
+import AppKit
+import DesignSystem
+import RecordingEngine
+import StudioEngine
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The Studio window's contents: a top bar, the stage, the transport, the inspector and the timeline.
+struct StudioView: View {
+    @ObservedObject var document: StudioDocument
+    var openFile: () -> Void
+    var export: () -> Void
+    var reveal: (URL) -> Void
+    @State private var dropTargeted = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            Divider()
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    stage
+                    transport
+                }
+                Divider()
+                StudioInspector(document: document, export: export, reveal: reveal)
+                    .frame(width: 300)
+            }
+            Divider()
+            StudioTimelineView(document: document)
+                .padding(.vertical, 8)
+                .background(Color(Theme.surface))
+        }
+        .background(Color(Theme.windowBackground))
+        .overlay { if dropTargeted { dropOverlay } }
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            guard let provider = providers.first else { return false }
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url else { return }
+                Task { @MainActor in document.load(url: url) }
+            }
+            return true
+        }
+        .onAppear { if document.phase == .empty { /* the empty state offers the choices */ } }
+    }
+
+    // MARK: Top bar
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            Button { openFile() } label: { Label("Open Video…", systemImage: "folder") }.help("Open a video to edit (⌘O)")
+            Spacer()
+            HStack(spacing: 8) {
+                Text(document.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                if document.isDemo {
+                    Text("TRY IT").font(.system(size: 9, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(Color(Theme.accent))).foregroundStyle(Color(Theme.textOnAccent))
+                }
+            }
+            Spacer()
+            Button { document.undo() } label: { Image(systemName: "arrow.uturn.backward") }
+                .disabled(!document.canUndo).help("Undo (⌘Z)").accessibilityLabel("Undo")
+            Button { document.redo() } label: { Image(systemName: "arrow.uturn.forward") }
+                .disabled(!document.canRedo).help("Redo (⇧⌘Z)").accessibilityLabel("Redo")
+            Button { export() } label: { Text("Export…").fontWeight(.semibold) }
+                .buttonStyle(.borderedProminent).tint(Color(Theme.accent)).disabled(!document.canExport).help("Save the edited video (⌘E)")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(Color(Theme.surface))
+    }
+
+    // MARK: Stage
+
+    private var stage: some View {
+        ZStack {
+            Color(Theme.canvasBackground)
+            switch document.phase {
+            case .empty: emptyState
+            case .loading: ProgressView("Opening…").controlSize(.regular)
+            case .failed(let why): failure(why)
+            case .ready:
+                if document.mapping.pieces.isEmpty {
+                    message("Everything is cut out", "Press ⌘Z to bring it back, or click a hatched stretch on the timeline.", symbol: "scissors")
+                } else {
+                    StudioPlayerView(player: document.player)
+                        .contentShape(Rectangle())
+                        .onTapGesture { document.togglePlay() }
+                        .overlay(alignment: .topTrailing) { if document.isUpdating { ProgressView().controlSize(.small).padding(10) } }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "film.stack").font(.system(size: 44, weight: .light)).foregroundStyle(Color(Theme.textSecondary))
+            Text("Edit a screen recording").font(.system(size: 20, weight: .semibold))
+            Text("Drop a video here, or open one. Cut out the slow parts, speed things up and export it, all on your Mac.")
+                .font(.system(size: 13)).foregroundStyle(Color(Theme.textSecondary)).multilineTextAlignment(.center).frame(maxWidth: 380)
+            HStack(spacing: 10) {
+                Button { openFile() } label: { Text("Open Video…").frame(minWidth: 110) }.buttonStyle(.borderedProminent).tint(Color(Theme.accent)).controlSize(.large)
+                Button { document.loadDemo() } label: { Text("Try it with a sample").frame(minWidth: 130) }.controlSize(.large)
+            }
+            Text("Nothing is uploaded. Your original file is never changed.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+        }
+        .padding(30)
+    }
+
+    private func failure(_ why: String) -> some View {
+        message("This video could not be opened", why, symbol: "exclamationmark.triangle")
+            .overlay(alignment: .bottom) {
+                HStack { Button("Open Another…") { openFile() }; Button("Try the sample") { document.loadDemo() } }.padding(.bottom, 40)
+            }
+    }
+
+    private func message(_ title: String, _ detail: String, symbol: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 34, weight: .light)).foregroundStyle(Color(Theme.textSecondary))
+            Text(title).font(.system(size: 16, weight: .semibold))
+            Text(detail).font(.system(size: 12)).foregroundStyle(Color(Theme.textSecondary)).multilineTextAlignment(.center).frame(maxWidth: 360)
+        }
+    }
+
+    private var dropOverlay: some View {
+        RoundedRectangle(cornerRadius: 12).strokeBorder(Color(Theme.accent), style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
+            .background(Color(Theme.accent).opacity(0.08)).padding(8).allowsHitTesting(false)
+            .overlay { Text("Drop to open").font(.system(size: 18, weight: .semibold)) }
+    }
+
+    // MARK: Transport
+
+    private var transport: some View {
+        HStack(spacing: 14) {
+            Button { document.step(frames: -1) } label: { Image(systemName: "backward.frame.fill") }.help("Back one frame (←)").accessibilityLabel("Back one frame")
+            Button { document.togglePlay() } label: { Image(systemName: document.isPlaying ? "pause.fill" : "play.fill").frame(width: 18) }
+                .keyboardShortcut(.space, modifiers: []).help("Play or pause (Space)").accessibilityLabel(document.isPlaying ? "Pause" : "Play")
+            Button { document.step(frames: 1) } label: { Image(systemName: "forward.frame.fill") }.help("Forward one frame (→)").accessibilityLabel("Forward one frame")
+            Spacer()
+            Text("\(Timecode.precise(document.editedPlayhead)) / \(Timecode.precise(document.editedDuration))")
+                .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color(Theme.textSecondary))
+            if document.isLoaded, abs(document.editedDuration - document.timeline.sourceDuration) > 0.05 {
+                Text("was \(Timecode.precise(document.timeline.sourceDuration))").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+            }
+        }
+        .buttonStyle(.borderless).disabled(!document.isLoaded)
+        .padding(.horizontal, 14).padding(.vertical, 8).background(Color(Theme.surface))
+    }
+}
+
+// MARK: - Inspector
+
+struct StudioInspector: View {
+    @ObservedObject var document: StudioDocument
+    var export: () -> Void
+    var reveal: (URL) -> Void
+
+    private let speeds: [Double] = [0.25, 0.5, 1, 1.5, 2, 4, 8]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                clipSection
+                trimSection
+                exportSection
+                comingSection
+            }
+            .padding(14)
+        }
+        .background(Color(Theme.surface))
+    }
+
+    private func card<Content: View>(_ title: String, symbol: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(Theme.textSecondary))
+            content()
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(Theme.raisedPanel)))
+    }
+
+    // Clip
+
+    private var clipSection: some View {
+        card("Clip", symbol: "scissors") {
+            if let clip = document.selectedClip ?? document.timeline.clip(at: document.playhead), document.isLoaded {
+                Text("\(Timecode.precise(clip.start)) to \(Timecode.precise(clip.end))  ·  \(String(format: "%.1f", clip.duration)) s")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(Color(Theme.textPrimary))
+                Text(document.selectedClip == nil ? "Showing the clip under the playhead. Click a clip on the timeline to pick it." : "Picked clip")
+                    .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+            } else {
+                Text(document.isLoaded ? "The playhead is in a part that was cut out." : "Open a video to start.")
+                    .font(.system(size: 12)).foregroundStyle(Color(Theme.textSecondary))
+            }
+            HStack {
+                Button { document.split() } label: { Label("Split", systemImage: "scissors") }.help("Split at the playhead (S)")
+                Button(role: .destructive) { document.deleteSelection() } label: { Label("Delete", systemImage: "trash") }.help("Cut this clip out (Delete)")
+            }.disabled(!document.isLoaded)
+            Text("Speed").font(.system(size: 11, weight: .medium)).foregroundStyle(Color(Theme.textSecondary))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                ForEach(speeds, id: \.self) { value in
+                    let on = abs(document.currentSpeed - value) < 0.001
+                    Button { document.setSpeed(value) } label: {
+                        Text(value == value.rounded() ? "\(Int(value))×" : String(format: "%g×", value)).font(.system(size: 12, weight: .medium)).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered).tint(on ? Color(Theme.accent) : nil)
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Color(Theme.accent) : .clear, lineWidth: 1.5))
+                }
+            }.disabled(!document.isLoaded)
+            Text(document.selectedClip == nil ? "Applies to the whole video until you pick a clip." : "Applies to the picked clip.")
+                .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+        }
+    }
+
+    // Trim
+
+    private var trimSection: some View {
+        card("Trim", symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right") {
+            HStack {
+                Button { document.setTrim(start: document.playhead) } label: { Text("Start here") }.help("Start the video at the playhead (I)")
+                Button { document.setTrim(end: document.playhead) } label: { Text("End here") }.help("End the video at the playhead (O)")
+            }.disabled(!document.isLoaded)
+            HStack {
+                Button("Reset trim") { document.resetTrim() }.disabled(!document.isLoaded || document.timeline.trim == TimeSpan(0, document.timeline.sourceDuration))
+                Button("Reset all edits") { document.resetAllEdits() }.disabled(!document.hasEdits)
+            }
+            Text("Or drag the yellow handles on the timeline.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+        }
+    }
+
+    // Export
+
+    private var exportSection: some View {
+        card("Export", symbol: "square.and.arrow.up") {
+            Picker("Format", selection: $document.exportFormat) {
+                ForEach(ExportFormat.allCases, id: \.self) { Text($0.fileExtension.uppercased()).tag($0) }
+            }.pickerStyle(.segmented).labelsHidden()
+            if document.exportFormat != .gif {
+                Picker("Quality", selection: $document.exportQuality) {
+                    ForEach(StudioQuality.allCases, id: \.self) { Text($0.title).tag($0) }
+                }.labelsHidden()
+            } else {
+                Text("GIFs are best for clips under a minute.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+            }
+            if document.isLoaded {
+                Text("Result: \(Timecode.precise(document.editedDuration))" + (document.hasEdits ? " (from \(Timecode.precise(document.timeline.sourceDuration)))" : ""))
+                    .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+            }
+            switch document.exportState {
+            case .idle:
+                Button { export() } label: { Text("Export…").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).tint(Color(Theme.accent)).disabled(!document.canExport)
+            case .working(let value):
+                ProgressView(value: value) { Text("Exporting…").font(.system(size: 11)) }
+                Button("Cancel") { document.cancelExport() }
+            case .done(let url, let bytes):
+                Label("Saved, \(FileSizeText.text(bytes))", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 12))
+                HStack { Button("Show in Finder") { reveal(url) }; Button("Done") { document.dismissExportResult() } }
+            case .failed(let why):
+                Label(why, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+                Button("Try again") { document.dismissExportResult() }
+            }
+        }
+    }
+
+    // Not built yet: said plainly, not faked.
+
+    private var comingSection: some View {
+        card("Coming to Studio", symbol: "sparkles") {
+            ForEach(coming, id: \.0) { item in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: item.1).frame(width: 18).foregroundStyle(Color(Theme.textSecondary))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.0).font(.system(size: 12, weight: .medium))
+                        Text(item.2).font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).fixedSize(horizontal: false, vertical: true)
+                    }
+                }.opacity(0.75)
+            }
+        }
+    }
+
+    private let coming: [(String, String, String)] = [
+        ("Backgrounds and frames", "rectangle.inset.filled", "Gradients, padding, rounded corners and shadow"),
+        ("Pointer and clicks", "cursorarrow.click.2", "Restyle the pointer and click effects after recording"),
+        ("Auto zoom", "plus.magnifyingglass", "Zooms that follow your clicks and typing"),
+        ("Webcam", "web.camera", "A camera bubble you can move and reshape"),
+        ("Captions", "captions.bubble", "On-device captions and an SRT file"),
+        ("Audio", "waveform", "Add music or voice-over, and set each track's volume"),
+    ]
+}

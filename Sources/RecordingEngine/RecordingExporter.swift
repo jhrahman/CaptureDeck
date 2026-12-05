@@ -119,7 +119,11 @@ public enum RecordingExporter {
     }
 
     public static func gif(_ source: URL, to destination: URL, options: GIFOptions, range: CMTimeRange? = nil) async throws {
-        let asset = AVURLAsset(url: source)
+        try await gif(AVURLAsset(url: source), to: destination, options: options, range: range)
+    }
+
+    /// The same, from any asset, such as an edited composition.
+    public static func gif(_ asset: AVAsset, to destination: URL, options: GIFOptions, range: CMTimeRange? = nil) async throws {
         let length = try await asset.load(.duration)
         let span = range ?? CMTimeRange(start: .zero, duration: length)
         guard span.duration.seconds <= GIFOptions.maximumDuration else {

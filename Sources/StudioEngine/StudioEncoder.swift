@@ -1,0 +1,134 @@
+import AVFoundation
+import Foundation
+import RecordingEngine
+
+/// Reads the edited video frame by frame and writes it again at the original's own size, with sound. Used for every edited export, and the
+/// place where effects (background, zoom, pointer) are drawn onto frames later. One serial queue does all the reading and writing.
+final class StudioEncoder: @unchecked Sendable {
+    private let reader: AVAssetReader
+    private let writer: AVAssetWriter
+    private let videoOutput: AVAssetReaderOutput
+    private let audioOutput: AVAssetReaderOutput?
+    private let videoInput: AVAssetWriterInput
+    private let audioInput: AVAssetWriterInput?
+    private let queue = DispatchQueue(label: "capturedeck.studio.encode")
+    private let lock = NSLock()
+    private var stopped = false
+    private let duration: Double
+    private let progress: @Sendable (Double) -> Void
+
+    static func bitrate(width: Int, height: Int, frameRate: Double, quality: StudioQuality) -> Int {
+        let perPixel = quality == .original ? 0.10 : 0.05
+        return Int(min(max(Double(width * height) * frameRate * perPixel, 1_000_000), 40_000_000))
+    }
+
+    init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, progress: @escaping @Sendable (Double) -> Void) async throws {
+        guard let videoTrack = try await composition.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
+        let audioTracks = try await composition.loadTracks(withMediaType: .audio)
+        duration = max(0.001, try await composition.load(.duration).seconds)
+        self.progress = progress
+
+        reader = try AVAssetReader(asset: composition)
+        let layout = AVMutableVideoComposition(propertiesOf: composition)
+        let size = layout.renderSize
+        let rate = max(1, Double(try await videoTrack.load(.nominalFrameRate)))
+        let video = AVAssetReaderVideoCompositionOutput(videoTracks: [videoTrack], videoSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        ])
+        video.videoComposition = layout
+        guard reader.canAdd(video) else { throw StudioError.failed("The edited video could not be read.") }
+        reader.add(video)
+        videoOutput = video
+
+        if audioTracks.isEmpty {
+            audioOutput = nil
+        } else {
+            let audio = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
+            ])
+            audio.audioTimePitchAlgorithm = .spectral                // sped-up speech keeps its pitch
+            guard reader.canAdd(audio) else { throw StudioError.failed("The sound could not be read.") }
+            reader.add(audio)
+            audioOutput = audio
+        }
+
+        try? FileManager.default.removeItem(at: url)
+        writer = try AVAssetWriter(outputURL: url, fileType: container.fileType)
+        writer.shouldOptimizeForNetworkUse = true
+        let width = Int(size.width) & ~1, height = Int(size.height) & ~1          // video sizes must be even
+        videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                                        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: Self.bitrate(width: width, height: height, frameRate: rate, quality: quality),
+                                              AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel, AVVideoMaxKeyFrameIntervalKey: Int(rate * 2)],
+        ])
+        videoInput.expectsMediaDataInRealTime = false
+        guard writer.canAdd(videoInput) else { throw StudioError.failed("The video could not be written.") }
+        writer.add(videoInput)
+        if audioOutput != nil {
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
+                AVEncoderBitRateKey: quality == .original ? 192_000 : 128_000,
+            ])
+            input.expectsMediaDataInRealTime = false
+            guard writer.canAdd(input) else { throw StudioError.failed("The sound could not be written.") }
+            writer.add(input)
+            audioInput = input
+        } else {
+            audioInput = nil
+        }
+    }
+
+    private var isStopped: Bool { lock.withLock { stopped } }
+
+    func cancel() {
+        lock.withLock { stopped = true }
+        reader.cancelReading()
+    }
+
+    func run() async throws {
+        guard reader.startReading() else { throw StudioError.failed(reader.error?.localizedDescription ?? "The edited video could not be read.") }
+        guard writer.startWriting() else { throw StudioError.failed(writer.error?.localizedDescription ?? "The file could not be written.") }
+        writer.startSession(atSourceTime: .zero)
+        async let video: Void = feed(videoOutput, into: videoInput, report: true)
+        async let audio: Void = {
+            if let audioOutput, let audioInput { await feed(audioOutput, into: audioInput, report: false) }
+        }()
+        _ = await (video, audio)
+        if isStopped { writer.cancelWriting(); throw CancellationError() }
+        guard reader.status == .completed else { writer.cancelWriting(); throw StudioError.failed(reader.error?.localizedDescription ?? "The edited video could not be read.") }
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw StudioError.failed(writer.error?.localizedDescription ?? "The file could not be written.") }
+        progress(1)
+    }
+
+    private func feed(_ output: AVAssetReaderOutput, into input: AVAssetWriterInput, report: Bool) async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            let finished = Flag()
+            input.requestMediaDataWhenReady(on: queue) { [self] in
+                while input.isReadyForMoreMediaData {
+                    guard !isStopped, let sample = output.copyNextSampleBuffer() else {
+                        input.markAsFinished()
+                        if finished.set() { done.resume() }
+                        return
+                    }
+                    if report { progress(min(0.999, CMSampleBufferGetPresentationTimeStamp(sample).seconds / duration)) }
+                    if !input.append(sample) {
+                        input.markAsFinished()
+                        if finished.set() { done.resume() }
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        /// True the first time only.
+        func set() -> Bool { lock.withLock { if value { return false }; value = true; return true } }
+    }
+}

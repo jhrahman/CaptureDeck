@@ -124,7 +124,8 @@ The editor is now organized into four tabs (Annotate, Redact, Image and Beautify
 | --- | --- |
 | **Adjust** | Brightness, contrast, saturation, sharpness, presets and Invert, all editable until you save |
 | **Save menu** | PNG, JPEG, TIFF, HEIC, AVIF, searchable PDF, and editable `.deck` projects that open from Finder |
-| **Pin and share** | Pin an image above all windows, drag it out of the editor, share it, or upload it to imgbb |
+| **Pin and share** | Pin an image above all windows, drag it out of the editor, share it, or upload it to imgbb, S3-compatible storage or Google Drive |
+| **Studio** | A video editor in its own window: split, cut, speed up, trim and export MP4, MOV or GIF. Open any video, or try the sample |
 | **More languages** | OCR for Thai, Arabic and Malay, with Arabic and Urdu copied right to left. An optional reader adds Bengali, Hindi, Sinhala, Tamil and exact Urdu |
 | **Automatic updates** | An option in Settings > General. Updates are verified against the release checksum and signature, and installed when the app is idle |
 
@@ -270,7 +271,7 @@ Run `./scripts/setup-dev-signing.sh` once so macOS keeps your permissions betwee
 
 ## Architecture
 
-CaptureDeck is split into twelve small Swift modules so each can be tested in isolation. It is built on ScreenCaptureKit, AVFoundation, Vision, AppKit and SwiftUI, with no third-party packages.
+CaptureDeck is split into small Swift modules so each can be tested in isolation. It is built on ScreenCaptureKit, AVFoundation, Vision, AppKit and SwiftUI, with no third-party packages.
 
 ```mermaid
 flowchart TD
@@ -302,13 +303,15 @@ flowchart TD
 | `CaptureEngine` | Screen grabbing, region picking, scroll stitching |
 | `RecordingEngine` | Capture, audio, movie writing, trimming and export |
 | `RecordingUI` | Floating controls, pointer effects, review and trim |
+| `StudioEngine`, `StudioUI` | The video editor: edit timeline maths, building and exporting the edited video, and the Studio window |
+| `Cloud` | Uploading to S3-compatible storage and Google Drive, file naming. Foundation and CryptoKit only |
 | `EditorEngine` | Document model, shapes, rendering, Adjust, Beautify, Auto-redact, background removal, projects, OCR, code reading, searchable PDF |
 | `EditorUI` | Tabs, canvas, tools and the inspector in AppKit and SwiftUI |
 | `Updates` | Release check, checksum and signature verification, and the safe swap. Foundation only |
 | `Settings`, `SettingsUI` | A single registry of settings, and the window built from it |
 | `Platform`, `DesignSystem`, `CoreModels` | System services, the brand, the editor's colors and dotted canvas, shared types |
 
-Notable engineering details include stitching scroll captures by matching overlapping rows, live blur and pixelate previews while painting, and more than 700 tests, many of which drive the real editor with real mouse and key events, tool by tool, to catch focus and input bugs that unit tests miss.
+Notable engineering details include stitching scroll captures by matching overlapping rows, live blur and pixelate previews while painting, and more than 1,000 tests, many of which drive the real editor with real mouse and key events, tool by tool, to catch focus and input bugs that unit tests miss.
 
 The app is also light on resources: when idle it uses no CPU and about 20 MB of memory, and the editor redraws only the part of the image that changed.
 

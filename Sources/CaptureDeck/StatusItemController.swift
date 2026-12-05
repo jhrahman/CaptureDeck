@@ -7,6 +7,7 @@ import EditorUI
 import History
 import RecordingUI
 import Settings
+import StudioUI
 
 /// Owns the menu bar icon and its menu. The menu is rebuilt whenever a shortcut or the theme changes.
 @MainActor
@@ -118,6 +119,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         historyItem.target = self
         applyShortcut(store.shortcut(SettingID.historyHotkey), to: historyItem)
         menu.addItem(historyItem)
+        let studioItem = NSMenuItem(title: "Studio (Video Editor)…", action: #selector(openStudio), keyEquivalent: "")
+        studioItem.target = self
+        applyShortcut(store.shortcut(SettingID.studioHotkey), to: studioItem)
+        menu.addItem(studioItem)
+        let studioOpen = NSMenuItem(title: "Open Video in Studio…", action: #selector(openVideoInStudio), keyEquivalent: "")
+        studioOpen.target = self
+        menu.addItem(studioOpen)
         menu.addItem(.separator())
 
         let toggle = NSMenuItem(title: "Hide Capture Panel", action: #selector(togglePanel), keyEquivalent: "")
@@ -269,6 +277,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     @objc private func openHistory() { showHistory() }
+    @objc private func openStudio() { StudioController.shared.show() }
+    @objc private func openVideoInStudio() { StudioController.shared.showOpenPanel() }
     @objc private func openImageInEditor() { editor.openDocument(nil) }
     @objc private func editClipboardImage() { editor.pasteAsNewTab(nil) }
     @objc private func showOpenEditors() { editor.showEditors() }

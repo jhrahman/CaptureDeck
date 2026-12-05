@@ -1,3 +1,4 @@
+import Cloud
 import CaptureEngine
 import CoreModels
 import DesignSystem
@@ -101,6 +102,7 @@ enum SettingID {
 
     static let togglePanelHotkey = "hotkey.togglePanel"
     static let historyHotkey = "hotkey.history"
+    static let studioHotkey = "hotkey.studio"
     static let historyEnabled = "history.enabled"
     static let historyKeepEditable = "history.keepEditable"
     static let historyFlatten = "history.flattenRedactions"
@@ -255,6 +257,55 @@ enum AppSettings {
     }
 
     /// Capture history: what is kept, for how long, and how much space it may use.
+    private static func cloudDefinitions() -> [SettingDefinition] {
+        typealias K = CloudSettingKey
+        let formats: [SettingDefinition.Choice] = [.init(K.sameFormat, "Same as saving")] + ImageFileFormat.available.map { .init($0.rawValue, $0.displayName) }
+        return [
+            .init(id: K.destination, section: .cloud, group: "Destination", title: "Upload to",
+                  help: "Where the Upload buttons send pictures. Nothing is ever uploaded unless you press Upload (or turn on automatic upload below).",
+                  defaultValue: .string("none"), control: .choice(CloudDestination.allCases.map { .init($0.rawValue, $0.title) }), order: 0),
+            .init(id: K.autoUpload, section: .cloud, group: "Destination", title: "Upload every new capture automatically",
+                  help: "Sends each screenshot right after it is taken. Off by default.",
+                  defaultValue: .bool(false), control: .toggle, order: 1),
+            .init(id: K.copyLink, section: .cloud, group: "Destination", title: "Copy the link when an upload finishes",
+                  defaultValue: .bool(true), control: .toggle, order: 2),
+            .init(id: K.nameTemplate, section: .cloud, group: "File", title: "File name",
+                  help: "The name on the service, without the extension. {date} {time} {timestamp} {unix} {yyyy} {MM} {dd} {HH} {mm} {ss} {ms} {app} {window} {kind} {random} {uuid}. A / makes folders, such as {yyyy}/{MM}/{app}-{random}. If nothing in the name is unique, a random part is added so a file is never replaced.",
+                  defaultValue: .string(CloudSettings.defaultNameTemplate), control: .text(placeholder: CloudSettings.defaultNameTemplate), order: 0),
+            .init(id: K.format, section: .cloud, group: "File", title: "Upload format",
+                  help: "The picture is converted to this format before it is sent. Your saved copy is not changed.",
+                  defaultValue: .string(K.sameFormat), control: .choice(formats), order: 1),
+            .init(id: K.quality, section: .cloud, group: "File", title: "Quality (JPEG, HEIC, AVIF)",
+                  help: "Applies when a format is chosen above. With “Same as saving”, the saving quality is used.",
+                  defaultValue: .double(0.9), control: .slider(0.3...1.0, step: 0.05), order: 2),
+            .init(id: K.s3Endpoint, section: .cloud, group: "S3-compatible storage", title: "Endpoint",
+                  help: "Amazon S3: https://s3.amazonaws.com. Cloudflare R2: https://<account>.r2.cloudflarestorage.com. MinIO, Spaces and Backblaze B2 give their own address.",
+                  defaultValue: .string(""), control: .text(placeholder: "https://s3.amazonaws.com"), order: 0),
+            .init(id: K.s3Region, section: .cloud, group: "S3-compatible storage", title: "Region",
+                  help: "Leave empty for Cloudflare R2 (it uses “auto”). Otherwise something like us-east-1.",
+                  defaultValue: .string(""), control: .text(placeholder: "auto"), order: 1),
+            .init(id: K.s3Bucket, section: .cloud, group: "S3-compatible storage", title: "Bucket",
+                  defaultValue: .string(""), control: .text(placeholder: "my-screenshots"), order: 2),
+            .init(id: K.s3PublicRead, section: .cloud, group: "S3-compatible storage", title: "Make uploads publicly readable",
+                  help: "Sends the public-read setting so the link opens for anyone. Some services, and buckets that block public access, refuse it.",
+                  defaultValue: .bool(false), control: .toggle, order: 3),
+            .init(id: K.s3PublicURL, section: .cloud, group: "S3-compatible storage", title: "Public address (optional)",
+                  help: "If your files are served from another address, such as a CDN or an R2 public domain, links use it.",
+                  defaultValue: .string(""), control: .text(placeholder: "https://cdn.example.com"), order: 4),
+            .init(id: K.driveFolder, section: .cloud, group: "Google Drive", title: "Folder",
+                  help: "Pictures go into this folder in your Drive. It is created if it does not exist. Leave empty to use the top level.",
+                  defaultValue: .string("CaptureDeck"), control: .text(placeholder: "CaptureDeck"), order: 0),
+            .init(id: K.driveAnyone, section: .cloud, group: "Google Drive", title: "Anyone with the link can view",
+                  help: "Off keeps every upload private to you.",
+                  defaultValue: .bool(false), control: .toggle, order: 1),
+            .init(id: K.driveClientID, section: .cloud, group: "Google Drive", title: "Your own Google client ID (optional)",
+                  help: "Only if you want to sign in through your own Google Cloud project. It ends in .apps.googleusercontent.com.",
+                  defaultValue: .string(""), control: .text(placeholder: "123-abc.apps.googleusercontent.com"), order: 2),
+            .init(id: "cloud.credentials", section: .cloud, group: "Keys and sign-in", title: "Keys and sign-in",
+                  defaultValue: .bool(false), control: .custom("cloudCredentials"), order: 0),
+        ]
+    }
+
     private static func historyDefinitions() -> [SettingDefinition] {
         [
             .init(id: SettingID.historyEnabled, section: .history, group: "History", title: "Keep a history of my captures",
@@ -405,6 +456,9 @@ enum AppSettings {
 
         defs.append(.init(id: SettingID.historyHotkey, section: .hotkeys, group: "History", title: "Show capture history",
                           defaultValue: .shortcut(KeyShortcut(keyCode: 0x04, modifiers: [.control, .shift], keyLabel: "H")), control: .shortcut))
+        defs.append(.init(id: SettingID.studioHotkey, section: .hotkeys, group: "Studio", title: "Open Studio (the video editor)",
+                          defaultValue: .shortcut(KeyShortcut(keyCode: 0x09, modifiers: [.control, .shift], keyLabel: "V")), control: .shortcut))
+        defs += cloudDefinitions()
         defs += historyDefinitions()
 
         defs += recordingDefinitions()

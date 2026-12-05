@@ -1,4 +1,5 @@
 import AppKit
+import Cloud
 import CoreModels
 import EditorEngine
 import EditorUI
@@ -32,6 +33,9 @@ final class HistoryController: ObservableObject {
     let store: HistoryStore
     private let settings: SettingsStore
     private weak var editor: EditorStore?
+    /// Set by the app, so entries can be uploaded.
+    var cloud: CloudUploadService?
+    var canUpload: Bool { cloud?.isEnabled == true }
     /// Goes up whenever the list changed, so an open history window reloads.
     @Published private(set) var revision = 0
     /// The newest entries, for the menu bar menu (which has to be built at once, not after a disk read).
@@ -160,6 +164,15 @@ final class HistoryController: ObservableObject {
             panel.allowedContentTypes = [.png]
             guard panel.runModal() == .OK, let url = panel.url else { return }
             try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    func upload(_ entries: [HistoryEntry]) {
+        for entry in entries {
+            Task {
+                guard let image = await finishedImage(entry) else { return }
+                cloud?.upload(image, context: NamingContext(kind: "screenshot"))
+            }
         }
     }
 

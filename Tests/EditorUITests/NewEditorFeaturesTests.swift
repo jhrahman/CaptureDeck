@@ -2,6 +2,7 @@ import AppKit
 import CoreModels
 import ImageIO
 import EditorEngine
+import Platform
 import Testing
 @testable import EditorUI
 

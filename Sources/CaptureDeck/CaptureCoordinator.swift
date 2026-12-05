@@ -1,5 +1,6 @@
 import AppKit
 import CaptureEngine
+import Cloud
 import CoreModels
 import Platform
 import Settings
@@ -62,6 +63,10 @@ final class CaptureCoordinator {
     private(set) var preview: CapturePreviewController?
     /// Saves each finished capture to the history. Returns the entry's id (nil when history is off).
     var recordHistory: (@MainActor (CapturedImage) -> UUID?)?
+    /// Sends pictures to the cloud when asked to (the preview's Upload button) or after every capture if that is on.
+    var cloud: CloudUploadService?
+    /// The app and window of the latest capture, kept for the file name of an upload made from its preview.
+    private var lastNaming = NamingContext()
 
     init(modes: [any CaptureMode], lastCapture: LastCaptureStore, store: SettingsStore, grabber: any ScreenGrabber = ScreenCaptureKitGrabber(), clipboard: ClipboardManager = ClipboardManager()) {
         self.modes = modes
@@ -75,6 +80,10 @@ final class CaptureCoordinator {
             save: { [weak self] image in
                 guard let self else { return }
                 self.save(image, settings: CaptureSettings(store: self.store))
+            },
+            upload: { [weak self] image, status in
+                guard let self else { return }
+                self.cloud?.upload(image, context: self.lastNaming, status: status)
             }))
     }
 
@@ -125,9 +134,11 @@ final class CaptureCoordinator {
                 do { try clipboard.copy(image) } catch { copyError = error }
             }
             if settings.autoSave { save(image, settings: settings) }
+            lastNaming = cloud?.context(for: image.source) ?? NamingContext()
             // From here on the picture carries its history entry, so edits made in the editor are saved back to it.
             let image = recordHistory?(image).map { image.withHistoryID($0) } ?? image
             if settings.openEditor { openInEditor?(image.withSource(nil)) }
+            if cloud?.autoUploads == true { cloud?.upload(image.withSource(nil), context: lastNaming) }
             if settings.playSound { NSSound(named: NSSound.Name(settings.soundName))?.play() }
             preview?.show(image.withSource(nil))
             if let copyError { throw copyError }

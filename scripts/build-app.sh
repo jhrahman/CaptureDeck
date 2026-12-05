@@ -18,6 +18,12 @@ lipo -create -output "$BIN" \
   "$(swift build -c "$CONFIG" --triple arm64-apple-macosx13.0 --show-bin-path)/CaptureDeck" \
   "$(swift build -c "$CONFIG" --triple x86_64-apple-macosx13.0 --show-bin-path)/CaptureDeck"
 
+# Drop the local symbol names: about 55% of an unstripped release binary, and not needed to run (Xcode does the same for release builds).
+# Set NO_STRIP=1 to keep them, for example to read a crash log. This must happen before signing.
+if [[ "${NO_STRIP:-0}" != "1" ]]; then
+  strip -x "$BIN"
+fi
+
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 mv "$BIN" "$APP/Contents/MacOS/CaptureDeck"

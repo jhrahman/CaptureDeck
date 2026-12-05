@@ -1,4 +1,5 @@
 import AppKit
+import Cloud
 import CoreModels
 import ImageIO
 import Settings
@@ -29,6 +30,8 @@ struct CapturePreviewSettings {
     var pauseOnHover: Bool
     var showButtons: Bool
     var showInfo: Bool
+    /// Whether an upload destination is chosen, so the preview offers an Upload button.
+    var canUpload: Bool
 
     @MainActor init(store: SettingsStore) {
         enabled = store.bool(SettingID.previewEnabled)
@@ -40,6 +43,7 @@ struct CapturePreviewSettings {
         pauseOnHover = store.bool(SettingID.previewPauseOnHover)
         showButtons = store.bool(SettingID.previewButtons)
         showInfo = store.bool(SettingID.previewInfo)
+        canUpload = store.string(CloudSettingKey.destination) != CloudDestination.none.rawValue
     }
 }
 
@@ -48,6 +52,8 @@ struct CapturePreviewActions {
     var edit: (CapturedImage) -> Void
     var copy: (CapturedImage) -> Void
     var save: (CapturedImage) -> Void
+    /// Uploads the picture; the second argument is told short progress text ("Uploading…", "Link copied").
+    var upload: (CapturedImage, @escaping (String) -> Void) -> Void
 }
 
 /// The small floating preview that appears in a corner of the screen after each capture: a flash, the picture flying into the corner,
@@ -92,6 +98,7 @@ final class CapturePreviewController {
         model.onEdit = { [weak self] in guard let self else { return }; self.actions.edit(image); self.dismiss(animated: true) }
         model.onCopy = { [weak self] in self?.actions.copy(image) }
         model.onSave = { [weak self] in self?.actions.save(image) }
+        model.onUpload = { [weak self, weak model] in self?.actions.upload(image) { text in model?.confirm(text) } }
         model.onClose = { [weak self] in self?.dismiss(animated: true) }
         self.model = model
 
@@ -252,6 +259,7 @@ final class PreviewModel: ObservableObject {
     var onEdit: () -> Void = {}
     var onCopy: () -> Void = {}
     var onSave: () -> Void = {}
+    var onUpload: () -> Void = {}
     var onClose: () -> Void = {}
     @Published var confirmation: String?
 
@@ -340,6 +348,7 @@ private struct PreviewCard: View {
                 chip("Edit", "pencil.and.outline") { model.onEdit() }
                 chip("Copy", "doc.on.doc") { model.onCopy(); model.confirm("Copied") }
                 chip("Save", "square.and.arrow.down") { model.onSave(); model.confirm("Saved") }
+                if model.settings.canUpload { chip("Upload", "icloud.and.arrow.up") { model.onUpload() } }
             }
             .transition(.opacity)
         }

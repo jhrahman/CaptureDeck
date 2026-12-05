@@ -1,0 +1,417 @@
+import AVFoundation
+import AppKit
+import Combine
+import RecordingEngine
+import StudioEngine
+
+/// One video open in a Studio window: what is loaded, the edits and their undo history, playback of the edited result, and exporting.
+@MainActor
+final class StudioDocument: ObservableObject {
+    enum Phase: Equatable { case empty, loading, ready, failed(String) }
+    enum ExportState: Equatable { case idle, working(Double), done(URL, Int64), failed(String) }
+
+    @Published private(set) var phase = Phase.empty
+    @Published private(set) var title = "Studio"
+    @Published private(set) var isDemo = false
+    @Published private(set) var timeline = EditTimeline(sourceDuration: 0)
+    @Published private(set) var mapping = TimelineMapping(timeline: EditTimeline(sourceDuration: 0))
+    /// The clip the user picked, as a stretch of the original.
+    @Published var selectedClip: TimeSpan?
+    /// Where the playhead is, in seconds of the ORIGINAL video.
+    @Published private(set) var playhead = 0.0
+    @Published private(set) var isPlaying = false
+    @Published private(set) var thumbnails: [NSImage] = []
+    @Published private(set) var canUndo = false
+    @Published private(set) var canRedo = false
+    @Published private(set) var exportState = ExportState.idle
+    @Published var exportFormat = ExportFormat.mp4
+    @Published var exportQuality = StudioQuality.original
+    /// Set while the edited video is being rebuilt after a timing change.
+    @Published private(set) var isUpdating = false
+
+    let player = AVPlayer()
+    private(set) var sourceURL: URL?
+    private var asset: AVURLAsset?
+    private(set) var frameRate = 30.0
+    private(set) var videoSize = CGSize.zero
+
+    private var undoStack: [EditTimeline] = []
+    private var redoStack: [EditTimeline] = []
+    private let store: StudioProjectStore
+    private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
+    private var rebuild: Task<Bool, Never>?
+    private var thumbnailTask: Task<Void, Never>?
+    private var exportTask: Task<Void, Never>?
+    private let saver = SaveGate()
+    private var loadTask: Task<Void, Never>?
+    private var seeking = false
+    private var pendingSeek: Double?
+
+    init(store: StudioProjectStore = StudioProjectStore()) {
+        self.store = store
+        player.actionAtItemEnd = .pause
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] now in
+            MainActor.assumeIsolated { self?.tick(now) }
+        }
+    }
+
+    // MARK: Loading
+
+    var isLoaded: Bool { phase == .ready }
+    var hasEdits: Bool { !timeline.isUnedited || !timeline.splits.isEmpty }
+
+    /// Opens a video file. Any edits saved for it before come back.
+    func load(url: URL) {
+        loadTask?.cancel()
+        loadTask = Task { await open(url: url, demo: false) }
+    }
+
+    /// Draws the built-in demo clip and opens it, so every control can be tried without a recording.
+    func loadDemo() {
+        loadTask?.cancel()
+        loadTask = Task {
+            phase = .loading
+            do { await open(url: try await DemoClip.ensureCached(), demo: true) } catch { phase = .failed("The demo clip could not be made.") }
+        }
+    }
+
+    private func open(url: URL, demo: Bool) async {
+        phase = .loading
+        resetPlayback()
+        let asset = AVURLAsset(url: url)
+        do {
+            guard try await asset.load(.isPlayable) else { throw StudioError.failed("This file cannot be played.") }
+            guard let video = try await asset.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
+            let length = try await asset.load(.duration).seconds
+            guard length.isFinite, length > 0 else { throw StudioError.failed("This video has no length.") }
+            try Task.checkCancellation()
+            frameRate = max(1, min(120, Double(try await video.load(.nominalFrameRate))))
+            videoSize = try await video.load(.naturalSize)
+            self.asset = asset
+            sourceURL = url
+            isDemo = demo
+            title = demo ? "Sample clip" : url.deletingPathExtension().lastPathComponent
+            undoStack = []; redoStack = []
+            publishHistory()
+            setTimeline(demo ? EditTimeline(sourceDuration: length) : (store.load(for: url, duration: length) ?? EditTimeline(sourceDuration: length)))
+            selectedClip = nil
+            playhead = 0
+            // Ready means it can play: the window shows "Opening…" until the edited video is built.
+            let playable = await updatePlayer(resumePlaying: false)
+            try Task.checkCancellation()
+            if playable { phase = .ready; loadThumbnails(asset) }
+        } catch is CancellationError {
+        } catch {
+            if Task.isCancelled { return }
+            self.asset = nil
+            phase = .failed((error as? LocalizedError)?.errorDescription ?? "This video could not be opened.")
+        }
+    }
+
+    private func resetPlayback() {
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        isPlaying = false
+        thumbnails = []
+        thumbnailTask?.cancel()
+        rebuild?.cancel()
+        exportState = .idle
+    }
+
+    /// Lets go of everything: called when the window closes.
+    func close() {
+        loadTask?.cancel(); rebuild?.cancel(); thumbnailTask?.cancel(); exportTask?.cancel()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver); self.endObserver = nil }
+        if let timeObserver { player.removeTimeObserver(timeObserver); self.timeObserver = nil }
+        persistNow()
+    }
+
+    // MARK: Time
+
+    private func setTimeline(_ new: EditTimeline) {
+        timeline = new
+        mapping = new.mapping
+    }
+
+    /// Length of the edited video.
+    var editedDuration: Double { mapping.duration }
+    /// The playhead on the edited video's own clock.
+    var editedPlayhead: Double { mapping.editedTime(forSource: playhead) }
+
+    private func tick(_ time: CMTime) {
+        guard isLoaded, !seeking, player.rate != 0 else { return }
+        playhead = mapping.sourceTime(forEdited: max(0, time.seconds))
+    }
+
+    // MARK: Playback
+
+    func togglePlay() {
+        guard isLoaded, player.currentItem != nil else { return }
+        if isPlaying { pause(); return }
+        if editedPlayhead >= editedDuration - 0.05 { seek(toSource: mapping.pieces.first?.source.start ?? 0) }
+        else if !mapping.isKept(source: playhead) { seek(toSource: playhead) }       // from inside a cut: start where the video resumes
+        player.play()
+        isPlaying = true
+    }
+
+    func pause() {
+        player.pause()
+        isPlaying = false
+    }
+
+    /// Moves to a moment of the original. If that moment was cut out, the picture shown is where the video resumes.
+    func seek(toSource time: Double) {
+        guard isLoaded else { return }
+        let clamped = min(max(0, time), timeline.sourceDuration)
+        playhead = clamped
+        pendingSeek = mapping.editedTime(forSource: clamped)
+        if !seeking { runSeek() }
+    }
+
+    private func runSeek() {
+        guard let target = pendingSeek else { return }
+        pendingSeek = nil
+        seeking = true
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 90_000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                guard let self else { return }
+                self.seeking = false
+                if self.pendingSeek != nil { self.runSeek() }
+            } }
+        }
+    }
+
+    /// Steps by whole frames of the original (negative goes back).
+    func step(frames: Int) {
+        pause()
+        seek(toSource: playhead + Double(frames) / frameRate)
+    }
+
+    func step(seconds: Double) {
+        pause()
+        seek(toSource: playhead + seconds)
+    }
+
+    // MARK: Editing
+
+    /// Applies one edit as a single undo step. Returns false if it changed nothing.
+    @discardableResult
+    private func edit(_ change: (inout EditTimeline) -> Void) -> Bool {
+        var next = timeline
+        change(&next)
+        guard next != timeline else { return false }
+        undoStack.append(timeline)
+        if undoStack.count > 200 { undoStack.removeFirst() }
+        redoStack = []
+        apply(next)
+        return true
+    }
+
+    private func apply(_ next: EditTimeline) {
+        let timingChanged = next.mapping != mapping
+        setTimeline(next)
+        if let clip = selectedClip, !next.clips.contains(clip) { selectedClip = next.clip(at: clip.start + 0.001) ?? next.clip(at: playhead) }
+        publishHistory()
+        if timingChanged { Task { await updatePlayer(resumePlaying: isPlaying) } }
+        scheduleSave()
+    }
+
+    private func publishHistory() {
+        canUndo = !undoStack.isEmpty
+        canRedo = !redoStack.isEmpty
+    }
+
+    func undo() {
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(timeline)
+        apply(previous)
+    }
+
+    func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(timeline)
+        apply(next)
+    }
+
+    /// Cuts the clip under the playhead in two.
+    func split() {
+        guard isLoaded else { return }
+        let at = playhead
+        if edit({ $0.split(at: at) }) { selectedClip = timeline.clip(at: at + 0.001) }
+    }
+
+    /// Takes the selected clip out, or, if none is selected, the clip under the playhead.
+    func deleteSelection() {
+        guard isLoaded, let clip = selectedClip ?? timeline.clip(at: playhead) else { return }
+        // Never remove the last of the video: say so by doing nothing.
+        guard timeline.keptSpans.reduce(0, { $0 + $1.duration }) - clip.duration > EditTimeline.minimumPiece else { return }
+        let resumeAt = clip.end
+        if edit({ $0.cut(clip) }) {
+            selectedClip = nil
+            seek(toSource: resumeAt)
+        }
+    }
+
+    func restoreCut(at time: Double) {
+        edit { $0.restore(at: time) }
+    }
+
+    /// Plays the selected clip at `factor` times normal speed, or the whole video if no clip is selected.
+    func setSpeed(_ factor: Double) {
+        guard isLoaded else { return }
+        let span = selectedClip ?? timeline.trim
+        edit { $0.setSpeed(factor, over: span) }
+    }
+
+    /// The speed of the selected clip, or of the video under the playhead.
+    var currentSpeed: Double { timeline.speed(at: selectedClip.map { ($0.start + $0.end) / 2 } ?? playhead) }
+
+    func setTrim(start: Double? = nil, end: Double? = nil) {
+        edit { $0.setTrim(TimeSpan(start ?? $0.trim.start, end ?? $0.trim.end)) }
+    }
+
+    func resetTrim() { edit { $0.setTrim(TimeSpan(0, $0.sourceDuration)) } }
+
+    func resetAllEdits() {
+        edit { $0 = EditTimeline(sourceDuration: $0.sourceDuration) }
+        selectedClip = nil
+    }
+
+    // MARK: Player
+
+    /// Rebuilds what plays after a change to the timing. The playhead stays on the same moment of the original.
+    /// Returns false only if the edited video could not be built. A rebuild that was replaced by a newer one is not a failure.
+    @discardableResult
+    private func updatePlayer(resumePlaying: Bool) async -> Bool {
+        rebuild?.cancel()
+        guard let asset else { return false }
+        let timeline = self.timeline
+        let anchor = playhead
+        let task = Task { [weak self] () -> Bool in
+            self?.isUpdating = true
+            defer { self?.isUpdating = false }
+            do {
+                let composition = try await StudioComposition.build(asset: asset, timeline: timeline)
+                try Task.checkCancellation()
+                guard let self else { return false }
+                let item = AVPlayerItem(asset: composition)
+                item.audioTimePitchAlgorithm = .spectral
+                self.player.replaceCurrentItem(with: item)
+                if let endObserver = self.endObserver { NotificationCenter.default.removeObserver(endObserver) }
+                self.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.isPlaying = false }
+                }
+                self.seeking = false
+                self.pendingSeek = nil
+                self.playhead = anchor
+                self.pendingSeek = timeline.mapping.editedTime(forSource: anchor)
+                self.runSeek()
+                if resumePlaying { self.player.play(); self.isPlaying = true } else { self.isPlaying = false }
+                return true
+            } catch StudioError.nothingLeft {
+                self?.player.replaceCurrentItem(with: nil)
+                self?.isPlaying = false
+                return true
+            } catch {
+                // A newer edit replaced this rebuild (AVFoundation may report that with its own error, not CancellationError): not a failure.
+                if Task.isCancelled { return true }
+                self?.phase = .failed((error as? LocalizedError)?.errorDescription ?? "The edited video could not be prepared.")
+                return false
+            }
+        }
+        rebuild = task
+        return await task.value
+    }
+
+    // MARK: Thumbnails
+
+    private func loadThumbnails(_ asset: AVURLAsset) {
+        thumbnailTask?.cancel()
+        let duration = timeline.sourceDuration
+        thumbnailTask = Task { [weak self] in
+            let count = 36
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 240, height: 135)
+            generator.requestedTimeToleranceBefore = CMTime(seconds: duration / Double(count), preferredTimescale: 600)
+            generator.requestedTimeToleranceAfter = generator.requestedTimeToleranceBefore
+            let times = (0..<count).map { CMTime(seconds: duration * (Double($0) + 0.5) / Double(count), preferredTimescale: 600) }
+            var images: [NSImage] = []
+            for await result in generator.images(for: times) {
+                if Task.isCancelled { return }
+                if case .success(_, let image, _) = result { images.append(NSImage(cgImage: image, size: .zero)) }
+                if images.count % 6 == 0 || images.count == count { self?.thumbnails = images }
+            }
+            self?.thumbnails = images
+        }
+    }
+
+    // MARK: Saving the edits
+
+    private func scheduleSave() {
+        guard !isDemo, let url = sourceURL else { return }
+        saver.schedule(timeline, for: url, store: store, after: 0.8)
+    }
+
+    private func persistNow() {
+        guard !isDemo, let url = sourceURL, isLoaded else { return }
+        saver.flush(timeline, for: url, store: store)
+    }
+
+    // MARK: Export
+
+    var suggestedFileName: String {
+        let base = isDemo ? "Studio demo" : (sourceURL?.deletingPathExtension().lastPathComponent ?? "Video")
+        return hasEdits ? "\(base) edited" : base
+    }
+
+    var canExport: Bool { isLoaded && mapping.duration > 0 && !isExporting }
+
+    var isExporting: Bool { if case .working = exportState { true } else { false } }
+
+    func export(to destination: URL) {
+        guard let asset, canExport else { return }
+        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL
+        exportState = .working(0)
+        exportTask = Task { [weak self] in
+            do {
+                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality) { value in
+                    Task { @MainActor in if self?.isExporting == true { self?.exportState = .working(value) } }
+                }
+                self?.exportState = .done(destination, FileSizeText.size(of: destination))
+            } catch is CancellationError {
+                self?.exportState = .idle
+            } catch {
+                self?.exportState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            }
+        }
+    }
+
+    func cancelExport() { exportTask?.cancel() }
+    func dismissExportResult() { if !isExporting { exportState = .idle } }
+}
+
+/// Saves the edits in order. A save that is waiting is dropped the moment a newer one is asked for, and everything runs on one queue,
+/// so an older version can never land on disk after a newer one.
+final class SaveGate: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "capturedeck.studio.save", qos: .utility)
+    private let lock = NSLock()
+    private var generation = 0
+
+    func schedule(_ timeline: EditTimeline, for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
+        let mine = lock.withLock { generation += 1; return generation }
+        queue.asyncAfter(deadline: .now() + delay) { [self] in
+            guard lock.withLock({ generation }) == mine else { return }
+            store.save(timeline, for: url)
+        }
+    }
+
+    /// Saves now, and cancels anything still waiting.
+    func flush(_ timeline: EditTimeline, for url: URL, store: StudioProjectStore) {
+        lock.withLock { generation += 1 }
+        queue.sync { store.save(timeline, for: url) }
+    }
+}

@@ -1,4 +1,5 @@
 import AppKit
+import Cloud
 import CoreModels
 import DesignSystem
 import EditorEngine
@@ -6,34 +7,6 @@ import Foundation
 import Platform
 import Security
 import SwiftUI
-
-// MARK: - Keychain
-
-/// Secrets (an upload service's API key) live in the Keychain, never in settings files or projects.
-enum Keychain {
-    private static let service = "app.capturedeck.editor"
-
-    static func read(_ account: String) -> String? {
-        let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
-                                      kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    @discardableResult
-    static func write(_ value: String, account: String) -> Bool {
-        delete(account)
-        let attributes: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
-                                           kSecValueData: Data(value.utf8)]
-        return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
-    }
-
-    static func delete(_ account: String) {
-        let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account]
-        SecItemDelete(query as CFDictionary)
-    }
-}
 
 // MARK: - imgbb
 
@@ -237,6 +210,11 @@ final class ExportModel: ObservableObject {
     @Published var keyText = ""
     @Published var expiration = 0
     @Published var showImgbb = false
+    @Published var showCloud = false
+    /// The Cloud Upload settings as they are right now. Set by the window.
+    var cloud: () -> CloudSettings = { CloudSettings() }
+    var copyLinkAfterUpload: () -> Bool = { true }
+    var onOpenSettings: (() -> Void)?
 
     enum UploadState: Equatable { case idle, working, done(UploadResult), failed(String) }
 
@@ -291,6 +269,31 @@ final class ExportModel: ObservableObject {
     }
 
     func forgetKey() { Keychain.delete(ImgbbUploader.keyAccount); hasKey = false; uploadState = .idle }
+
+    /// The destination chosen in Settings > Cloud Upload, or nil when none is.
+    var cloudDestination: CloudDestination? { let d = cloud().destination; return d == .none ? nil : d }
+
+    /// What will be sent, in words: "PNG" or "JPEG at 80%".
+    var cloudFormatText: String {
+        let (f, q) = CloudUploader.resolvedFormat(settings: cloud(), saveFormat: format, saveQuality: quality(for: format))
+        return f.isLossy ? "\(f.displayName) at \(Int(q * 100))%" : f.displayName
+    }
+
+    /// Uploads to the chosen destination in the chosen format. Encoding and sending happen off the main thread.
+    func uploadToCloud() {
+        guard uploadState != .working else { return }
+        uploadState = .working
+        let image = snapshot()
+        let settings = cloud().withSavedSecrets()
+        let saveFormat = format, saveQuality = quality(for: format)
+        Task {
+            do {
+                let link = try await CloudUploader.upload(image, settings: settings, saveFormat: saveFormat, saveQuality: saveQuality)
+                uploadState = .done(UploadResult(url: link.url, deleteURL: link.deleteURL))
+                if copyLinkAfterUpload() { onCopyLink?(link.url) }
+            } catch let error as CloudError { uploadState = .failed(error.message) } catch { uploadState = .failed("The upload failed.") }
+        }
+    }
 
     func upload() {
         guard uploadState != .working else { return }
@@ -381,7 +384,7 @@ struct ShareMenuView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if model.showImgbb { imgbb } else { menu }
+            if model.showImgbb { imgbb } else if model.showCloud { cloudView } else { menu }
         }
         .padding(8).frame(width: 300).tint(Color(editor: EditorTheme.accent))
     }
@@ -399,9 +402,33 @@ struct ShareMenuView: View {
         row("Show in Finder", enabled: model.currentFileURL() != nil) { close(); model.onReveal?() }
         row("Copy file path", enabled: model.currentFileURL() != nil) { close(); model.onCopyPath?() }
         Divider().padding(.vertical, 2)
+        if let destination = model.cloudDestination {
+            row("Upload to \(destination.title)…") { model.uploadState = .idle; model.showCloud = true }
+        } else {
+            row("Set up cloud upload…", "Drive or S3") { close(); model.onOpenSettings?() }
+        }
         row("Upload to imgbb…", model.hasKey ? nil : "Needs your key") { model.showImgbb = true }
         Text("Uploads only happen when you press Upload. Save the picture first to use Finder actions.").font(.system(size: 11))
             .foregroundStyle(Color(editor: EditorTheme.muted)).padding(.horizontal, 10).padding(.vertical, 4)
+    }
+
+    @ViewBuilder private var cloudView: some View {
+        Button { model.showCloud = false; model.uploadState = .idle } label: { Label("Back", systemImage: "chevron.left").font(.system(size: 12)) }.buttonStyle(.link).padding(.horizontal, 6)
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Upload to \(model.cloudDestination?.title ?? "the cloud")").font(.system(size: 14, weight: .semibold))
+            Text("Sent as \(model.cloudFormatText). Change the format and file name in Settings > Cloud Upload.").font(.system(size: 12))
+                .foregroundStyle(Color(editor: EditorTheme.muted)).fixedSize(horizontal: false, vertical: true)
+            switch model.uploadState {
+            case .idle: Button("Upload") { model.uploadToCloud() }.buttonStyle(.borderedProminent)
+            case .working: HStack { ProgressView().controlSize(.small); Text("Uploading…").font(.system(size: 12)) }
+            case .failed(let why): Text(why).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                Button("Try again") { model.uploadToCloud() }
+            case .done(let result):
+                Text(result.url.absoluteString).font(.system(size: 12)).textSelection(.enabled).lineLimit(2)
+                HStack { Button("Copy link") { model.onCopyLink?(result.url) }.buttonStyle(.borderedProminent)
+                         Button("Open") { NSWorkspace.shared.open(result.url) } }
+            }
+        }.padding(10)
     }
 
     @ViewBuilder private var imgbb: some View {

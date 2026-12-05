@@ -171,6 +171,7 @@ struct HistoryView: View {
         Button("Copy Image") { controller.copy(entry) }
         Button("Save As…") { controller.saveAs(entry) }
         Button("Show in Finder") { controller.reveal(entry) }
+        if controller.canUpload { Button(targets.count > 1 ? "Upload \(targets.count) Captures" : "Upload") { controller.upload(targets) } }
         Divider()
         Button(targets.count > 1 ? "Delete \(targets.count) Captures" : "Delete", role: .destructive) { controller.delete(targets) }
     }

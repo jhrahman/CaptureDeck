@@ -1,0 +1,59 @@
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+@testable import StudioUI
+
+/// Draws the real Studio screens offscreen. Saved as pictures when STUDIO_SHOTS names a folder, so they can be looked at.
+@MainActor
+struct StudioScreenTests {
+    private func render(_ document: StudioDocument, name: String, dark: Bool = true) throws -> NSBitmapImageRep {
+        let view = StudioView(document: document, openFile: {}, export: {}, reveal: { _ in })
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(x: 0, y: 0, width: 1240, height: 780)
+        host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        if let folder = ProcessInfo.processInfo.environment["STUDIO_SHOTS"], let png = rep.representation(using: .png, properties: [:]) {
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            try? png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+        }
+        return rep
+    }
+
+    /// How many different colours the picture holds, roughly: a blank or crashed view has almost none.
+    private func variety(_ rep: NSBitmapImageRep) -> Int {
+        var seen = Set<UInt32>()
+        for y in stride(from: 0, to: rep.pixelsHigh, by: 7) { for x in stride(from: 0, to: rep.pixelsWide, by: 7) {
+            if let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) {
+                seen.insert(UInt32(c.redComponent * 31) << 10 | UInt32(c.greenComponent * 31) << 5 | UInt32(c.blueComponent * 31))
+            }
+        } }
+        return seen.count
+    }
+
+    @Test func theEmptyWindowShowsTheWelcomeInBothAppearances() throws {
+        let document = StudioDocument()
+        #expect(variety(try render(document, name: "1-empty-dark")) > 8)
+        #expect(variety(try render(document, name: "1-empty-light", dark: false)) > 8)
+    }
+
+    @Test func theDemoClipOpensAsTryItWithPicturesOnTheTimeline() async throws {
+        let document = StudioDocument()
+        document.loadDemo()
+        #expect(await waitUntil(120) { document.isLoaded })
+        #expect(document.isDemo && document.title == "Sample clip")
+        #expect(await waitUntil { document.thumbnails.count == 36 })
+        #expect(variety(try render(document, name: "2-demo")) > 40)
+        // Edit it like a user would, then look again.
+        document.seek(toSource: 2); document.split(); document.seek(toSource: 3.5); document.split()
+        document.selectedClip = document.timeline.clip(at: 2.7); document.deleteSelection()
+        document.selectedClip = document.timeline.clip(at: 5); document.setSpeed(2)
+        document.seek(toSource: 1)
+        #expect(variety(try render(document, name: "3-demo-edited")) > 40)
+        document.close()
+    }
+}

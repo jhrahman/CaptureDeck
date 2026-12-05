@@ -8,6 +8,7 @@ import History
 import Platform
 import Settings
 import SettingsUI
+import StudioUI
 import SwiftUI
 import Updates
 
@@ -24,12 +25,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var historyWindow: HistoryWindowController!
     private var settingsWindow: SettingsWindowController!
     private var updates: UpdateController?
+    private var cloud: CloudUploadService!
     private var statusItem: StatusItemController!
     private var subscriptions = Set<AnyCancellable>()
 
     /// Double-clicking a picture or an editable project (.deck) in Finder, or dropping one on the app, opens it in the editor.
     func application(_ application: NSApplication, open urls: [URL]) {
-        editor.open(urls: urls)
+        // Videos open in Studio; pictures and projects open in the editor, as before.
+        let videos = urls.filter(StudioController.canOpen)
+        for video in videos { StudioController.shared.show(url: video) }
+        let others = urls.filter { !StudioController.canOpen($0) }
+        if !others.isEmpty { editor.open(urls: others) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -54,11 +60,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         store = SettingsStore(registry: AppSettings.registry(modes: modes))
         coordinator = CaptureCoordinator(modes: modes, lastCapture: lastCapture, store: store)
+        cloud = CloudUploadService(store: store)
+        coordinator.cloud = cloud
         coordinator.textDelivery = TextCaptureDelivery(store: store)
         recording = RecordingCoordinator(store: store, selector: overlay)
         recording.isScreenshotRunning = { [weak coordinator] in coordinator?.isCapturing ?? false }
         // Updates: needs the editor and recording to know when nothing would be lost by restarting, so it is made after them.
-        settingsWindow = SettingsWindowController(store: store, customControls: ["updates": { [weak self] in self?.updates?.settingsRow() ?? AnyView(EmptyView()) }])
+        settingsWindow = SettingsWindowController(store: store, customControls: [
+            "updates": { [weak self] in self?.updates?.settingsRow() ?? AnyView(EmptyView()) },
+            "cloudCredentials": { [weak self] in self.map { AnyView(CloudCredentialsView(store: $0.store)) } ?? AnyView(EmptyView()) },
+        ])
         editor = EditorStore(settings: store)
         updates = UpdateController(store: store, canRestartNow: { [weak self] in
             guard let self else { return false }
@@ -68,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
         editor.openSettings = { [weak self] in self?.settingsWindow.show() }
         history = HistoryController(settings: store, editor: editor)
+        history.cloud = cloud
         historyWindow = HistoryWindowController(controller: history)
         coordinator.recordHistory = { [history] image in history?.record(image) }
         editor.documentWillClose = { [history] document in history?.documentWillClose(document) }
@@ -120,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         hotkeys.bind(settingID: SettingID.togglePanelHotkey) { [panel] in panel?.toggle() }
         hotkeys.bind(settingID: SettingID.historyHotkey) { [historyWindow] in historyWindow?.show() }
+        hotkeys.bind(settingID: SettingID.studioHotkey) { StudioController.shared.show() }
         hotkeys.start()
 
         updates?.start()

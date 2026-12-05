@@ -490,6 +490,16 @@ In **Settings > General > Updates**, **Update CaptureDeck automatically** (off u
 
 Only a standard web request goes to GitHub: no information about you is sent. Because release builds are signed ad hoc, macOS may ask you to allow Screen Recording again after an update.
 
+### Upload to the cloud
+
+Send a picture to your own storage and copy the link. Choose where in **Settings → Cloud Upload**: **S3-compatible storage** (Amazon S3, Cloudflare R2, MinIO and others) or **Google Drive**.
+
+1. **S3:** enter the endpoint, bucket and (if needed) region, then save your access key and secret key. They are kept in your Keychain. Press **Test connection**, which writes and removes a tiny file, to check everything is right.
+2. **Google Drive:** press **Sign in with Google**. CaptureDeck can only see files it creates itself, in a folder you name. This needs a Google client ID: if the button says one is needed, paste yours in the Drive section of the same page.
+3. Press **Upload** on the capture preview, in the editor's **Share** menu (**Upload to…**), or in the history menu. The link is copied, and clicking the message opens it.
+
+The file name is a template, such as `{yyyy}/{MM}/{dd}/{app}-{random}` (a `/` makes folders), and you can upload in a different format from the one you save in. If a name could repeat, a random part is added, so an upload never replaces an earlier file. Automatic upload after every capture is available and **off** by default.
+
 ### Capture history
 
 CaptureDeck keeps your screenshots so you do not have to save each one.
@@ -629,6 +639,17 @@ Standard video compression is not mathematically lossless, even when it looks sh
 | **GIF** | Short, silent clips, 90 seconds or less |
 
 ProRes recordings can be saved as MOV or GIF.
+
+### Edit it further in Studio
+
+For more than a trim, open the video in **Studio**: menu bar → **Studio (Video Editor)…**, or `⌃⇧V`. Choose **Open Video…**, drop a file on the window, or press **Try it with a sample** to explore first.
+
+- **Split** at the playhead (`S`), **delete** a clip (`Delete`) so later footage closes the gap, and set a **speed** from 0.25× to 10× for a clip or the whole video.
+- Drag the yellow handles, or use `I` and `O`, to trim. A hatched stretch on the timeline is something you cut out; click it to put it back.
+- `Space` plays, `←` and `→` step a frame, `⌘Z` undoes, `⌘E` exports. Export as **MP4**, **MOV** or **GIF**.
+- Your original file is never changed, and your edits are remembered for that video.
+
+A recording you have just made still opens in the review window; saved recordings can be opened in Studio from the menu.
 
 ### Check the size, then save
 
