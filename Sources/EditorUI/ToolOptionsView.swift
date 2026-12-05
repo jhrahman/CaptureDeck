@@ -136,7 +136,7 @@ struct ToolOptionsView: View {
 
     /// What the active tool adds to the bar: a status line and a button (Hide Text).
     @ViewBuilder private var toolExtras: some View {
-        if model.isMeasureTool && model.selectionCount == 0 { measureControls }
+        if model.isMeasureTool { measureControls }
         if let button = model.toolButton { actionButton(button.symbol, button.title) { model.onAction?(.toolButton) } }
         if let status = model.toolStatus { Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
     }

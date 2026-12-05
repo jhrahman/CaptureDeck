@@ -315,11 +315,14 @@ public final class EditorDocument: ObservableObject, Identifiable {
         return setBeautify(current)
     }
 
-    /// Sets what a pixel stands for. Measurements already drawn follow it, as part of the same step.
+    /// Sets what a pixel stands for in the measurements drawn from now on. Measurements already on the picture keep their own unit,
+    /// except the selected ones (or those in `ids`), which follow it as part of the same step.
     @discardableResult
-    public func setMeasurementScale(_ new: MeasurementScale) -> Bool {
-        guard new != measurementScale else { return false }
-        return perform(SetMeasurementScaleCommand(new: new))
+    public func setMeasurementScale(_ new: MeasurementScale, updating ids: [UUID]? = nil, changesDefault: Bool = true) -> Bool {
+        let targets = Set(ids ?? selectedAnnotationIDs)
+        let changesShapes = annotations.contains { targets.contains($0.id) && ($0.shape as? MeasureShape)?.scale != new && $0.shape is MeasureShape }
+        guard (changesDefault && new != measurementScale) || changesShapes else { return false }
+        return perform(SetMeasurementScaleCommand(new: new, targets: targets, changesDefault: changesDefault))
     }
 
     // Used by commands (and image operations).

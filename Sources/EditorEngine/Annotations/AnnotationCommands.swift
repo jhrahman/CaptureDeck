@@ -127,20 +127,23 @@ final class SetValueCommand<Value>: EditorCommand {
     func revert(on document: EditorDocument) { set(document, old) }
 }
 
-/// Sets the measuring scale, and rewrites the label of every measurement on the picture to match; undo restores both.
+/// Sets the measuring scale, and rewrites the label of the targeted measurements to match; undo restores both.
 @MainActor
 final class SetMeasurementScaleCommand: EditorCommand {
     let name = "Set Scale"
     private let new: MeasurementScale
     private var old = MeasurementScale.pixels
+    private let targets: Set<UUID>
     private var before: [Annotation] = []
 
-    init(new: MeasurementScale) { self.new = new }
+    private let changesDefault: Bool
+
+    init(new: MeasurementScale, targets: Set<UUID>, changesDefault: Bool = true) { (self.new, self.targets, self.changesDefault) = (new, targets, changesDefault) }
 
     func apply(to document: EditorDocument) -> Bool {
         old = document.measurementScale
-        before = document.annotations.filter { $0.shape is MeasureShape }
-        document.applyMeasurementScale(new)
+        before = document.annotations.filter { $0.shape is MeasureShape && targets.contains($0.id) }
+        if changesDefault { document.applyMeasurementScale(new) }
         document.replaceAnnotations(before.map { annotation in
             var shape = annotation.shape as! MeasureShape
             shape.scale = new
@@ -150,7 +153,7 @@ final class SetMeasurementScaleCommand: EditorCommand {
     }
 
     func revert(on document: EditorDocument) {
-        document.applyMeasurementScale(old)
+        if changesDefault { document.applyMeasurementScale(old) }
         document.replaceAnnotations(before)
     }
 }

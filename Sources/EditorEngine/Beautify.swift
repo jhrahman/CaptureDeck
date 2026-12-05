@@ -149,11 +149,16 @@ public struct BeautifyStyle: Codable, Equatable, Sendable {
         ("Soft", hex("#CFE8F1"), hex("#EAF5F9")), ("Ocean", hex("#1D87A9"), hex("#0B3C52")), ("Sunset", hex("#FF8A5B"), hex("#D6336C")),
         ("Violet", hex("#7B61FF"), hex("#2B1B6B")), ("Mono", hex("#3A424B"), hex("#14181C")), ("Mint", hex("#9BE3C3"), hex("#2FBF71")),
         ("Sand", hex("#F6D9A8"), hex("#E8A87C")), ("Night", hex("#0F2027"), hex("#2C5364")),
+        ("Peach", hex("#FFE0C2"), hex("#FF9E9E")), ("Candy", hex("#FF6FD8"), hex("#3813C2")), ("Lime", hex("#D4FC79"), hex("#38A169")),
+        ("Aurora", hex("#00C9A7"), hex("#845EC2")), ("Fire", hex("#F9D423"), hex("#E5383B")), ("Slate", hex("#D7DEE5"), hex("#8796A5")),
+        ("Berry", hex("#C33764"), hex("#1D2671")), ("Sky", hex("#56CCF2"), hex("#2F80ED")),
     ]
 
     public static let solids: [(name: String, color: RGBAColor)] = [
         ("White", hex("#FFFFFF")), ("Paper", hex("#F4F1EA")), ("Mist", hex("#DCE6EC")), ("Teal", hex("#1D87A9")),
         ("Ink", hex("#14181C")), ("Rose", hex("#F4C7D3")),
+        ("Slate", hex("#3A424B")), ("Sky", hex("#BFE3F5")), ("Mint", hex("#CDEFDD")), ("Butter", hex("#FFF1B8")),
+        ("Peach", hex("#FFD8C2")), ("Lilac", hex("#DCD3FF")), ("Navy", hex("#0B1F3A")), ("Forest", hex("#1F4D3A")),
     ]
 
     public static let wallpapers: [(name: String, base: RGBAColor, blobs: [BeautifyBackground.Blob])] = [
@@ -163,6 +168,10 @@ public struct BeautifyStyle: Codable, Equatable, Sendable {
         ("Dune", hex("#B86B4B"), [.init(x: 0.3, y: 0.25, color: hex("#FFF1D0")), .init(x: 0.8, y: 0.8, color: hex("#E8A87C"))]),
         ("Glacier", hex("#3E8FB0"), [.init(x: 0.2, y: 0.3, color: hex("#FFFFFF")), .init(x: 0.8, y: 0.7, color: hex("#8FD3E8"))]),
         ("Ember", hex("#2A0E10"), [.init(x: 0.75, y: 0.25, color: hex("#FFB020")), .init(x: 0.2, y: 0.8, color: hex("#E5383B"))]),
+        ("Meadow", hex("#12372A"), [.init(x: 0.25, y: 0.3, color: hex("#B7E4C7")), .init(x: 0.8, y: 0.75, color: hex("#52B788"))]),
+        ("Candy", hex("#2D1E5F"), [.init(x: 0.2, y: 0.75, color: hex("#FF6FB5")), .init(x: 0.85, y: 0.2, color: hex("#6EC6FF"))]),
+        ("Cotton", hex("#F6E6F5"), [.init(x: 0.2, y: 0.25, color: hex("#FFC8DD")), .init(x: 0.8, y: 0.8, color: hex("#BDE0FE"))]),
+        ("Midnight", hex("#050B1A"), [.init(x: 0.3, y: 0.3, color: hex("#3A0CA3")), .init(x: 0.8, y: 0.7, color: hex("#4361EE"))]),
     ]
 
     private static func gradient(_ index: Int, padding: Double, radius: Double, shadow: BeautifyShadow, frame: BeautifyFrame) -> BeautifyStyle {

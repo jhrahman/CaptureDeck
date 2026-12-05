@@ -193,7 +193,7 @@ final class CutoutTool: EditorTool {
     }
 
     func mouseUp(at point: CGPoint, context: ToolContext) {
-        if painting { painting = false } else if !editing { pointer.mouseUp(at: point, context: context) }
+        if painting { painting = false; model?.endStroke() } else if !editing { pointer.mouseUp(at: point, context: context) }
     }
 
     func keyDown(_ event: NSEvent, context: ToolContext) -> Bool {
@@ -201,7 +201,7 @@ final class CutoutTool: EditorTool {
         return pointer.keyDown(event, context: context)
     }
 
-    func deactivate() { pointer.deactivate(); painting = false; if editing { model?.cancel() } }
+    func deactivate() { pointer.deactivate(); painting = false; if editing, model?.isPicking != true { model?.cancel() } }
 }
 
 // MARK: - Auto-redact

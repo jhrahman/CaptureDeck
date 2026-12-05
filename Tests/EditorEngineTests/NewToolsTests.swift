@@ -152,6 +152,19 @@ private func px(_ image: CGImage, _ x: Int, _ y: Int) -> [Int] {
     }
 }
 
+@MainActor struct MeasureUnitScopeTests {
+    @Test func changingTheUnitLeavesUnselectedMeasurementsAlone() {
+        let doc = EditorDocument(original: CapturedImage(cgImage: blank(100, 100), scale: 1), title: "t")
+        doc.addAnnotation(Annotation(shape: MeasureShape(start: .zero, end: CGPoint(x: 100, y: 0)), style: .default))
+        doc.clearAnnotationSelection()
+        doc.setMeasurementScale(MeasurementScale(unit: .cm, unitsPerPixel: 0.1))
+        #expect((doc.annotations[0].shape as? MeasureShape)?.label == "100 px")
+        doc.selectAnnotations([doc.annotations[0].id])
+        doc.setMeasurementScale(MeasurementScale(unit: .mm, unitsPerPixel: 1))
+        #expect((doc.annotations[0].shape as? MeasureShape)?.label == "100 mm")
+    }
+}
+
 @MainActor struct AdjustAndBeautifyTests {
     @Test func noAdjustmentReturnsTheSamePicture() {
         let image = blank()

@@ -178,8 +178,12 @@ struct SecondaryButton: View {
     }
 }
 
-private func gradientFill(_ from: RGBAColor, _ to: RGBAColor) -> LinearGradient {
-    LinearGradient(colors: [swiftUIColor(from), swiftUIColor(to)], startPoint: .topLeading, endPoint: .bottomTrailing)
+/// A swatch gradient drawn along the same CSS-style angle the export uses (0° up, 90° right), so swatches preview the current angle.
+private func gradientFill(_ from: RGBAColor, _ to: RGBAColor, angle: Double = 135) -> LinearGradient {
+    let r = angle * .pi / 180
+    let dx = sin(r) / 2, dy = -cos(r) / 2
+    return LinearGradient(colors: [swiftUIColor(from), swiftUIColor(to)],
+                          startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy), endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy))
 }
 
 private struct SwatchButton<Fill: ShapeStyle>: View {
@@ -196,6 +200,54 @@ private struct SwatchButton<Fill: ShapeStyle>: View {
         }
         .buttonStyle(.plain).help(name).accessibilityLabel(name)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
+/// The Picture background: an upload placeholder (click or drop an image), or the chosen picture with Replace and Remove.
+private struct PictureDropZone: View {
+    @ObservedObject var model: BeautifyModel
+    @State private var targeted = false
+
+    var body: some View {
+        if let data = model.pictureData, let image = NSImage(data: data) {
+            VStack(alignment: .leading, spacing: 10) {
+                Image(nsImage: image).resizable().scaledToFill().frame(height: 110).frame(maxWidth: .infinity).clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(editor: EditorTheme.border)))
+                HStack(spacing: 8) {
+                    SecondaryButton(title: "Replace…", icon: "arrow.triangle.2.circlepath") { model.onChoosePicture?() }
+                    SecondaryButton(title: "Remove", icon: "trash") { model.removePicture() }
+                }
+            }
+            .onDrop(of: [.fileURL], isTargeted: $targeted, perform: drop)
+        } else {
+            Button { model.onChoosePicture?() } label: {
+                VStack(spacing: 8) {
+                    Image(systemName: "photo.badge.arrow.down").font(.system(size: 26, weight: .light))
+                    Text("Upload a picture").font(.system(size: 14, weight: .semibold))
+                    Text("Click to browse, or drop an image here").font(.system(size: 12)).foregroundStyle(Color(editor: EditorTheme.muted))
+                    Text("PNG, JPEG, HEIC").font(.system(size: 11)).foregroundStyle(Color(editor: EditorTheme.muted).opacity(0.7))
+                }
+                .foregroundStyle(Color(editor: targeted ? EditorTheme.accentText : EditorTheme.text))
+                .frame(maxWidth: .infinity).frame(height: 140)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(editor: targeted ? EditorTheme.selection : EditorTheme.panelRaised)))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color(editor: targeted ? EditorTheme.accent : EditorTheme.border), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .onDrop(of: [.fileURL], isTargeted: $targeted, perform: drop)
+            .accessibilityLabel("Upload a picture for the background")
+        }
+    }
+
+    private func drop(_ providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else { return false }
+        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+            guard let url, UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true else { return }
+            DispatchQueue.main.async { model.onPictureURL?(url) }
+        }
+        return true
     }
 }
 
@@ -231,6 +283,58 @@ struct BeautifyPanel: View {
 
     private func isSelected(_ background: BeautifyBackground) -> Bool { model.style.background == background }
 
+    private var gradientColors: (from: RGBAColor, to: RGBAColor)? {
+        if case .gradient(let from, let to) = model.style.background { return (from, to) }
+        return nil
+    }
+
+    /// Two colour wells with a swap button, a live preview strip, and the angle.
+    @ViewBuilder private var gradientEditor: some View {
+        if let colors = gradientColors {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    colorWell("From", colors.from) { c in model.editSettling { if case .gradient(_, let to) = $0.background { $0.background = .gradient(from: c, to: to) } } }
+                    Button {
+                        model.edit { if case .gradient(let f, let t) = $0.background { $0.background = .gradient(from: t, to: f) } }; model.commit()
+                    } label: { Image(systemName: "arrow.left.arrow.right").font(.system(size: 12, weight: .semibold)) }
+                        .buttonStyle(.bordered).controlSize(.small).help("Swap the two colors").accessibilityLabel("Swap colors")
+                    colorWell("To", colors.to) { c in model.editSettling { if case .gradient(let from, _) = $0.background { $0.background = .gradient(from: from, to: c) } } }
+                }
+                SliderRow(title: "Angle", value: Int(model.style.angle), range: 0...360, unit: "°",
+                          onEdit: { v in model.edit { $0.angle = Double(v) } }, onCommit: model.commit)
+                FlowRow(spacing: 6) {
+                    ForEach([(0, "arrow.up"), (45, "arrow.up.right"), (90, "arrow.right"), (135, "arrow.down.right"),
+                             (180, "arrow.down"), (225, "arrow.down.left"), (270, "arrow.left"), (315, "arrow.up.left")], id: \.0) { angle, symbol in
+                        Button { model.edit { $0.angle = Double(angle) }; model.commit() } label: {
+                            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Color(editor: Int(model.style.angle) == angle ? EditorTheme.accentText : EditorTheme.muted))
+                                .frame(width: 30, height: 28)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color(editor: Int(model.style.angle) == angle ? EditorTheme.selection : EditorTheme.panelRaised)))
+                        }.buttonStyle(.plain).help("\(angle)°").accessibilityLabel("Angle \(angle) degrees")
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var colorEditor: some View {
+        if case .solid(let color) = model.style.background {
+            HStack(spacing: 10) {
+                colorWell("Custom", color) { c in model.editSettling { $0.background = .solid(c) } }
+                Text(color.hex.prefix(7)).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color(editor: EditorTheme.muted))
+                Spacer()
+            }
+        }
+    }
+
+    private func colorWell(_ title: String, _ color: RGBAColor, _ set: @escaping (RGBAColor) -> Void) -> some View {
+        HStack(spacing: 6) {
+            ColorPicker("", selection: Binding(get: { swiftUIColor(color) }, set: { set(rgba($0)) }), supportsOpacity: false).labelsHidden()
+            Text(title).font(.system(size: 12)).foregroundStyle(Color(editor: EditorTheme.muted))
+        }
+    }
+
     var body: some View {
         PanelHeader(title: "Beautify", detail: "Make it ready to share. It is added when you copy or save; your original stays untouched.")
 
@@ -250,14 +354,16 @@ struct BeautifyPanel: View {
             }
             switch model.kind {
             case .gradient:
+                gradientEditor
                 FlowRow(spacing: 8) {
                     ForEach(Array(BeautifyStyle.gradients.enumerated()), id: \.offset) { _, g in
-                        SwatchButton(name: g.name, fill: gradientFill(g.from, g.to), selected: isSelected(.gradient(from: g.from, to: g.to))) {
+                        SwatchButton(name: g.name, fill: gradientFill(g.from, g.to, angle: model.style.angle), selected: isSelected(.gradient(from: g.from, to: g.to))) {
                             model.edit { $0.background = .gradient(from: g.from, to: g.to) }; model.commit(); model.ensureVisible()
                         }
                     }
                 }
             case .color:
+                colorEditor
                 FlowRow(spacing: 8) {
                     ForEach(Array(BeautifyStyle.solids.enumerated()), id: \.offset) { _, c in
                         SwatchButton(name: c.name, fill: swiftUIColor(c.color), selected: isSelected(.solid(c.color))) {
@@ -274,7 +380,7 @@ struct BeautifyPanel: View {
                     }
                 }
             case .picture:
-                SecondaryButton(title: "Choose a picture…", icon: "plus") { model.onChoosePicture?() }
+                PictureDropZone(model: model)
             }
         }
 
@@ -282,8 +388,9 @@ struct BeautifyPanel: View {
             SectionLabel("Window")
             ChipButton(title: "No window", selected: model.style.frame == .none) { model.edit { $0.frame = .none }; model.commit() }
             ForEach([BeautifyFrame.Family.macOS, .windows, .linux, .browser, .other], id: \.rawValue) { family in
-                VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top, spacing: 8) {
                     Text(family.rawValue).font(.system(size: 12)).foregroundStyle(Color(editor: EditorTheme.muted))
+                        .frame(width: 62, height: 30, alignment: .leading)
                     FlowRow {
                         ForEach(BeautifyFrame.frames(in: family), id: \.rawValue) { frame in
                             ChipButton(title: frame.title, selected: model.style.frame == frame) { model.edit { $0.frame = frame }; model.commit() }
@@ -563,6 +670,10 @@ private struct StampSymbolIcon: View {
 
 struct RemoveBackgroundPanel: View {
     @ObservedObject var model: RemoveBackgroundModel
+    private static let backdrops: [(name: String, hex: String)] = [
+        ("White", "#FFFFFF"), ("Light grey", "#E8EDF2"), ("Black", "#000000"), ("Blue", "#2F80ED"), ("Green", "#2FBF71"),
+        ("Yellow", "#FFD166"), ("Red", "#E5383B"), ("Purple", "#7B61FF"),
+    ]
 
     var body: some View {
         PanelHeader(title: "Remove background", detail: "Cuts out the main subject. It runs on this Mac and nothing is uploaded.")
@@ -580,6 +691,7 @@ struct RemoveBackgroundPanel: View {
                 Text("Removing a background needs macOS 14 or later.").font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted))
             }
             PrimaryButton(title: "Remove background", enabled: model.isAvailable) { model.detect() }
+            SecondaryButton(title: model.hasUsableSelection ? "Cut out my selected area" : "Paint the subject by hand") { model.startManually() }
             VStack(alignment: .leading, spacing: 6) {
                 SectionLabel("Works best on")
                 Text("Photos of a person, a pet or a product, with the subject clearly apart from what is behind it.").font(.system(size: 12))
@@ -604,7 +716,11 @@ struct RemoveBackgroundPanel: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(red: 0.96, green: 0.62, blue: 0.1))
                 Text(message).font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.text)).fixedSize(horizontal: false, vertical: true)
             }
-            PrimaryButton(title: "Try again") { model.cancel(); model.detect() }
+            PrimaryButton(title: model.hasUsableSelection ? "Cut out my selected area" : "Paint the subject by hand") { model.startManually() }
+            Text(model.hasUsableSelection ? "Uses the area you outlined; then fine-tune the edges with the Keep and Erase brush."
+                                          : "Start from nothing and paint over what to keep. Tip: outline it with Area or Lasso first, and it starts from that.")
+                .font(.system(size: 12)).foregroundStyle(Color(editor: EditorTheme.muted)).fixedSize(horizontal: false, vertical: true)
+            SecondaryButton(title: "Try again") { model.cancel(); model.detect() }
             SecondaryButton(title: "Close") { model.cancel() }
         }
     }
@@ -634,21 +750,37 @@ struct RemoveBackgroundPanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 SectionLabel("Edges")
                 SliderRow(title: "Soften", value: model.feather, range: 0...12, unit: " px", onEdit: { model.feather = $0 }, onCommit: {})
+                SliderRow(title: "Shift edge", value: model.edgeShift, range: -8...8, unit: " px", onEdit: { model.edgeShift = $0 }, onCommit: {})
+                Text("Pull the edge in (negative) to lose a light or dark fringe left from the old background.").font(.system(size: 12))
+                    .foregroundStyle(Color(editor: EditorTheme.muted)).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 10) {
-                SectionLabel("Behind the subject")
-                FlowRow { ForEach(RemoveBackgroundModel.Fill.allCases, id: \.rawValue) { fill in
-                    ChipButton(title: fill.title, selected: model.fill == fill) { model.fill = fill } } }
-                if model.fill == .color {
-                    HStack(spacing: 8) {
-                        ForEach([("White", "#FFFFFFFF"), ("Black", "#000000FF"), ("Grey", "#E8EDF2FF")], id: \.0) { name, hex in
-                            if let color = RGBAColor(hex: hex) {
-                                SwatchButton(name: name, fill: swiftUIColor(color), selected: model.fillColor == color) { model.fillColor = color }
+                HStack {
+                    SectionLabel("Behind the subject")
+                    Spacer()
+                    Text(model.fill == .transparent ? "Transparent" : String(model.fillColor.hex.prefix(7)))
+                        .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color(editor: EditorTheme.muted))
+                }
+                FlowRow(spacing: 8) {
+                    BackdropSwatch(name: "Transparent", selected: model.fill == .transparent, fill: AnyView(Checkerboard())) { model.fill = .transparent }
+                    ForEach(Self.backdrops, id: \.name) { item in
+                        if let color = RGBAColor(hex: item.hex) {
+                            BackdropSwatch(name: item.name, selected: model.fill == .color && model.fillColor == color, fill: AnyView(swiftUIColor(color))) {
+                                model.fillColor = color; model.fill = .color
                             }
                         }
-                        ColorSwatchButton(color: Binding(get: { model.fillColor }, set: { model.fillColor = $0 }), allowsClear: false, help: "Another color", clearTitle: "")
                     }
+                    ColorPicker("Custom color", selection: Binding(get: { swiftUIColor(model.fillColor) }, set: { model.fillColor = rgba($0); model.fill = .color }),
+                                supportsOpacity: false).labelsHidden().help("Pick any color")
+                    Button { model.beginPick() } label: {
+                        Image(systemName: "eyedropper").font(.system(size: 13, weight: .medium)).frame(width: 34, height: 34)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(editor: EditorTheme.panelRaised)))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(editor: EditorTheme.border)))
+                    }
+                    .buttonStyle(.plain).help("Pick a color from the picture").accessibilityLabel("Pick a color from the picture")
                 }
+                Text(model.fill == .transparent ? "The area behind stays see-through (shown as a checkerboard)." : "The subject is placed on this color.")
+                    .font(.system(size: 12)).foregroundStyle(Color(editor: EditorTheme.muted)).fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 8) {
                 PrimaryButton(title: "Apply") { model.apply() }
@@ -659,6 +791,39 @@ struct RemoveBackgroundPanel: View {
                 Text("Apply is one step: Undo brings the background back.").font(.system(size: 12)).foregroundStyle(Color(editor: EditorTheme.muted))
             }
         }
+    }
+}
+
+/// A checkerboard, the usual sign for "transparent".
+private struct Checkerboard: View {
+    var body: some View {
+        Canvas { context, size in
+            let cell: CGFloat = 6
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
+            for row in 0..<Int(size.height / cell + 1) {
+                for column in 0..<Int(size.width / cell + 1) where (row + column) % 2 == 0 {
+                    context.fill(Path(CGRect(x: CGFloat(column) * cell, y: CGFloat(row) * cell, width: cell, height: cell)), with: .color(Color(white: 0.8)))
+                }
+            }
+        }
+    }
+}
+
+private struct BackdropSwatch: View {
+    let name: String
+    let selected: Bool
+    let fill: AnyView
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            fill.frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(editor: EditorTheme.border)))
+                .overlay { if selected { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 2) } }
+                .padding(2)
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? Color(editor: EditorTheme.accentText) : .clear, lineWidth: 2))
+        }
+        .buttonStyle(.plain).help(name).accessibilityLabel(name)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 }
 

@@ -26,6 +26,14 @@ final class CanvasView: NSView {
         keepsTransparencyState = false
     }
 
+    /// Swaps in a cut-out preview whose transparency is already known, so the whole picture is not scanned on every brush movement.
+    func replaceImage(_ new: CGImage, hasTransparency known: Bool) {
+        keepsTransparencyState = true
+        hasTransparency = known
+        image = new
+        keepsTransparencyState = false
+    }
+
     /// The selected area (image pixels) drawn over the picture, and what to do with the mouse and keys.
     var selection: EditorSelection? {
         didSet {

@@ -239,6 +239,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         ribbonModel.onAction = { [weak self] action in self?.performRibbonAction(action) }
         inspector.stamps.onPick = { [weak self] in self?.selectTool(id: EditorToolRegistry.stamp.id) }
         inspector.beautify.onChoosePicture = { [weak self] in self?.chooseBeautifyPicture() }
+        inspector.beautify.onPictureURL = { [weak self] url in self?.importBeautifyPicture(url) }
         inspector.autoRedact.readingOptions = { [weak self] in self?.textOptions ?? TextReadingOptions() }
         inspector.autoRedact.changed = { [weak self] in
             self?.canvas.needsDisplay = true
@@ -246,11 +247,17 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         }
         (tools.first { $0 is AutoRedactTool } as? AutoRedactTool)?.model = inspector.autoRedact
         (tools.first { $0 is CutoutTool } as? CutoutTool)?.model = inspector.removeBackground
+        inspector.removeBackground.onRequestPick = { [weak self] in self?.selectTool(id: EditorToolRegistry.pickColor.id) }
         inspector.removeBackground.onPreviewChanged = { [weak self] in
             guard let self else { return }
-            let shown = self.inspector.removeBackground.shownImage ?? self.document.displayImage
-            self.show(shown)
-            self.canvas.needsDisplay = true
+            let model = self.inspector.removeBackground
+            if let preview = model.shownImage {
+                // The preview keeps the photo's size, so skip the refit and the scan for see-through pixels.
+                self.shownImage = preview
+                self.canvas.replaceImage(preview, hasTransparency: model.fill == .transparent)
+            } else {
+                self.show(self.document.displayImage)
+            }
         }
         inspector.autoRedact.onHidden = { [weak self] count in
             ToastView.show("Hid \(count) item\(count == 1 ? "" : "s") · ⌘Z to undo", symbol: "eye.slash", in: self?.view.window)
@@ -491,6 +498,12 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
     func pickedColor(_ color: RGBAColor) { pickedColor(color, remember: true) }
 
     private func pickedColor(_ color: RGBAColor, remember: Bool) {
+        // Borrowed by Remove Background: the color goes behind the subject, and the cut-out carries on.
+        if inspector.removeBackground.takePicked(color) {
+            ToastView.show("Behind the subject: \(ColorText.hex(RGBAColor(red: color.red, green: color.green, blue: color.blue, alpha: 1)))", symbol: "eyedropper", in: view.window)
+            selectTool(id: EditorToolRegistry.removeBackground.id)
+            return
+        }
         let opaque = RGBAColor(red: color.red, green: color.green, blue: color.blue, alpha: 1)
         lastPicked = opaque
         if remember { RecentColors.add(opaque) }
@@ -538,6 +551,17 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
     private func activateTool(id: String) {
         finishTextEditing()
         guard let tool = tools.first(where: { $0.descriptor.id == id }), tool !== activeTool else { updateModeViews(); return }
+        // Pick Color during a cut-out is a short detour (to choose the backdrop), not the end of the session. Anything else ends it.
+        let cutout = inspector.removeBackground
+        if id == EditorToolRegistry.pickColor.id, activeTool is CutoutTool, cutout.isEditing {
+            cutout.beginPickQuietly()
+            ToastView.show("Click a color in the picture to put behind the subject · Esc to go back", symbol: "eyedropper", in: view.window)
+        } else if cutout.isPicking, id != EditorToolRegistry.removeBackground.id {
+            if id == EditorToolRegistry.pointer.id || id == (settings?.string("editor.defaultTool") ?? "") {
+                cutout.endPick(); activateTool(id: EditorToolRegistry.removeBackground.id); return       // Esc: back to the cut-out
+            }
+            cutout.cancel()
+        }
         activeTool.deactivate()
         // The whole-picture selection a new picture opens with is only for Rectangle Select: other tools start clean.
         if tool.descriptor.id != EditorToolRegistry.rectangleSelect.id, case .rect(let area)? = document.selection, area == document.imageBounds {
@@ -671,8 +695,12 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.message = "Choose a picture to use as the background."
-        guard panel.runModal() == .OK, let url = panel.url,
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importBeautifyPicture(url)
+    }
+
+    private func importBeautifyPicture(_ url: URL) {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 3200,
                 kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return }
@@ -703,6 +731,22 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
     /// Changes the unit every measurement reads in, live. With no calibration yet the scale is an estimate from the screen's
     /// resolution (marked "≈"); once Set scale has measured something real, units convert exactly from that.
     private func setMeasureUnit(_ unit: MeasureUnit) {
+        // Measurements are selected: change just those, each from its own scale, and leave the default for new lines alone.
+        let chosen = document.selectedAnnotations.filter { $0.shape is MeasureShape }
+        if !chosen.isEmpty {
+            var groups: [(MeasurementScale, [UUID])] = []
+            for annotation in chosen {
+                let own = (annotation.shape as! MeasureShape).scale
+                let scale: MeasurementScale
+                if unit == .px { scale = .pixels }
+                else if own.unit != .px { scale = own.converted(to: unit) }
+                else if let base = calibratedScale { scale = base.converted(to: unit) }
+                else { scale = .estimated(unit: unit, pixelsPerPoint: Double(document.workingImage.scale)) }
+                if let i = groups.firstIndex(where: { $0.0 == scale }) { groups[i].1.append(annotation.id) } else { groups.append((scale, [annotation.id])) }
+            }
+            for (scale, ids) in groups { document.setMeasurementScale(scale, updating: ids, changesDefault: false) }
+            return
+        }
         if unit == .px { document.setMeasurementScale(.pixels); return }
         let scale: MeasurementScale
         if let base = calibratedScale {
@@ -913,8 +957,9 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
             optionsModel.hint = tab.guidance
         }
         optionsModel.toolHint = selected.isEmpty && descriptor.kind == .draw ? descriptor.hint : ""
-        optionsModel.isMeasureTool = selected.isEmpty && descriptor.id == EditorToolRegistry.measure.id
-        optionsModel.measureUnit = document.measurementScale.unit
+        let selectedMeasures = selected.compactMap { $0.shape as? MeasureShape }
+        optionsModel.isMeasureTool = selected.isEmpty ? descriptor.id == EditorToolRegistry.measure.id : selectedMeasures.count == selected.count
+        optionsModel.measureUnit = selectedMeasures.first?.scale.unit ?? document.measurementScale.unit
         optionsModel.measureIsCalibrated = calibratedScale != nil && document.measurementScale.isEstimate == false
         optionsModel.isCalibrating = (activeTool as? MeasureTool)?.calibrating ?? false
         optionsModel.toolStatus = (activeTool as? OverlayTool).flatMap { $0.statusText.isEmpty ? nil : $0.statusText }
