@@ -65,7 +65,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
     init(document: EditorDocument, settings: SettingsStore?) {
         self.document = document
         self.settings = settings
-        self.inspector = InspectorState(document: document)
+        self.inspector = InspectorState(document: document, settings: settings)
         let preferred = settings?.string("editor.defaultTool") ?? EditorToolRegistry.defaultToolID
         let tools = self.tools
         activeTool = tools.first { $0.descriptor.id == preferred } ?? tools[0]
@@ -199,6 +199,10 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         settings?.changes.filter { $0.hasPrefix("editor.ocr.") }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshTextTool() }
+            .store(in: &cancellables)
+        settings?.changes.filter { $0.hasPrefix("editor.stamps.") && $0 != StampModel.recentKey }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.inspector.stamps.reloadSettings() }
             .store(in: &cancellables)
         canvas.onPickColor = { [weak self] color in self?.applyPickedColor(color) }
         canvas.onExitTool = { [weak self] in self?.leaveCurrentTool() }

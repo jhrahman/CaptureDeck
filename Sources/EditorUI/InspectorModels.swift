@@ -3,6 +3,8 @@ import Combine
 import CoreModels
 import EditorEngine
 import Foundation
+import ImageIO
+import Settings
 import SwiftUI
 
 /// Runs slow, blocking work (Vision) on a dispatch queue, not on Swift's small cooperative thread pool, which blocking calls would starve.
@@ -176,7 +178,7 @@ final class BeautifyModel: ObservableObject {
 
 // MARK: - Stamps
 
-/// The Stamp panel: which stamp the tool places.
+/// The Stamp panel: which stamp the tool places, the emoji search, recents and the user's own pictures.
 @MainActor
 final class StampModel: ObservableObject {
     enum Tab: Int, CaseIterable { case symbols, emoji, mine
@@ -185,38 +187,144 @@ final class StampModel: ObservableObject {
     @Published var tab = Tab.symbols
     @Published var selected = StampContent.symbol("check")
     @Published private(set) var mine: [Data] = []
+    @Published var query = ""
+    @Published var category = EmojiCatalog.Category.marks
+    @Published private(set) var recents = RecentStamps()
+    @Published private(set) var tone = EmojiCatalog.SkinTone.none
+    private(set) var quickCount = 12
+    private(set) var maxEdge = 512
     var onPick: (() -> Void)?                          // a stamp was chosen: make the Stamp tool active
 
-    private static let key = "editor.stamps.mine"
+    static let recentKey = "editor.stamps.recent"
+    static let recentCountKey = "editor.stamps.recentCount"
+    static let quickCountKey = "editor.stamps.quickCount"
+    static let toneKey = "editor.stamps.skinTone"
+    static let maxEdgeKey = "editor.stamps.maxEdge"
+    private static let legacyKey = "editor.stamps.mine"
 
-    init() {
-        mine = (UserDefaults.standard.array(forKey: Self.key) as? [Data]) ?? []
+    private let customStore: CustomStampStore
+    private let settings: SettingsStore?
+
+    init(store: CustomStampStore = .standard, settings: SettingsStore? = nil, defaults: UserDefaults = .standard) {
+        customStore = store
+        self.settings = settings
+        // Pictures saved by an earlier version lived in the preferences. Move them to files once, then drop the old copy.
+        if let legacy = defaults.array(forKey: Self.legacyKey) as? [Data], !legacy.isEmpty, store.migrate(legacy) {
+            defaults.removeObject(forKey: Self.legacyKey)
+        }
+        mine = store.all()
+        reloadSettings()
     }
 
-    func choose(_ content: StampContent) { selected = content; onPick?() }
+    /// Reads the Settings values again (also when one changes while the editor is open).
+    func reloadSettings() {
+        guard let settings else { return }
+        // A registry without these keys (a minimal one in a test) keeps the built-in defaults instead of failing.
+        func known(_ id: String) -> Bool { settings.registry.definition(for: id) != nil }
+        if known(Self.quickCountKey) { quickCount = min(max(settings.int(Self.quickCountKey), 0), 24) }
+        if known(Self.maxEdgeKey) { maxEdge = min(max(settings.int(Self.maxEdgeKey), 64), 1024) }
+        if known(Self.toneKey) { tone = EmojiCatalog.SkinTone(rawValue: settings.string(Self.toneKey)) ?? .none }
+        if known(Self.recentKey) {
+            recents = RecentStamps(json: settings.string(Self.recentKey), limit: known(Self.recentCountKey) ? settings.int(Self.recentCountKey) : 12)
+        }
+    }
+
+    private func save(_ value: String, for id: String) {
+        if let settings, settings.registry.definition(for: id) != nil { settings.set(value, for: id) }
+    }
+
+    // MARK: Emoji
+
+    /// What the emoji grid shows: search results, or the chosen category.
+    var visibleEmoji: [EmojiCatalog.Entry] {
+        query.trimmingCharacters(in: .whitespaces).isEmpty ? EmojiCatalog.entries(in: category) : EmojiCatalog.search(query)
+    }
+    var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    var quickEmoji: [EmojiCatalog.Entry] { EmojiCatalog.quick(count: quickCount) }
+
+    func display(_ entry: EmojiCatalog.Entry) -> String { EmojiCatalog.applying(tone, to: entry) }
+
+    func setTone(_ newTone: EmojiCatalog.SkinTone) {
+        tone = newTone
+        save(newTone.rawValue, for: Self.toneKey)
+    }
+
+    func choose(_ content: StampContent) {
+        selected = content
+        recents.record(content)
+        save(recents.json, for: Self.recentKey)
+        onPick?()
+    }
+
+    func clearRecents() {
+        recents.clear()
+        save(recents.json, for: Self.recentKey)
+    }
+
+    // MARK: My pictures
 
     /// Adds the user's own pictures as stamps. Big pictures are scaled down first, so a stamp stays small in a saved file.
     func add(urls: [URL]) {
+        var last: Data?
         for url in urls {
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 512,
-                    kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { continue }
-            let rep = NSBitmapImageRep(cgImage: thumb)
-            if let png = rep.representation(using: .png, properties: [:]) {
-                mine.append(png)
-                selected = .image(png)
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let png = pngStamp(from: source) else { continue }
+            last = png
+        }
+        finishAdding(last)
+    }
+
+    /// Adds a picture from the clipboard (copied from a browser, Preview, Finder...). False when there is none.
+    @discardableResult
+    func addFromPasteboard(_ pasteboard: NSPasteboard = .general) -> Bool {
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingContentsConformToTypes: ["public.image"]]) as? [URL], !urls.isEmpty {
+            add(urls: urls)
+            return true
+        }
+        for type in [NSPasteboard.PasteboardType.png, .tiff] {
+            if let data = pasteboard.data(forType: type), let source = CGImageSourceCreateWithData(data as CFData, nil), let png = pngStamp(from: source) {
+                finishAdding(png)
+                return true
             }
         }
-        UserDefaults.standard.set(mine, forKey: Self.key)
+        return false
+    }
+
+    /// Picture files dropped on the panel. True when something was taken.
+    func addDropped(_ providers: [NSItemProvider]) -> Bool {
+        let wanted = providers.filter { $0.canLoadObject(ofClass: URL.self) }
+        guard !wanted.isEmpty else { return false }
+        for provider in wanted {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url else { return }
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.add(urls: [url]) } }
+            }
+        }
+        return true
+    }
+
+    private func pngStamp(from source: CGImageSource) -> Data? {
+        guard let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: maxEdge,
+            kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return nil }
+        return NSBitmapImageRep(cgImage: thumb).representation(using: .png, properties: [:])
+    }
+
+    private func finishAdding(_ last: Data?) {
+        guard let last else { return }
+        guard customStore.add(last) else { return }
+        mine = customStore.all()
+        selected = .image(last)
+        tab = .mine
         onPick?()
     }
 
     func remove(_ data: Data) {
-        mine.removeAll { $0 == data }
-        UserDefaults.standard.set(mine, forKey: Self.key)
+        customStore.remove(data)
+        mine = customStore.all()
         if selected == .image(data) { selected = .symbol("check") }
     }
+
+    var customFolder: URL { customStore.directory }
 }
 
 // MARK: - Auto-redact

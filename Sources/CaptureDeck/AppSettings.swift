@@ -113,6 +113,11 @@ enum SettingID {
     static let editorDefaultTool = "editor.defaultTool"
     static let editorSelectAllOnOpen = "editor.selectAllOnOpen"
     static let editorCropOnDrag = "editor.cropOnDrag"
+    static let stampRecentCount = "editor.stamps.recentCount"
+    static let stampQuickCount = "editor.stamps.quickCount"
+    static let stampSkinTone = "editor.stamps.skinTone"
+    static let stampMaxEdge = "editor.stamps.maxEdge"
+    static let stampRecent = "editor.stamps.recent"
     static let editorShowSelectionSize = "editor.showSelectionSize"
     static let editorResizeKeepProportions = "editor.resizeKeepProportions"
     static let editorBackgroundFill = "editor.backgroundFill"
@@ -414,6 +419,20 @@ enum AppSettings {
                   defaultValue: .bool(true), control: .toggle, order: 2),
             .init(id: SettingID.editorShowSelectionSize, section: .editor, group: "Tools", title: "Show the size of the selection",
                   defaultValue: .bool(true), control: .toggle, order: 3),
+            .init(id: SettingID.stampRecentCount, section: .editor, group: "Stamps", title: "Recent stamps to remember",
+                  help: "The Recent row in the Stamp panel. 0 turns it off and forgets them.",
+                  defaultValue: .int(12), control: .stepper(0...40, unit: nil), order: 0),
+            .init(id: SettingID.stampQuickCount, section: .editor, group: "Stamps", title: "Quick emoji shown",
+                  help: "How many of the handiest emoji (check, cross, warning, thumbs up...) show above the categories. 0 hides the row.",
+                  defaultValue: .int(12), control: .stepper(0...24, unit: nil), order: 1),
+            .init(id: SettingID.stampSkinTone, section: .editor, group: "Stamps", title: "Skin tone for hands and people",
+                  defaultValue: .string("none"),
+                  control: .choice([("none", "Default"), ("light", "Light"), ("mediumLight", "Medium light"), ("medium", "Medium"), ("mediumDark", "Medium dark"), ("dark", "Dark")].map { .init($0.0, $0.1) }),
+                  order: 2),
+            .init(id: SettingID.stampMaxEdge, section: .editor, group: "Stamps", title: "Largest side of your own stamp pictures",
+                  help: "Bigger pictures are scaled down when you add them, which keeps saved projects small.",
+                  defaultValue: .int(512), control: .stepper(64...1024, unit: "px"), order: 3),
+            .init(id: SettingID.stampRecent, section: .editor, group: "Stamps", title: "Recent stamps", defaultValue: .string("[]"), control: .hidden, order: 4),
         ]
 
         let recognition = "Text recognition (OCR)"

@@ -189,6 +189,9 @@ The title bar has **Undo**, **Redo**, **Copy**, **Pin**, **Share** and **Save**.
 
 - **Turn any object.** Select it and drag the round handle above it. Hold `Shift` for steps of 15°. The floating bar shows the angle. Resizing a turned object follows its own edges.
 - **Stamp (`Z`).** Pick a symbol, an emoji or one of your own pictures in the panel, then click the picture. Drag to size it.
+  - **Emoji:** search by name or word (Return picks the first match), browse 10 categories, or use the Recent and Quick rows. Choose a skin tone for hands and people.
+  - **Mine:** add pictures with the button, drop picture files on the panel, or paste one from the clipboard. They are kept in a folder in Application Support, and large ones are scaled down.
+  - **Settings → Editor → Stamps:** how many recents and quick emoji to show (0 hides them), the skin tone, and the largest side of your own pictures.
 - **Measure (`⇧M`).** Drag between two points to read the distance, then choose px, pt, mm, cm, in, ft or m. Before you calibrate, real units are an estimate from your screen's resolution, shown as **≈ 1.00 in**. Press **Set scale…**, drag over something whose real size you know, and enter its length to make every ruler exact. Drag a ruler's label anywhere you like; a thin leader line ties it back.
 
 ### Auto-redact (`⇧E`)

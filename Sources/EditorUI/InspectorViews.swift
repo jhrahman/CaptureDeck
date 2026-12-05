@@ -2,6 +2,7 @@ import AppKit
 import CoreModels
 import DesignSystem
 import EditorEngine
+import Settings
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -15,10 +16,16 @@ final class InspectorState: ObservableObject {
     let autoRedact: AutoRedactModel
     let removeBackground: RemoveBackgroundModel
 
-    init(document: EditorDocument) {
+    init(document: EditorDocument, settings: SettingsStore? = nil) {
         adjust = AdjustModel(document: document)
         beautify = BeautifyModel(document: document)
-        stamps = StampModel()
+        if settings == nil {
+            // No settings means a test or a preview: keep it away from the real preferences and the user's stamp folder.
+            let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("stamps-\(UUID().uuidString)", isDirectory: true)
+            stamps = StampModel(store: CustomStampStore(directory: scratch), settings: nil, defaults: UserDefaults(suiteName: "scratch-\(UUID().uuidString)") ?? .standard)
+        } else {
+            stamps = StampModel(settings: settings)
+        }
         autoRedact = AutoRedactModel(document: document)
         removeBackground = RemoveBackgroundModel(document: document)
     }
@@ -586,6 +593,8 @@ private struct FindingRow: View {
 
 struct StampPanel: View {
     @ObservedObject var model: StampModel
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+    private let smallColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 6)
 
     var body: some View {
         PanelHeader(title: "Stamps", detail: "Click a stamp, then click the picture to place it. Drag to size it.")
@@ -594,45 +603,136 @@ struct StampPanel: View {
                 ChipButton(title: tab.title, selected: model.tab == tab) { model.tab = tab }
             }
         }
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
         switch model.tab {
-        case .symbols:
-            LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(StampLibrary.symbols) { symbol in
-                    StampCell(selected: model.selected == .symbol(symbol.id), label: symbol.title) { model.choose(.symbol(symbol.id)) } content: {
-                        StampSymbolIcon(path: symbol.path).frame(width: 26, height: 26)
-                    }
-                }
-            }
-        case .emoji:
-            LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(StampLibrary.emoji, id: \.self) { emoji in
-                    StampCell(selected: model.selected == .emoji(emoji), label: emoji) { model.choose(.emoji(emoji)) } content: {
-                        Text(emoji).font(.system(size: 26))
-                    }
-                }
-            }
+        case .symbols: symbols
+        case .emoji: emoji
         case .mine:
-            if model.mine.isEmpty {
-                Text("Add your own pictures (a logo, a sticker) and they show up here.").font(.system(size: 13)).multilineTextAlignment(.center)
-                    .foregroundStyle(Color(editor: EditorTheme.muted)).frame(maxWidth: .infinity).padding(.vertical, 24).padding(.horizontal, 16)
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(editor: EditorTheme.border), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-            } else {
-                LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(model.mine, id: \.self) { data in
-                        StampCell(selected: model.selected == .image(data), label: "Your stamp") { model.choose(.image(data)) } content: {
-                            if let image = NSImage(data: data) { Image(nsImage: image).resizable().scaledToFit().frame(width: 34, height: 34) }
-                        }
-                        .contextMenu { Button("Remove") { model.remove(data) } }
-                    }
+            Group { mine }
+                .onDrop(of: [.fileURL], isTargeted: nil) { providers in model.addDropped(providers) }
+        }
+    }
+
+    private var symbols: some View {
+        LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(StampLibrary.symbols) { symbol in
+                StampCell(selected: model.selected == .symbol(symbol.id), label: symbol.title) { model.choose(.symbol(symbol.id)) } content: {
+                    StampSymbolIcon(path: symbol.path).frame(width: 26, height: 26)
                 }
             }
         }
-        SecondaryButton(title: "Add your own image…", icon: "plus") {
+    }
+
+    // MARK: Emoji
+
+    @ViewBuilder private var emoji: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Color(editor: EditorTheme.muted)).accessibilityHidden(true)
+            TextField("Search emoji", text: $model.query)
+                .textFieldStyle(.plain).font(.system(size: 14))
+                .onSubmit { if let first = model.visibleEmoji.first { model.choose(.emoji(model.display(first))) } }
+                .accessibilityLabel("Search emoji")
+            if model.isSearching {
+                Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color(editor: EditorTheme.muted)) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 10).frame(height: 34)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(editor: EditorTheme.panelRaised)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(editor: EditorTheme.border)))
+
+        if !model.isSearching {
+            if !model.recents.items.isEmpty {
+                HStack {
+                    SectionLabel("Recent")
+                    Spacer()
+                    Button("Clear") { model.clearRecents() }.buttonStyle(.plain).font(.system(size: 11))
+                        .foregroundStyle(Color(editor: EditorTheme.muted)).accessibilityLabel("Clear recent stamps")
+                }
+                LazyVGrid(columns: smallColumns, spacing: 6) {
+                    ForEach(Array(model.recents.items.enumerated()), id: \.offset) { _, content in recentCell(content) }
+                }
+            }
+            if !model.quickEmoji.isEmpty {
+                SectionLabel("Quick")
+                LazyVGrid(columns: smallColumns, spacing: 6) {
+                    ForEach(model.quickEmoji) { entry in emojiCell(entry, size: 22, height: 38) }
+                }
+            }
+            FlowRow {
+                ForEach(EmojiCatalog.Category.allCases) { category in
+                    ChipButton(title: category.icon + " " + category.title, selected: model.category == category) { model.category = category }
+                }
+            }
+        }
+        let results = model.visibleEmoji
+        if results.isEmpty {
+            Text("No emoji match “\(model.query)”.").font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted))
+                .frame(maxWidth: .infinity).padding(.vertical, 20)
+        } else {
+            LazyVGrid(columns: smallColumns, spacing: 6) {
+                ForEach(results) { entry in emojiCell(entry, size: 22, height: 38) }
+            }
+        }
+        HStack {
+            Text("Skin tone").font(.system(size: 12)).foregroundStyle(Color(editor: EditorTheme.muted))
+            Spacer()
+            Picker("Skin tone", selection: Binding(get: { model.tone }, set: { model.setTone($0) })) {
+                ForEach(EmojiCatalog.SkinTone.allCases, id: \.rawValue) { Text($0.title).tag($0) }
+            }.labelsHidden().frame(width: 130)
+        }
+    }
+
+    private func emojiCell(_ entry: EmojiCatalog.Entry, size: CGFloat, height: CGFloat) -> some View {
+        let shown = model.display(entry)
+        return StampCell(selected: model.selected == .emoji(shown), label: entry.name.capitalized, height: height) { model.choose(.emoji(shown)) } content: {
+            Text(shown).font(.system(size: size))
+        }
+    }
+
+    @ViewBuilder private func recentCell(_ content: StampContent) -> some View {
+        switch content {
+        case .emoji(let value):
+            StampCell(selected: model.selected == content, label: EmojiCatalog.entry(for: value)?.name.capitalized ?? "Emoji", height: 38) { model.choose(content) } content: {
+                Text(value).font(.system(size: 22))
+            }
+        case .symbol(let id):
+            if let symbol = StampLibrary.symbol(id: id) {
+                StampCell(selected: model.selected == content, label: symbol.title, height: 38) { model.choose(content) } content: {
+                    StampSymbolIcon(path: symbol.path).frame(width: 20, height: 20)
+                }
+            }
+        case .image: EmptyView()
+        }
+    }
+
+    // MARK: My pictures
+
+    @ViewBuilder private var mine: some View {
+        if model.mine.isEmpty {
+            Text("Add your own pictures (a logo, a sticker) and they show up here. You can also drop picture files onto this panel.")
+                .font(.system(size: 13)).multilineTextAlignment(.center)
+                .foregroundStyle(Color(editor: EditorTheme.muted)).frame(maxWidth: .infinity).padding(.vertical, 24).padding(.horizontal, 16)
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(editor: EditorTheme.border), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        } else {
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(model.mine, id: \.self) { data in
+                    StampCell(selected: model.selected == .image(data), label: "Your stamp") { model.choose(.image(data)) } content: {
+                        if let image = NSImage(data: data) { Image(nsImage: image).resizable().scaledToFit().frame(width: 34, height: 34) }
+                    }
+                    .contextMenu { Button("Remove") { model.remove(data) } }
+                }
+            }
+        }
+        SecondaryButton(title: "Add your own images…", icon: "plus") {
             let panel = NSOpenPanel()
             panel.allowedContentTypes = [.image]
             panel.allowsMultipleSelection = true
-            if panel.runModal() == .OK { model.add(urls: panel.urls); model.tab = .mine }
+            if panel.runModal() == .OK { model.add(urls: panel.urls) }
+        }
+        SecondaryButton(title: "Paste image from clipboard", icon: "doc.on.clipboard") { model.addFromPasteboard() }
+        SecondaryButton(title: "Show stamps folder", icon: "folder") {
+            try? FileManager.default.createDirectory(at: model.customFolder, withIntermediateDirectories: true)
+            NSWorkspace.shared.activateFileViewerSelecting([model.customFolder])
         }
     }
 }
@@ -640,12 +740,13 @@ struct StampPanel: View {
 private struct StampCell<Content: View>: View {
     let selected: Bool
     let label: String
+    var height: CGFloat = 56
     let action: () -> Void
     @ViewBuilder let content: Content
     var body: some View {
         Button(action: action) {
             content.foregroundStyle(Color(editor: selected ? EditorTheme.accentText : EditorTheme.text))
-                .frame(maxWidth: .infinity).frame(height: 56)
+                .frame(maxWidth: .infinity).frame(height: height)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? Color(editor: EditorTheme.selection) : Color(editor: EditorTheme.panelRaised)))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(editor: selected ? EditorTheme.accent : EditorTheme.border)))
         }

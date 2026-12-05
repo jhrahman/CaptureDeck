@@ -90,7 +90,7 @@ Four tabs keep every tool in view: **Annotate**, **Redact**, **Image** and **Bea
 | **Text** | Text, speech bubble, oval bubble, with fonts, sizes and alignment |
 | **Numbering** | Step numbers 1, 2, 3 and letters A, B, C that renumber when you delete one |
 | **Focus** | Spotlight dims everything but an area. Magnifier adds a zoom lens |
-| **Stamp** (New) | A check, a flag, an emoji, or your own image. Click to place, drag to size |
+| **Stamp** (New) | A check, a flag, any of 300+ searchable emoji in 10 categories, or your own images. Recent and quick rows, skin tones, and drag, paste or add your own pictures. Click to place, drag to size |
 | **Measure** (New) | A ruler that reads distances in px, pt, mm, cm, in, ft or m |
 
 <p align="center">
