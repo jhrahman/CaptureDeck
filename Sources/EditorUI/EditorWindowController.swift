@@ -15,6 +15,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     private let viewController: EditorViewController
     private var cancellables = Set<AnyCancellable>()
     private var closeConfirmed = false
+    /// Text windows opened from this editor. (Not sheets: Apple's language download prompt is itself a sheet, and cannot open from one.)
+    private var textWindows: [RecognizedTextWindow] = []
     /// "Don't Save" was chosen: the edits are gone, and must not be kept anywhere either.
     private var discardedEdits = false
     private var popover: NSPopover?
@@ -286,6 +288,16 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     func showRecognizedText(_ text: String) {
         guard let window, window.attachedSheet == nil else { return }
+        let wanted = TranslationSettings(store: store?.settings)
+        if wanted.enabled, TranslationSettings.isSupportedHere {
+            let shown = RecognizedTextWindow(
+                text: text, copy: { [weak self] edited in self?.viewController.copyText(edited) }, translation: wanted,
+                replaceInPicture: { [weak self] model in await self?.viewController.replaceTextWithTranslation(using: model) ?? false },
+                onClosed: { [weak self] closed in self?.textWindows.removeAll { $0 === closed } })
+            textWindows.append(shown)
+            shown.show()
+            return
+        }
         let sheet = TextSheetWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
         let dismiss = { [weak window, weak sheet] in
             if let window, let sheet { window.endSheet(sheet) }
@@ -489,6 +501,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     func windowWillClose(_ notification: Notification) {
         popover?.close()
+        textWindows.forEach { $0.closeWindow() }
         // The picture made for dragging out is only needed while the editor is open.
         try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("capturedeck-drag", isDirectory: true))
         store?.controllerDidClose(self, keepEdits: !discardedEdits)

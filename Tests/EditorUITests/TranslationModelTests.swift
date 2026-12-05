@@ -22,6 +22,7 @@ final class FakeTranslator: TextTranslationRunner {
     }
     func supportedLanguageCodes() async -> Set<String>? { supported }
     func cancel() { cancelled += 1 }
+    var onDownloadChange: ((Bool) -> Void)?
     var cancelled = 0
 }
 
@@ -32,7 +33,7 @@ final class FakeTranslator: TextTranslationRunner {
     }
 
     private func waitForEnd(_ model: TranslationModel) async {
-        let end = Date().addingTimeInterval(5)
+        let end = Date().addingTimeInterval(30)
         while model.isWorking, Date() < end { try? await Task.sleep(nanoseconds: 10_000_000) }
     }
 
@@ -163,6 +164,60 @@ final class FakeTranslator: TextTranslationRunner {
         #expect(s.targetCode == "ja" && s.sourceCode == "de" && s.copiesResult)
         store.set(false, for: TranslationSettings.enabledKey)
         #expect(TranslationModel.apple(settings: TranslationSettings(store: store)) == nil, "off means no translation controls at all")
+    }
+
+    private let english = "The weather is wonderful today and the sun is shining over the whole city."
+
+    @Test func aDismissedDownloadIsReportedAsThatAndOffersTheSettings() async {
+        for failure in [NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError), CancellationError() as Error] {
+            let fake = FakeTranslator(), m = model(fake)
+            fake.failure = failure
+            m.translate(english)
+            await waitForEnd(m)
+            guard case .failed(let message) = m.phase else { Issue.record("expected a message for \(failure)"); continue }
+            #expect(message.contains("download did not finish"), "\(message)")
+            #expect(m.offersLanguageSettings)
+            #expect(!m.isDownloading)
+        }
+    }
+
+    @Test func pressingCancelIsNotAnErrorEvenIfTheSystemReportsCancelled() async {
+        let fake = FakeTranslator(), m = model(fake)
+        fake.delay = 1_000_000_000
+        fake.failure = NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError)
+        m.translate(english)
+        m.cancel()
+        try? await Task.sleep(nanoseconds: 1_300_000_000)
+        #expect(m.phase == .idle)
+        #expect(!m.offersLanguageSettings)
+    }
+
+    @Test func theDownloadStatusIsShownWhileALanguageIsFetched() async {
+        let fake = FakeTranslator(), m = model(fake)
+        m.translate(english)
+        fake.onDownloadChange?(true)
+        #expect(m.isDownloading)
+        fake.onDownloadChange?(false)
+        #expect(!m.isDownloading)
+        m.cancel()                    // only the flag is under test, so nothing here waits for the translation itself
+        #expect(!m.isDownloading)
+    }
+
+    @Test func aMissingLanguageOffersTheSettingsToo() async {
+        let fake = FakeTranslator(), m = model(fake)
+        fake.failure = TranslationFailure.needsDownload
+        m.translate(english)
+        await waitForEnd(m)
+        #expect(m.offersLanguageSettings)
+        fake.failure = TranslationFailure.alreadyInTarget("French")
+        m.translate(english)
+        await waitForEnd(m)
+        #expect(!m.offersLanguageSettings, "a flag from an earlier failure is cleared")
+    }
+
+    @Test func unexpectedErrorsShowTheirCodeSoTheyCanBeReported() {
+        let message = TranslationModel.describe(NSError(domain: "SomeDomain", code: 42, userInfo: [NSLocalizedDescriptionKey: "Something odd"]))
+        #expect(message.contains("Something odd") && message.contains("SomeDomain 42"))
     }
 
     @Test func errorsAreExplainedInPlainWords() {

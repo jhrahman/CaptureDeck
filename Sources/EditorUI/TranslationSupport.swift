@@ -52,6 +52,8 @@ protocol TextTranslationRunner: AnyObject {
     /// Languages this Mac can translate, or nil when that is not known (the whole list is then offered).
     func supportedLanguageCodes() async -> Set<String>?
     func cancel()
+    /// Called with true while a language is being downloaded (macOS shows its own prompt for that), and false when that is over.
+    var onDownloadChange: ((Bool) -> Void)? { get set }
 }
 
 /// Why a translation did not happen, in plain words.
@@ -60,6 +62,7 @@ enum TranslationFailure: LocalizedError {
     case nothingToTranslate
     case unsupportedPair
     case needsDownload
+    case downloadNotFinished
     case other(String)
 
     var errorDescription: String? {
@@ -68,6 +71,8 @@ enum TranslationFailure: LocalizedError {
         case .nothingToTranslate: "There is no text to translate."
         case .unsupportedPair: "This Mac cannot translate between these two languages."
         case .needsDownload: "The language needs to be downloaded first. Choose Translate again and allow the download."
+        case .downloadNotFinished:
+            "The language download did not finish. Allow it when macOS asks, or add the language yourself in System Settings → General → Language & Region → Translation Languages, then try again."
         case .other(let message): message
         }
     }
@@ -83,6 +88,11 @@ final class TranslationModel: ObservableObject {
     @Published private(set) var result = ""
     @Published private(set) var detected: String?
     @Published private(set) var languages: [TranslationLanguage] = TranslationLanguage.curated
+    /// A language is being downloaded (macOS shows its prompt).
+    @Published private(set) var isDownloading = false
+    /// The last failure is about a missing language, so the panel offers to open the Translation Languages settings.
+    @Published private(set) var offersLanguageSettings = false
+    private var cancelledByUser = false
 
     let settings: TranslationSettings
     let runner: any TextTranslationRunner
@@ -94,6 +104,7 @@ final class TranslationModel: ObservableObject {
         self.runner = runner
         target = settings.targetCode
         source = settings.sourceCode
+        runner.onDownloadChange = { [weak self] downloading in self?.isDownloading = downloading }
     }
 
     /// The real translator on macOS 15 or later, nil before that.
@@ -127,6 +138,8 @@ final class TranslationModel: ObservableObject {
             return
         }
         phase = .working
+        cancelledByUser = false
+        offersLanguageSettings = false
         task = Task { [weak self] in
             guard let self else { return }
             do {
@@ -135,9 +148,12 @@ final class TranslationModel: ObservableObject {
                 self.result = pieces.joined(with: translated)
                 self.phase = .done
                 self.onResult?(self.result)
-            } catch is CancellationError {
-                self.phase = .idle
             } catch {
+                self.isDownloading = false
+                // Cancel pressed by the user: quietly stop. Anything else that ends in "cancelled" is the system giving up on the
+                // language download (a dismissed prompt, or one that could not start), which has to be said.
+                if Self.isCancellation(error), self.cancelledByUser || Task.isCancelled { self.phase = .idle; return }
+                self.offersLanguageSettings = Self.isCancellation(error) || Self.isLanguageProblem(error)
                 self.phase = .failed(Self.describe(error))
             }
         }
@@ -149,20 +165,47 @@ final class TranslationModel: ObservableObject {
     }
 
     func cancel() {
+        cancelledByUser = true
         task?.cancel()
         runner.cancel()
+        isDownloading = false
         if phase == .working { phase = .idle }
+    }
+
+    /// Opens System Settings at Language & Region, where Translation Languages can be added by hand.
+    func openLanguageSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension") { NSWorkspace.shared.open(url) }
+    }
+
+    /// "The operation was cancelled": Swift's own cancellation, or Cocoa's user-cancelled error (what a dismissed download gives).
+    nonisolated static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        let ns = error as NSError
+        return ns.domain == NSCocoaErrorDomain && ns.code == NSUserCancelledError
+    }
+
+    nonisolated static func isLanguageProblem(_ error: Error) -> Bool {
+        if let failure = error as? TranslationFailure { if case .needsDownload = failure { return true }; if case .downloadNotFinished = failure { return true } }
+        if #available(macOS 15.0, *) {
+            if TranslationError.unsupportedLanguagePairing ~= error || TranslationError.unsupportedSourceLanguage ~= error
+                || TranslationError.unsupportedTargetLanguage ~= error { return true }
+            if #available(macOS 26.0, *), TranslationError.notInstalled ~= error { return true }
+        }
+        return false
     }
 
     nonisolated static func describe(_ error: Error) -> String {
         if let failure = error as? TranslationFailure { return failure.localizedDescription }
+        if isCancellation(error) { return TranslationFailure.downloadNotFinished.localizedDescription }
         if #available(macOS 15.0, *) {
+            if #available(macOS 26.0, *), TranslationError.notInstalled ~= error { return TranslationFailure.needsDownload.localizedDescription }
             if TranslationError.nothingToTranslate ~= error { return TranslationFailure.nothingToTranslate.localizedDescription }
             if TranslationError.unsupportedLanguagePairing ~= error || TranslationError.unsupportedSourceLanguage ~= error
                 || TranslationError.unsupportedTargetLanguage ~= error { return TranslationFailure.unsupportedPair.localizedDescription }
             if TranslationError.unableToIdentifyLanguage ~= error { return "The language of this text could not be recognised. Choose it in “From”." }
         }
-        return error.localizedDescription
+        let ns = error as NSError
+        return "\(error.localizedDescription) (\(ns.domain) \(ns.code))"          // the code helps when something unexpected happens
     }
 }
 
@@ -173,6 +216,7 @@ final class TranslationModel: ObservableObject {
 @MainActor
 final class AppleTranslationBridge: ObservableObject, TextTranslationRunner {
     @Published var configuration: TranslationSession.Configuration?
+    var onDownloadChange: ((Bool) -> Void)?
     private var pending: (texts: [String], continuation: CheckedContinuation<[String], Error>)?
 
     func translate(_ texts: [String], from source: String?, to target: String) async throws -> [String] {
@@ -193,6 +237,14 @@ final class AppleTranslationBridge: ObservableObject, TextTranslationRunner {
     nonisolated func run(_ session: TranslationSession) async {
         guard let request = await takePending() else { return }
         do {
+            // A language that is not on this Mac yet is downloaded first, on purpose and with the status shown, so a prompt that
+            // is dismissed is reported as that and not as a failed translation.
+            if let from = session.sourceLanguage, let to = session.targetLanguage,
+               await LanguageAvailability().status(from: from, to: to) == .supported {
+                await setDownloading(true)
+                do { try await session.prepareTranslation() } catch { await setDownloading(false); throw error }
+                await setDownloading(false)
+            }
             let batch = request.texts.enumerated().map { TranslationSession.Request(sourceText: $1, clientIdentifier: String($0)) }
             let responses = try await session.translations(from: batch)
             var ordered = request.texts
@@ -202,6 +254,8 @@ final class AppleTranslationBridge: ObservableObject, TextTranslationRunner {
             request.continuation.resume(throwing: error)
         }
     }
+
+    private func setDownloading(_ downloading: Bool) { onDownloadChange?(downloading) }
 
     private func takePending() -> (texts: [String], continuation: CheckedContinuation<[String], Error>)? {
         defer { pending = nil }
@@ -279,6 +333,7 @@ struct TranslatePanel: View {
                 Spacer()
                 if model.isWorking {
                     ProgressView().controlSize(.small)
+                    Text(model.isDownloading ? "Downloading the language…" : "Translating…").font(.caption).foregroundStyle(.secondary)
                     Button("Cancel") { model.cancel() }
                 } else {
                     Button("Translate") { model.translate(original) }.keyboardShortcut("t", modifiers: .command)
@@ -295,6 +350,9 @@ struct TranslatePanel: View {
             case .failed(let message):
                 Label(message, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
+                if model.offersLanguageSettings {
+                    Button("Open Translation Language Settings") { model.openLanguageSettings() }.controlSize(.small)
+                }
             case .done:
                 ReadOnlyText(text: model.result)
                     .frame(minHeight: 90)

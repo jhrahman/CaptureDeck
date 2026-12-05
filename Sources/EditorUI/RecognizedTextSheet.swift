@@ -68,7 +68,14 @@ public final class RecognizedTextWindow: NSObject, NSWindowDelegate {
 
     private let translation: TranslationModel?
 
-    public init(text: String, copy: @escaping (String) -> Void, translation: TranslationSettings? = nil, onClosed: @escaping (RecognizedTextWindow) -> Void) {
+    /// `replaceInPicture` (the editor only) erases the text in the picture and writes the translation there; the window closes when it did.
+    public convenience init(text: String, copy: @escaping (String) -> Void, translation: TranslationSettings? = nil,
+                            onClosed: @escaping (RecognizedTextWindow) -> Void) {
+        self.init(text: text, copy: copy, translation: translation, replaceInPicture: nil, onClosed: onClosed)
+    }
+
+    init(text: String, copy: @escaping (String) -> Void, translation: TranslationSettings?,
+         replaceInPicture: (@MainActor (TranslationModel) async -> Bool)?, onClosed: @escaping (RecognizedTextWindow) -> Void) {
         self.onClosed = onClosed
         let model = translation.flatMap { TranslationModel.apple(settings: $0) }
         self.translation = model
@@ -77,8 +84,10 @@ public final class RecognizedTextWindow: NSObject, NSWindowDelegate {
         let window = TextSheetWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Captured Text"
         window.isReleasedWhenClosed = false
+        let close: () -> Void = { [weak window] in window?.close() }
         window.contentViewController = NSHostingController(rootView: RecognizedTextSheet(
-            text: text, copy: copy, close: { [weak window] in window?.close() }, translation: model))
+            text: text, copy: copy, close: close, translation: model,
+            replaceInPicture: replaceInPicture.map { action in { model in if await action(model) { close() } } }))
         window.delegate = self
         self.window = window
     }
@@ -88,6 +97,9 @@ public final class RecognizedTextWindow: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
+
+    /// Closes the window (when the editor it belongs to goes away).
+    public func closeWindow() { window?.close() }
 
     public func windowWillClose(_ notification: Notification) {
         translation?.cancel()
