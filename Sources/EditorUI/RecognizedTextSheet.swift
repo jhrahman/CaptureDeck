@@ -8,6 +8,10 @@ struct RecognizedTextSheet: View {
     @State var text: String
     let copy: (String) -> Void
     let close: () -> Void
+    /// Present on macOS 15 and later, when translating is turned on in Settings.
+    var translation: TranslationModel?
+    /// In the editor: erases the text in the picture and writes the translation in its place.
+    var replaceInPicture: ((TranslationModel) async -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -23,6 +27,12 @@ struct RecognizedTextSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.18)))
                 .accessibilityLabel("Recognized text")
             Text("Check names, numbers and codes: reading text from pictures can make mistakes.").font(.caption).foregroundStyle(.secondary)
+            if let translation {
+                Divider()
+                TranslatePanel(model: translation, original: text,
+                               replaceInPicture: replaceInPicture.map { action in { await action(translation) } },
+                               copy: { copy($0) })
+            }
             HStack {
                 Button("Save as Text File…", action: save)
                 Spacer()
@@ -32,7 +42,13 @@ struct RecognizedTextSheet: View {
             }
         }
         .padding(18)
-        .frame(width: 580, height: 440)
+        .frame(width: 580, height: translation == nil ? 440 : 640)
+        .modifier(TranslationHost(model: translation))
+        .task {
+            // Capture Text → Translate: start at once. (The result is copied as soon as it is ready if Settings say so.)
+            guard let translation, translation.settings.startsAutomatically, translation.phase == .idle else { return }
+            translation.translate(text)
+        }
     }
 
     private func save() {
@@ -50,14 +66,19 @@ public final class RecognizedTextWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private let onClosed: (RecognizedTextWindow) -> Void
 
-    public init(text: String, copy: @escaping (String) -> Void, onClosed: @escaping (RecognizedTextWindow) -> Void) {
+    private let translation: TranslationModel?
+
+    public init(text: String, copy: @escaping (String) -> Void, translation: TranslationSettings? = nil, onClosed: @escaping (RecognizedTextWindow) -> Void) {
         self.onClosed = onClosed
+        let model = translation.flatMap { TranslationModel.apple(settings: $0) }
+        self.translation = model
+        if let model, let settings = translation, settings.copiesResult { model.onResult = copy }
         super.init()
         let window = TextSheetWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Captured Text"
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView: RecognizedTextSheet(
-            text: text, copy: copy, close: { [weak window] in window?.close() }))
+            text: text, copy: copy, close: { [weak window] in window?.close() }, translation: model))
         window.delegate = self
         self.window = window
     }
@@ -69,6 +90,7 @@ public final class RecognizedTextWindow: NSObject, NSWindowDelegate {
     }
 
     public func windowWillClose(_ notification: Notification) {
+        translation?.cancel()
         window = nil
         onClosed(self)
     }

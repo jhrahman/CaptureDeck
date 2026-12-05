@@ -153,7 +153,10 @@ public enum SmartFill {
 
     // MARK: Cache (same idea as the blur cache: it belongs to one picture at a time)
 
-    private struct Key: Hashable { let rect: CGRect }
+    private struct Key: Hashable {
+        let x: Int, y: Int, w: Int, h: Int
+        init(rect: CGRect) { (x, y, w, h) = (Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height)) }
+    }
 
     private final class Cache: @unchecked Sendable {
         private let lock = NSLock()

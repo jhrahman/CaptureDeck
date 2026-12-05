@@ -221,6 +221,8 @@ Press `⌃⇧T`, drag a box, and the text is copied to your clipboard. You can a
 | **View and edit** | Correct the text, then copy it or save it as a text file |
 | **Searchable PDF** | Looks identical to your image, with searchable and selectable text |
 | **Respects covers** | Text under a solid cover is never read |
+| **Translate** (New) | Translate the recognised text into another language, on your Mac with Apple's translator (macOS 15 or later). The language is detected for you, and numbers and blank lines are left as they were |
+| **Replace text in the picture** (New) | Erases each line of text and writes its translation in the same place, as normal text objects you can edit. One Undo puts the original back |
 
 <p align="center">
   <img src="docs/images/languages.png" alt="Eight languages read by CaptureDeck: Thai, Arabic, Malay, Bengali, Hindi, Urdu, Sinhala and Tamil, each shown as the picture and what was read" width="820">
@@ -338,6 +340,7 @@ In **Settings > General > Updates**, enable **Update CaptureDeck automatically**
 - **No account and no analytics.** CaptureDeck works on your Mac.
 - **Processing is local.** OCR, Hide Text, Auto-redact and Remove BG all run on your Mac.
 - **History stays on your Mac.** Captures are kept in this app's folder in Application Support, never uploaded. Turn it off in Settings → History, or clear it from the history window. By default, anything you hid in a capture is not kept under the hiding.
+- **Translation stays on your Mac.** Text is translated by Apple's on-device translator. The first time you use a language, macOS may ask to download it.
 - **Network use is opt-in.** The only cases are the update check (if you enable automatic updates or press **Check Now**) and the imgbb upload (only when you press **Upload**).
 - **Links in QR codes are never opened automatically.**
 - **A project keeps the original.** Content you hid in an image can be recovered from its `.deck` file, so CaptureDeck warns you before you save one. Share the exported image instead.

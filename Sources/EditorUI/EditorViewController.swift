@@ -459,6 +459,32 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         }
     }
 
+    /// Erases every line of text in the picture and writes its translation in the same place, as one undoable step.
+    /// Returns true when something was changed.
+    func replaceTextWithTranslation(using model: TranslationModel) async -> Bool {
+        let picture = document.flattenedImage()
+        let (image, options) = (picture.cgImage, textOptions)
+        let lines = await Task.detached(priority: .userInitiated) {
+            TranslationOverlay.lines(from: VisiblePicture.words(in: image, area: nil, options: options))
+        }.value
+        guard !lines.isEmpty else { ToastView.show("No text to replace", symbol: "character.bubble", in: view.window); return false }
+        do {
+            let translated = try await model.translateLines(lines.map(\.text))
+            let made = TranslationOverlay.annotations(lines: lines, translations: translated, backdrop: image)
+            guard document.addAnnotations(made, name: "Translate Text") else {
+                ToastView.show("Nothing needed translating", symbol: "character.bubble", in: view.window)
+                return false
+            }
+            ToastView.show("Text replaced with \(model.name(of: model.target))", symbol: "character.bubble", in: view.window)
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            ToastView.show(TranslationModel.describe(error), symbol: "exclamationmark.triangle", in: view.window)
+            return false
+        }
+    }
+
     /// The whole picture, as it looks now, as a PDF with selectable text.
     func searchablePDF() async -> Data? {
         let picture = document.flattenedImage()

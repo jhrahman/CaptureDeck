@@ -7,18 +7,22 @@ import Settings
 
 /// What happens with text captured straight from the screen.
 enum TextCaptureAction: String, CaseIterable {
-    case copy, copyAndShow, show
+    case copy, copyAndShow, show, translate
 
     var title: String {
         switch self {
         case .copy: "Copy it to the clipboard"
         case .copyAndShow: "Copy it, and show it for editing"
         case .show: "Only show it for editing"
+        case .translate: "Show it and translate it"
         }
     }
 
-    var copies: Bool { self != .show }
+    var copies: Bool { self == .copy || self == .copyAndShow }
     var shows: Bool { self != .copy }
+
+    /// "Translate" needs the on-device translator of macOS 15 or later.
+    static var available: [TextCaptureAction] { allCases.filter { $0 != .translate || TranslationSettings.isSupportedHere } }
 }
 
 /// Reads the text (and any QR code or barcode) in a captured part of the screen, then copies or shows it.
@@ -49,7 +53,7 @@ final class TextCaptureDelivery {
         if action.copies { copy(text) }
         if store.bool(SettingID.captureSound) { NSSound(named: NSSound.Name(store.string(SettingID.soundName)))?.play() }
         if action.shows {
-            show(text)
+            show(text, translating: action == .translate)
         } else {
             NoticeHUD.show("Copied \(TextLayout.wordCount(text))", symbol: "doc.on.doc")
         }
@@ -60,8 +64,9 @@ final class TextCaptureDelivery {
         pasteboard.setString(text, forType: .string)
     }
 
-    private func show(_ text: String) {
-        let window = RecognizedTextWindow(text: text, copy: { [weak self] edited in self?.copy(edited) }) { [weak self] closed in
+    private func show(_ text: String, translating: Bool = false) {
+        let translation = TranslationSettings(store: store, startsAutomatically: translating)
+        let window = RecognizedTextWindow(text: text, copy: { [weak self] edited in self?.copy(edited) }, translation: translation) { [weak self] closed in
             self?.windows.removeAll { $0 === closed }
             ActivationPolicyManager.shared.release(closed)
         }

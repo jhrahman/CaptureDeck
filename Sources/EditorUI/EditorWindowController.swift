@@ -290,8 +290,16 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         let dismiss = { [weak window, weak sheet] in
             if let window, let sheet { window.endSheet(sheet) }
         }
+        let settings = TranslationSettings(store: store?.settings)
+        let model = TranslationModel.apple(settings: settings)
+        if let model, settings.copiesResult { model.onResult = { [weak self] translated in self?.viewController.copyText(translated) } }
         sheet.contentViewController = NSHostingController(rootView: RecognizedTextSheet(
-            text: text, copy: { [weak self] edited in self?.viewController.copyText(edited) }, close: dismiss))
+            text: text, copy: { [weak self] edited in self?.viewController.copyText(edited) }, close: dismiss,
+            translation: model,
+            replaceInPicture: { [weak self] model in
+                guard let self else { return }
+                if await self.viewController.replaceTextWithTranslation(using: model) { dismiss() }
+            }))
         window.beginSheet(sheet)
     }
 

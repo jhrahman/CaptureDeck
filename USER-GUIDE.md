@@ -352,6 +352,16 @@ Choose the **Extract Text** tool. Every line it finds is outlined, and codes are
 
 A **searchable PDF** looks just like your picture, but you can search, select and copy its words.
 
+### Translate the text (macOS 15 or later)
+
+The text windows (Capture Text, and **Show Text** in the editor) have a **Translate** button under the text.
+
+1. Choose the language to translate into (it starts as your Mac's language) and press **Translate** (`⌘T`). The language of the text is detected for you, or choose it under **From**.
+2. The translation appears below. **Copy Translation** copies it. Numbers, codes and blank lines are left as they were.
+3. In the editor, **Replace Text in Picture** erases each line of text and writes its translation in the same place. The new text is normal, editable text, and one Undo puts the picture back.
+
+It runs on your Mac with Apple's translator. The first time you use a language, macOS asks to download it. To translate straight after a screenshot, set **Settings → Capture → After capturing text** to *Show it and translate it*. Settings → Editor → Translation sets the languages, and can copy each translation for you.
+
 ### Languages
 
 <p align="center">
