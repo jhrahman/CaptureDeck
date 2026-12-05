@@ -63,7 +63,7 @@ extension EditorToolRegistry {
         case .annotate:
             return [
                 [.tool(rectangle), .tool(roundedRectangle), .tool(ellipse)],
-                [.tool(line), .tool(arrow), .tool(doubleArrow), .tool(measure)],
+                [.tool(line), .tool(arrow), .tool(curvedArrow), .tool(doubleArrow), .tool(measure)],
                 [.tool(pencil), .tool(highlighter), .tool(fill)],
                 [.tool(text), .tool(callout), .tool(ovalCallout), .tool(step), .tool(stepLetter), .tool(stamp)],
                 [.tool(spotlight), .tool(magnifier)],
@@ -94,7 +94,7 @@ extension EditorToolRegistry {
     }
 
     /// The tools that are new in this version get a small dot until they are used.
-    static let newToolIDs: Set<String> = [erase.id, stamp.id, measure.id, autoRedact.id, adjust.id, removeBackground.id]
+    static let newToolIDs: Set<String> = [curvedArrow.id, erase.id, stamp.id, measure.id, autoRedact.id, adjust.id, removeBackground.id]
 
     /// The widest a tab's ribbon gets, in buttons and gaps, so the window can open wide enough for any of them.
     static var widestRibbonItems: (buttons: Int, groups: Int) {

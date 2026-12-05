@@ -226,6 +226,11 @@ public enum EditorToolRegistry {
         id: "arrow", title: "Arrow", symbol: "arrow.up.right", key: "a", kind: .draw, styleProperties: lineProperties,
         defaultStyle: AnnotationStyle(strokeColor: AnnotationStyle.defaultStroke, lineWidth: 5, endHead: .filled),
         iconColor: "#FF375F", propertyTitles: lineTitles)
+    public static let curvedArrow = EditorToolDescriptor(
+        id: "curvedArrow", title: "Curved", symbol: "arrow.turn.up.right", key: "⇧a", kind: .draw, styleProperties: lineProperties,
+        defaultStyle: AnnotationStyle(strokeColor: AnnotationStyle.defaultStroke, lineWidth: 5, endHead: .filled),
+        iconColor: "#FF6B9D", propertyTitles: lineTitles,
+        hint: "Drag to draw. Then drag the middle point to shape the curve, or double-click the line to add more points")
     public static let doubleArrow = EditorToolDescriptor(
         id: "doubleArrow", title: "Double Arrow", symbol: "arrow.left.and.right", key: "d", kind: .draw,
         styleProperties: lineProperties,
@@ -329,7 +334,7 @@ public enum EditorToolRegistry {
         [pointer],
         [rectangleSelect, freehandSelect],
         [rectangle, roundedRectangle, ellipse],
-        [line, arrow, doubleArrow, measure, pencil],
+        [line, arrow, curvedArrow, doubleArrow, measure, pencil],
         [text, callout, ovalCallout, step, stepLetter, stamp],
         [highlighter, redactBrush, hideText, autoRedact, extractText, pickColor, fill, blur, pixelate, erase, spotlight, magnifier],
         [adjust, removeBackground],
@@ -337,7 +342,7 @@ public enum EditorToolRegistry {
 
     /// Which tool draws each kind of shape, so selecting a shape can show that tool's properties and names.
     static let toolForShapeType: [String: EditorToolDescriptor] = [
-        "rectangle": rectangle, "ellipse": ellipse, "line": line, "curve": line, "pencil": pencil, "highlighter": highlighter,
+        "rectangle": rectangle, "ellipse": ellipse, "line": line, "curve": curvedArrow, "pencil": pencil, "highlighter": highlighter,
         "text": text, "callout": callout, "step": step, "fill": fill, "blur": blur, "pixelate": pixelate, "smartErase": erase, "redactBrush": redactBrush, "spotlight": spotlight, "magnifier": magnifier,
         "stamp": stamp, "measure": measure,
     ]
@@ -379,6 +384,7 @@ public enum EditorToolRegistry {
             ShapeDragTool(ellipse) { a, b, circle in EllipseShape(rect: ShapeDragTool.rect(a, b, square: circle)) },
             ShapeDragTool(line) { a, b, snap in LineShape(start: a, end: ShapeDragTool.end(a, b, snap: snap)) },
             ShapeDragTool(arrow) { a, b, snap in LineShape(start: a, end: ShapeDragTool.end(a, b, snap: snap)) },
+            ShapeDragTool(curvedArrow) { a, b, snap in CurvedLineShape.bent(from: a, to: ShapeDragTool.end(a, b, snap: snap)) },
             ShapeDragTool(doubleArrow) { a, b, snap in LineShape(start: a, end: ShapeDragTool.end(a, b, snap: snap)) },
             MeasureTool(),
             PencilTool(),

@@ -73,7 +73,7 @@ struct ToolRibbonRenderingTests {
                 try png.write(to: URL(fileURLWithPath: path.replacingOccurrences(of: ".png", with: dark ? "-dark.png" : "-light.png")))
             }
             // With nothing selected, no icon is strongly coloured. (The open tab's underline and the small dots that mark new tools
-            // are the only accents, so the tab strip is left out and a few dots are allowed.)
+            // are the only accents, so the tab strip is left out and up to four dots are allowed.)
             var colored = 0
             for y in Int(ToolRibbonView.tabStripHeight * rep.pixelsHigh.cg / ToolRibbonView.height)..<rep.pixelsHigh { for x in 0..<rep.pixelsWide {
                 guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
@@ -81,7 +81,7 @@ struct ToolRibbonRenderingTests {
                 c.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
                 if s > 0.55 && b > 0.5 { colored += 1 }
             } }
-            #expect(colored < 260, "\(dark ? "dark" : "light") ribbon has \(colored) strongly colored pixels")
+            #expect(colored < 400, "\(dark ? "dark" : "light") ribbon has \(colored) strongly colored pixels")
         }
     }
 }

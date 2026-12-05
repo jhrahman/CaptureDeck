@@ -178,7 +178,8 @@ The title bar has **Undo**, **Redo**, **Copy**, **Pin**, **Share** and **Save**.
 - **Move a shape from inside.** Once a shape is selected, drag anywhere inside it to move it, even an unfilled box.
 - **Copy by dragging.** With Select, hold `Option` while dragging an object to leave the original and drag a copy.
 - **Nudge.** Arrow keys move the selection by 1 pixel; hold `Shift` or `Option` for 10.
-- **Bend a line.** Double-click a line or arrow to add a point, and drag it: the line becomes a smooth curve. Add as many points as you like. Double-click a point to remove it; with two left it is straight again. Switch this off in Settings → Editor → Tools.
+- **Curved arrow (`⇧A`).** Pick **Curved** on the Annotate tab, next to Arrow, and drag once: the arrow is drawn already bent. Drag the dot in the middle to shape it.
+- **Bend any line.** Double-click a line or arrow to add a point, and drag it: the line becomes a smooth curve. Add as many points as you like. Double-click a point to remove it; with two left it is straight again. Switch this off in Settings → Editor → Tools.
 - **Style text.** The Text tool's bar has underline, strikethrough, a letter outline (color and width), a shadow, and spacing for lines and letters. The font list has every font on your Mac. Each one also has a starting value in Settings → Draw Tools → Text.
 - **Erase (`⇧X`).** Drag over text or an object to fill the spot with the background around it. It works best on flat or smoothly shaded backgrounds. Like the other redaction tools it is an object you can undo, move or delete, and a saved project still keeps the original picture.
 - **Select all.** `⌘A` selects every object when you are working with objects, and the whole picture with the Area tools.

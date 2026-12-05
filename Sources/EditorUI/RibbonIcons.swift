@@ -14,6 +14,7 @@ enum RibbonIcons {
         "ellipse": "M12 5c4.4 0 8 3.1 8 7s-3.6 7-8 7-8-3.1-8-7 3.6-7 8-7z",
         "line": "M5 19L19 5",
         "arrow": "M5 19L19 5M9 5h10v10",
+        "curvedArrow": "M4 19c1-8 6-12 15-12M14 3l5 4-4 5",
         "doubleArrow": "M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4",
         "measure": "M3 16L16 3l5 5L8 21zM7.5 11.5l2 2M10.5 8.5l2 2M13.5 5.5l2 2",
         "pencil": "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",

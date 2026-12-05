@@ -85,7 +85,7 @@ Four tabs keep every tool in view: **Annotate**, **Redact**, **Image** and **Bea
 | Group | Tools |
 | --- | --- |
 | **Shapes** | Rectangle, rounded rectangle, ellipse, with `⇧` for squares and circles |
-| **Lines** | Line, arrow, double arrow, with six end styles, dashes and `⇧` to snap. **Curves** (New): double-click a line to add a point and drag it to bend the line into a smooth curve through any number of points. Double-click a point to remove it |
+| **Lines** | Line, arrow, double arrow, with six end styles, dashes and `⇧` to snap. **Curved arrow** (New, `⇧A`): drag once to draw an already-bent arrow, then drag its middle point to shape it. Double-click any line or arrow to add more points, and double-click a point to remove it |
 | **Mark up** | Pencil (smoothed), highlighter, paint bucket |
 | **Text** | Text, speech bubble, oval bubble, with any installed font, sizes and alignment. **Text styling** (New): underline, strikethrough, a letter outline in any color, a shadow, and extra space between lines and letters |
 | **Numbering** | Step numbers 1, 2, 3 and letters A, B, C that renumber when you delete one |

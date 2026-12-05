@@ -126,6 +126,16 @@ public struct CurvedLineShape: AnnotationShape, Codable, Equatable {
     /// The straight line between the two ends.
     public var straightened: LineShape { LineShape(start: points[0], end: points[points.count - 1]) }
 
+    /// A gently bent line from `start` to `end`: three points, the middle one pushed to the side by `bulge` times the length.
+    /// What the Curved Arrow tool draws; the middle point is then dragged to shape it.
+    public static func bent(from start: CGPoint, to end: CGPoint, bulge: CGFloat = 0.2) -> CurvedLineShape {
+        let dx = end.x - start.x, dy = end.y - start.y
+        let length = hypot(dx, dy)
+        guard length > 0 else { return CurvedLineShape(points: [start, start, end]) }
+        let middle = CGPoint(x: (start.x + end.x) / 2 - dy / length * length * bulge, y: (start.y + end.y) / 2 + dx / length * length * bulge)
+        return CurvedLineShape(points: [start, CGPoint(x: middle.x.rounded(), y: middle.y.rounded()), end])
+    }
+
     /// Start and end swapped, so the heads trade places.
     public var reversed: CurvedLineShape { CurvedLineShape(points: points.reversed()) }
 }
