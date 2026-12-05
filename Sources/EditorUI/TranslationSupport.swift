@@ -477,83 +477,166 @@ private struct BridgeHost: ViewModifier {
 
 // MARK: - The panel
 
-/// The Translate controls and the translated text, shown under the recognised text.
-struct TranslatePanel: View {
+/// The language pickers and the Translate button.
+struct TranslateControls: View {
+    @ObservedObject var model: TranslationModel
+    let original: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("From").font(.caption).foregroundStyle(.secondary)
+            Picker("From", selection: Binding(get: { model.source ?? "" }, set: { model.source = $0.isEmpty ? nil : $0 })) {
+                Text("Detect language").tag("")
+                Divider()
+                ForEach(model.languages) { Text($0.name).tag($0.code) }
+            }.labelsHidden().frame(width: 150)
+            Image(systemName: "arrow.right").foregroundStyle(.secondary).accessibilityHidden(true)
+            Text("To").font(.caption).foregroundStyle(.secondary)
+            Picker("To", selection: $model.target) {
+                ForEach(model.languages) { Text($0.name).tag($0.code) }
+            }.labelsHidden().frame(width: 150)
+            Spacer()
+            if model.isWorking {
+                ProgressView().controlSize(.small)
+                Text(model.isDownloading ? "Downloading the language…" : "Translating…").font(.caption).foregroundStyle(.secondary)
+                Button("Cancel") { model.cancel() }
+            } else {
+                Button("Translate") { model.translate(original) }.keyboardShortcut("t", modifiers: .command)
+                    .disabled(original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .help("Translate the original text above (⌘T)")
+            }
+        }
+        .task { await model.loadLanguages() }
+    }
+}
+
+/// What the Translation box shows: the result, or what is happening, or what went wrong.
+struct TranslationOutput: View {
     @ObservedObject var model: TranslationModel
     let original: String
     var replaceInPicture: (() async -> Void)?
-    let copy: (String) -> Void
     @State private var replacing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text("From").font(.caption).foregroundStyle(.secondary)
-                Picker("From", selection: Binding(get: { model.source ?? "" }, set: { model.source = $0.isEmpty ? nil : $0 })) {
-                    Text("Detect language").tag("")
-                    Divider()
-                    ForEach(model.languages) { Text($0.name).tag($0.code) }
-                }.labelsHidden().frame(width: 150)
-                Image(systemName: "arrow.right").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text("To").font(.caption).foregroundStyle(.secondary)
-                Picker("To", selection: $model.target) {
-                    ForEach(model.languages) { Text($0.name).tag($0.code) }
-                }.labelsHidden().frame(width: 150)
-                Spacer()
-                if model.isWorking {
-                    ProgressView().controlSize(.small)
-                    Text(model.isDownloading ? "Downloading the language…" : "Translating…").font(.caption).foregroundStyle(.secondary)
-                    Button("Cancel") { model.cancel() }
-                } else {
-                    Button("Translate") { model.translate(original) }.keyboardShortcut("t", modifiers: .command)
-                        .disabled(original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .help("Translate the text above on this Mac (⌘T)")
-                }
-            }
-            if let detected = model.detected, model.phase != .idle {
-                Text("Detected: \(model.name(of: detected))").font(.caption).foregroundStyle(.secondary)
-            }
             switch model.phase {
-            case .idle, .working:
-                EmptyView()
-            case .failed(let message):
-                Label(message, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                if model.offersLanguageSettings {
-                    HStack {
-                        if !model.isOnline {
-                            Button("Translate Online Instead…") { model.requestOnline(for: original) }.controlSize(.small)
-                                .help("Translates without downloading anything, by sending this text to a free online translator")
-                        }
-                        Button("Open Translation Language Settings") { model.openLanguageSettings() }.controlSize(.small)
-                    }
-                }
             case .done:
                 ReadOnlyText(text: model.result)
-                    .frame(minHeight: 90)
+                    .frame(minHeight: 120)
                     .accessibilityLabel("Translated text")
                 HStack {
-                    Button("Copy Translation") { copy(model.result) }
                     if let replaceInPicture {
                         Button {
                             replacing = true
                             Task { await replaceInPicture(); replacing = false }
-                        } label: { Text(replacing ? "Replacing…" : "Replace Text in Picture") }
+                        } label: { Label(replacing ? "Replacing…" : "Replace Text in Picture", systemImage: "character.cursor.ibeam") }
                             .disabled(replacing)
                             .help("Erase the text in the picture and write its translation in the same place. One Undo brings it back.")
                     }
                     Spacer()
-                    Text(model.isOnline ? "Translated online by MyMemory" : "Translated on this Mac").font(.caption).foregroundStyle(.secondary)
+                    Label(model.isOnline ? "Translated online by MyMemory" : "Translated on this Mac",
+                          systemImage: model.isOnline ? "globe" : "desktopcomputer")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            case .failed(let message):
+                placeholder {
+                    Label(message, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if model.offersLanguageSettings {
+                        HStack {
+                            if !model.isOnline {
+                                Button("Translate Online Instead…") { model.requestOnline(for: original) }
+                                    .help("Translates without downloading anything, by sending this text to a free online translator")
+                            }
+                            Button("Open Translation Language Settings") { model.openLanguageSettings() }
+                        }.controlSize(.small)
+                    }
+                }
+            case .working:
+                placeholder {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(model.isDownloading ? "Downloading the language…" : "Translating…").foregroundStyle(.secondary)
+                    }
+                }
+            case .idle:
+                placeholder {
+                    Text("The translation will appear here.").foregroundStyle(.secondary)
                 }
             }
         }
-        .task { await model.loadLanguages() }
         .confirmationDialog("Send this text to an online translator?", isPresented: $model.awaitingConsent, titleVisibility: .visible) {
             Button("Use Online Translation") { model.chooseOnline() }
             Button("Cancel", role: .cancel) { model.declineOnline() }
         } message: {
-            Text("The text above is sent over the internet to MyMemory (translated.net) to be translated, and nothing else is sent. Nothing needs downloading. Your choice is remembered; change it in Settings → Editor → Translation.")
+            Text("The original text above is sent over the internet to MyMemory (translated.net) to be translated, and nothing else is sent. Nothing needs downloading. Your choice is remembered; change it in Settings → Editor → Translation.")
         }
+    }
+
+    private func placeholder<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) { content() }
+            .font(.callout)
+            .frame(maxWidth: .infinity, minHeight: 120, alignment: .center)
+            .padding(10)
+            .background(Color(nsColor: .textBackgroundColor).opacity(0.5))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+    }
+}
+
+/// A box in the text window: its name, the language, and the one button that copies exactly what is inside it.
+struct TextSection<Content: View>: View {
+    let title: String
+    let language: String?
+    let copyTitle: String
+    let copied: Bool
+    let canCopy: Bool
+    /// The main action of the window right now (drawn filled, and answers ⌘↩).
+    let primary: Bool
+    let copyHelp: String
+    let copy: () -> Void
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(title.uppercased()).font(.system(size: 11, weight: .semibold)).tracking(0.6).foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                if let language {
+                    Text(language).font(.caption).padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Capsule().fill(Color.primary.opacity(0.10)))
+                }
+                Spacer()
+                CopyButton(title: copyTitle, copied: copied, enabled: canCopy, primary: primary, help: copyHelp, action: copy)
+            }
+            content
+        }
+    }
+}
+
+/// "Copy Original" / "Copy Translation": always says what it copies, and says "Copied" once it has.
+struct CopyButton: View {
+    let title: String
+    let copied: Bool
+    let enabled: Bool
+    let primary: Bool
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
+        let label = Label(copied ? "Copied" : title, systemImage: copied ? "checkmark" : "doc.on.doc")
+            .frame(minWidth: 138)                         // the button does not change width when it says "Copied"
+        Group {
+            if primary && !copied {
+                Button(action: action) { label }.buttonStyle(.borderedProminent)
+            } else {
+                Button(action: action) { label }.buttonStyle(.bordered).tint(copied ? .green : nil)
+            }
+        }
+        .controlSize(.regular)
+        .disabled(!enabled)
+        .keyboardShortcut(primary ? KeyboardShortcut(.return, modifiers: .command) : nil)
+        .help(help)
+        .accessibilityLabel(copied ? "\(title), done" : title)
     }
 }
 

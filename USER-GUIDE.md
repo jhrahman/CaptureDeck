@@ -359,7 +359,7 @@ A **searchable PDF** looks just like your picture, but you can search, select an
 The text windows (Capture Text, and **Show Text** in the editor) have a **Translate** button under the text.
 
 1. Choose the language to translate into (it starts as your Mac's language) and press **Translate** (`⌘T`). The language of the text is detected for you, or choose it under **From**.
-2. The translation appears below. **Copy Translation** copies it. Numbers, codes and blank lines are left as they were.
+2. The window has two boxes. **Original** has its own **Copy Original** button, and **Translation** has its own **Copy Translation** button. Each button copies only the text in its box, says **Copied** when it has, and the window stays open so you can copy both. The filled blue button is the one `⌘↩` presses. Numbers, codes and blank lines are left as they were.
 3. In the editor, **Replace Text in Picture** erases each line of text and writes its translation in the same place. The new text is normal, editable text, and one Undo puts the picture back.
 
 **Where it is translated** (Settings → Editor → Translation → Translate):

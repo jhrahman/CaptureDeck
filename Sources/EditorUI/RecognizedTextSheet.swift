@@ -13,26 +13,31 @@ struct RecognizedTextSheet: View {
     /// In the editor: erases the text in the picture and writes the translation in its place.
     var replaceInPicture: ((TranslationModel) async -> Void)?
 
+    /// Which of the two copy buttons was pressed last (it says "Copied" for a moment).
+    private enum Copied { case original, translation }
+    @State private var copied: Copied?
+
     var body: some View {
+        Group {
+            if let translation { translatedLayout(translation) } else { plainLayout }
+        }
+        .padding(18)
+        .frame(width: 580, height: translation == nil ? 440 : 700)
+        .modifier(TranslationHost(model: translation))
+        .task {
+            // Capture Text → Translate: start at once. (The result is copied as soon as it is ready if Settings say so.)
+            guard let translation, translation.settings.startsAutomatically, translation.phase == .idle else { return }
+            translation.translate(text)
+        }
+    }
+
+    // MARK: Without translation: one text, one Copy Text button, as before
+
+    private var plainLayout: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Text in the Picture").font(.headline)
-                Spacer()
-                Text("\(TextLayout.wordCount(text))  ·  \(text.count) characters").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            }
-            TextEditor(text: $text)
-                .font(.system(size: 13))
-                .padding(4)
-                .background(Color(nsColor: .textBackgroundColor))
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.18)))
-                .accessibilityLabel("Recognized text")
-            Text("Check names, numbers and codes: reading text from pictures can make mistakes.").font(.caption).foregroundStyle(.secondary)
-            if let translation {
-                Divider()
-                TranslatePanel(model: translation, original: text,
-                               replaceInPicture: replaceInPicture.map { action in { await action(translation) } },
-                               copy: { copy($0) })
-            }
+            titleRow
+            originalEditor
+            note
             HStack {
                 Button("Save as Text File…", action: save)
                 Spacer()
@@ -41,13 +46,70 @@ struct RecognizedTextSheet: View {
                     .keyboardShortcut(.return, modifiers: .command).help("Copy and close (⌘↩)")
             }
         }
-        .padding(18)
-        .frame(width: 580, height: translation == nil ? 440 : 640)
-        .modifier(TranslationHost(model: translation))
-        .task {
-            // Capture Text → Translate: start at once. (The result is copied as soon as it is ready if Settings say so.)
-            guard let translation, translation.settings.startsAutomatically, translation.phase == .idle else { return }
-            translation.translate(text)
+    }
+
+    // MARK: With translation: two boxes, each with its own clearly named copy button
+
+    private func translatedLayout(_ translation: TranslationModel) -> some View {
+        let done = translation.phase == .done
+        return VStack(alignment: .leading, spacing: 14) {
+            titleRow
+            TextSection(title: "Original", language: translation.detected.map { translation.name(of: $0) } ?? translation.source.map { translation.name(of: $0) },
+                        copyTitle: "Copy Original", copied: copied == .original, canCopy: !text.isEmpty, primary: !done,
+                        copyHelp: done ? "Copy the original text" : "Copy the original text (⌘↩)",
+                        copy: { copy(text); flash(.original) }) {
+                originalEditor
+                note
+            }
+            Divider()
+            TranslateControls(model: translation, original: text)
+            TextSection(title: "Translation", language: translation.name(of: translation.target),
+                        copyTitle: "Copy Translation", copied: copied == .translation, canCopy: done, primary: done,
+                        copyHelp: done ? "Copy the translation (⌘↩)" : "Translate the text first",
+                        copy: { copy(translation.result); flash(.translation) }) {
+                TranslationOutput(model: translation, original: text,
+                                  replaceInPicture: replaceInPicture.map { action in { await action(translation) } })
+            }
+            Divider()
+            HStack {
+                Button("Save as Text File…", action: save)
+                Spacer()
+                Button("Close", action: close).keyboardShortcut(.cancelAction)
+            }
+        }
+        .onChange(of: translation.result) { _ in copied = copied == .translation ? nil : copied }      // a new result is not "Copied" yet
+    }
+
+    // MARK: Pieces
+
+    private var titleRow: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Text in the Picture").font(.headline)
+            Spacer()
+            Text("\(TextLayout.wordCount(text))  ·  \(text.count) characters").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+        }
+    }
+
+    private var originalEditor: some View {
+        TextEditor(text: $text)
+            .font(.system(size: 13))
+            .padding(4)
+            .background(Color(nsColor: .textBackgroundColor))
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.18)))
+            .frame(minHeight: translation == nil ? 0 : 140)
+            .accessibilityLabel("Recognized text")
+    }
+
+    private var note: some View {
+        Text("Check names, numbers and codes: reading text from pictures can make mistakes.").font(.caption).foregroundStyle(.secondary)
+    }
+
+    /// Shows "Copied" on the button that was pressed, for a moment.
+    private func flash(_ which: Copied) {
+        copied = which
+        Task {
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if copied == which { copied = nil }
         }
     }
 

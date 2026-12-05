@@ -66,6 +66,42 @@ import Testing
         }
     }
 
+    @Test func theTextWindowDrawsInEveryState() async throws {
+        func render(_ model: TranslationModel) throws {
+            let host = NSHostingView(rootView: RecognizedTextSheet(text: "Hello world", copy: { _ in }, close: {}, translation: model, replaceInPicture: { _ in }))
+            host.frame = NSRect(x: 0, y: 0, width: 580, height: 700)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            #expect(rep.pixelsWide > 0)
+        }
+        let text = "The weather is wonderful today and the sun is shining over the whole city."
+        // not translated yet
+        try render(TranslationModel(settings: TranslationSettings(targetCode: "fr"), runner: FakeTranslator()))
+        // working
+        let slow = FakeTranslator(); slow.delay = 1_000_000_000
+        let working = TranslationModel(settings: TranslationSettings(targetCode: "fr"), runner: slow)
+        working.translate(text)
+        try render(working)
+        working.cancel()
+        // done
+        let ok = TranslationModel(settings: TranslationSettings(targetCode: "fr"), runner: FakeTranslator())
+        ok.translate(text)
+        await wait(10) { ok.phase == .done }
+        try render(ok)
+        // failed, with the offer to go online
+        let failing = FakeTranslator(); failing.failure = TranslationFailure.needsDownload
+        let failed = TranslationModel(settings: TranslationSettings(targetCode: "fr"), runner: failing)
+        failed.translate(text)
+        await wait(10) { if case .failed = failed.phase { true } else { false } }
+        try render(failed)
+        // asking about the online translator
+        let asking = TranslationModel.make(settings: TranslationSettings(targetCode: "fr"), appleAvailable: false, onlineRunner: { FakeTranslator() })!
+        asking.translate(text)
+        await wait(10) { asking.awaitingConsent }
+        try render(asking)
+    }
+
     @Test func onThisMacTheRealTranslatorOnlyRunsWhenALanguagePackIsInstalled() async throws {
         guard #available(macOS 15.0, *) else { return }
         // Apple downloads a language only with the user's consent, in a system prompt, so a machine that has not
