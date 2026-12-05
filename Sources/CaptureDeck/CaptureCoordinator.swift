@@ -58,6 +58,8 @@ final class CaptureCoordinator {
     var textDelivery: TextCaptureDelivery?
     /// Called with each finished capture when "open in editor" is on.
     var openInEditor: (@MainActor (CapturedImage) -> Void)?
+    /// The thumbnail that appears in a corner after each capture.
+    private(set) var preview: CapturePreviewController?
 
     init(modes: [any CaptureMode], lastCapture: LastCaptureStore, store: SettingsStore, grabber: any ScreenGrabber = ScreenCaptureKitGrabber(), clipboard: ClipboardManager = ClipboardManager()) {
         self.modes = modes
@@ -65,6 +67,13 @@ final class CaptureCoordinator {
         self.store = store
         self.grabber = grabber
         self.clipboard = clipboard
+        self.preview = CapturePreviewController(store: store, actions: CapturePreviewActions(
+            edit: { [weak self] image in self?.openInEditor?(image.withSource(nil)) },
+            copy: { [weak self] image in try? self?.clipboard.copy(image) },
+            save: { [weak self] image in
+                guard let self else { return }
+                self.save(image, settings: CaptureSettings(store: self.store))
+            }))
     }
 
     func run(modeID: String) {
@@ -86,6 +95,7 @@ final class CaptureCoordinator {
 
         let settings = CaptureSettings(store: store)
         if settings.delaySeconds > 0 { await CountdownHUD().run(seconds: settings.delaySeconds) }
+        preview?.dismiss(animated: false)            // never in the next screenshot
         await beforeCapture?()
         defer { afterCapture?() }
         do {
@@ -115,6 +125,7 @@ final class CaptureCoordinator {
             if settings.autoSave { save(image, settings: settings) }
             if settings.openEditor { openInEditor?(image.withSource(nil)) }
             if settings.playSound { NSSound(named: NSSound.Name(settings.soundName))?.play() }
+            preview?.show(image.withSource(nil))
             if let copyError { throw copyError }
         }
     }

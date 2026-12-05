@@ -24,6 +24,15 @@ enum SettingID {
     static let includeCursor = "capture.includeCursor"
     static let labelDisplays = "capture.labelDisplays"
     static let closeEditorAfterCopy = "capture.closeEditorAfterCopy"
+    static let previewEnabled = "capture.preview.enabled"
+    static let previewCorner = "capture.preview.corner"
+    static let previewStyle = "capture.preview.style"
+    static let previewSize = "capture.preview.size"
+    static let previewFlash = "capture.preview.flash"
+    static let previewSeconds = "capture.preview.seconds"
+    static let previewPauseOnHover = "capture.preview.pauseOnHover"
+    static let previewButtons = "capture.preview.buttons"
+    static let previewInfo = "capture.preview.info"
     static let delaySeconds = "capture.delaySeconds"
     static let textCaptureAction = "capture.text.afterCapture"
     static let scrollSpeed = "capture.scrollSpeed"
@@ -270,6 +279,34 @@ enum AppSettings {
             .init(id: SettingID.labelDisplays, section: .capture, group: "Multiple displays", title: "Label each display in All Displays captures",
                   help: "Sets the displays apart on a dark glass backdrop with a \"Screen 1\", \"Screen 2\" label under each one. The screenshots themselves are not drawn on. Turn off to get the displays joined edge to edge.",
                   defaultValue: .bool(true), control: .toggle, order: 0),
+            .init(id: SettingID.previewEnabled, section: .capture, group: "Capture preview", title: "Show a preview after each screenshot",
+                  help: "A small thumbnail opens in a corner of the screen. Click it to edit, hover for Edit, Copy and Save, or drag it into another app.",
+                  defaultValue: .bool(true), control: .toggle, order: 0),
+            .init(id: SettingID.previewCorner, section: .capture, group: "Capture preview", title: "Corner",
+                  defaultValue: .string(CapturePreviewSettings.Corner.bottomRight.rawValue),
+                  control: .choice(CapturePreviewSettings.Corner.allCases.map { .init($0.rawValue, $0.title) }),
+                  dependsOn: SettingID.previewEnabled, order: 1),
+            .init(id: SettingID.previewSize, section: .capture, group: "Capture preview", title: "Size",
+                  defaultValue: .string(CapturePreviewSettings.Size.medium.rawValue),
+                  control: .choice(CapturePreviewSettings.Size.allCases.map { .init($0.rawValue, $0.title) }),
+                  dependsOn: SettingID.previewEnabled, order: 2),
+            .init(id: SettingID.previewStyle, section: .capture, group: "Capture preview", title: "Animation",
+                  help: "\"Fly in\" shrinks the whole screenshot into the corner, like the camera on an iPhone.",
+                  defaultValue: .string(CapturePreviewSettings.Style.fly.rawValue),
+                  control: .choice(CapturePreviewSettings.Style.allCases.map { .init($0.rawValue, $0.title) }),
+                  dependsOn: SettingID.previewEnabled, order: 3),
+            .init(id: SettingID.previewFlash, section: .capture, group: "Capture preview", title: "Flash when capturing",
+                  defaultValue: .bool(true), control: .toggle, dependsOn: SettingID.previewEnabled, order: 4),
+            .init(id: SettingID.previewSeconds, section: .capture, group: "Capture preview", title: "Close after",
+                  defaultValue: .string("5"),
+                  control: .choice([("3", "3 seconds"), ("5", "5 seconds"), ("8", "8 seconds"), ("12", "12 seconds"), ("20", "20 seconds"), ("0", "Only when I close it")].map { .init($0.0, $0.1) }),
+                  dependsOn: SettingID.previewEnabled, order: 5),
+            .init(id: SettingID.previewPauseOnHover, section: .capture, group: "Capture preview", title: "Wait while the pointer is over it",
+                  defaultValue: .bool(true), control: .toggle, dependsOn: SettingID.previewEnabled, order: 6),
+            .init(id: SettingID.previewButtons, section: .capture, group: "Capture preview", title: "Show Edit, Copy and Save buttons",
+                  defaultValue: .bool(true), control: .toggle, dependsOn: SettingID.previewEnabled, order: 7),
+            .init(id: SettingID.previewInfo, section: .capture, group: "Capture preview", title: "Show the picture size on hover",
+                  defaultValue: .bool(true), control: .toggle, dependsOn: SettingID.previewEnabled, order: 8),
             .init(id: SettingID.closeEditorAfterCopy, section: .capture, group: "Editor", title: "Close the editor after copying",
                   help: "Clicking Copy in the editor puts the image on the clipboard and closes the editor window.",
                   defaultValue: .bool(false), control: .toggle, order: 0),
