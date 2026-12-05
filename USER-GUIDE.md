@@ -4,7 +4,7 @@
 
 <h1 align="center">CaptureDeck User Guide</h1>
 
-<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.4.0</b>, the latest release, on macOS 13 or later.<br>For a short overview, see <a href="Features.md"><b>Features</b></a>.</p>
+<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.4.1</b>, the latest release, on macOS 13 or later.<br>For a short overview, see <a href="Features.md"><b>Features</b></a>.</p>
 
 ---
 
