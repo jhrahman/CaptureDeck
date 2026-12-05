@@ -21,6 +21,9 @@ final class ToolRibbonModel: ObservableObject {
 /// of any normal width holds them all; Select, Area and Lasso stay pinned at the left of every tab. In a window narrower than a
 /// row, the row scrolls, with arrows at the ends to reach the rest.
 struct ToolRibbonView: View {
+    /// Select, Area and Lasso are in every tab but Beautify, whose preview of the finished picture cannot be selected on.
+    static func showsSelectionTools(on tab: EditorTab) -> Bool { tab != .beautify }
+
     /// The tooltip (and VoiceOver label) of a tool's button. The picked tool says how to put it down.
     static func tooltip(_ tool: EditorToolDescriptor, selected: Bool) -> String {
         let name = tool.key.isEmpty ? tool.title : "\(tool.title)  (\(tool.key.uppercased()))"
@@ -91,17 +94,17 @@ struct ToolRibbonView: View {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 2) {
-                        HStack(spacing: 2) {
-                            ForEach(EditorToolRegistry.pinned) { tool in
-                                RibbonButton(item: .tool(tool), selected: model.tab != .beautify && model.selectedID == tool.id) { model.onSelect?(tool) }
-                            }
-                        }
-                        .id(0)
-                        .accessibilityElement(children: .contain).accessibilityLabel("Select")
-                        if model.tab == .beautify {
-                            divider
-                            looksRow
+                        if !Self.showsSelectionTools(on: model.tab) {
+                            // Beautify shows a finished preview that cannot be selected on, so it has no selection tools: only the looks.
+                            looksRow.id(0)
                         } else {
+                            HStack(spacing: 2) {
+                                ForEach(EditorToolRegistry.pinned) { tool in
+                                    RibbonButton(item: .tool(tool), selected: model.selectedID == tool.id) { model.onSelect?(tool) }
+                                }
+                            }
+                            .id(0)
+                            .accessibilityElement(children: .contain).accessibilityLabel("Select")
                             let groups = EditorToolRegistry.ribbon(for: model.tab)
                             ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
                                 divider

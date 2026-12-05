@@ -88,4 +88,21 @@ import Testing
         #expect(!ToolRibbonView.tooltip(EditorToolRegistry.arrow, selected: false).contains("click again"))
         #expect(!ToolRibbonView.tooltip(EditorToolRegistry.pointer, selected: true).contains("click again"))
     }
+
+    @Test func beautifyHasNoSelectionToolsSoNoClickCanThrowYouOutOfIt() {
+        for tab in EditorTab.allCases {
+            #expect(ToolRibbonView.showsSelectionTools(on: tab) == (tab != .beautify), "\(tab)")
+        }
+        // Everything else on the Beautify ribbon is a look, never a tool.
+        #expect(EditorToolRegistry.ribbon(for: .beautify).isEmpty)
+    }
+
+    @Test func stayingOnBeautifyWhileChoosingLooksNeverChangesTheTab() {
+        let d = ToolDriver()
+        d.vc.selectTab(.beautify)
+        #expect(d.vc.activeToolID == "pointer")
+        d.vc.inspector.beautify.apply(look: BeautifyStyle.looks[2])
+        d.vc.inspector.beautify.apply(look: BeautifyStyle.looks[3])
+        #expect(d.vc.tab == .beautify)
+    }
 }
