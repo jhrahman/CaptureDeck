@@ -5,13 +5,13 @@
 <h1 align="center">CaptureDeck</h1>
 
 <p align="center">
-  <b>Capture it. Mark it up. Record it. Hide what shouldn't leave your Mac.</b><br>
-  A native screenshot and screen recording app for macOS, with an editor that does more than it needs to.
+  <b>Screenshots, screen recording and annotation for macOS.</b><br>
+  A native menu bar app with a full editor and built-in tools for redacting sensitive information.
 </p>
 
 <p align="center">
   <a href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg">
-    <img alt="Download the latest DMG" src="https://img.shields.io/github/v/release/jhrahman/CaptureDeck?display_name=tag&label=Download%20DMG&logo=apple&logoColor=white&style=for-the-badge&color=FF4D4F&labelColor=14213D">
+    <img alt="Download the latest DMG" src="https://img.shields.io/github/v/release/jhrahman/CaptureDeck?display_name=tag&label=Download%20DMG&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTEyIDN2MTIiLz48cGF0aCBkPSJNNyAxMWw1IDUgNS01Ii8%2BPHBhdGggZD0iTTUgMjBoMTQiLz48L3N2Zz4%3D&style=for-the-badge&color=FF4D4F&labelColor=14213D">
   </a>
 </p>
 
@@ -25,24 +25,24 @@
 </p>
 
 <p align="center">
-  <a href="Features.md"><b>✨ All features</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="USER-GUIDE.md"><b>📖 User Guide</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#-whats-new">What's new</a>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#-screenshots">Screenshots</a>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#-text-recognition-ocr">OCR</a>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#-screen-recording">Recording</a>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#-shortcuts">Shortcuts</a>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#-install">Install</a>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#-build-it-yourself">Build</a>
+  <a href="Features.md"><b>Features</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="USER-GUIDE.md"><b>User Guide</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#whats-new">What's new</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#screenshots">Screenshots</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#text-recognition-ocr">OCR</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#screen-recording">Recording</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#keyboard-shortcuts">Shortcuts</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#installation">Install</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#building-from-source">Build</a>
 </p>
 
 <p align="center">
   <img src="docs/images/annotate.png" alt="The CaptureDeck editor with a highlight, numbered steps and a speech bubble on a revenue dashboard" width="860">
 </p>
 
-I started CaptureDeck as a weekend project because I kept opening a second app every time a screenshot needed an arrow or a blurred password. It has since grown into the tool I actually use all day. It lives in the menu bar, runs on your Mac, and has no account and no analytics. The only time it goes online is when you ask it to: to check for a new version, or to upload a picture.
+CaptureDeck began as a way to avoid opening a second app every time a screenshot needed an arrow or a blurred password. It now covers the whole workflow: capture, annotate, redact, record and share. It runs from the menu bar, processes everything on your Mac, and has no account and no analytics. It connects to the internet only when you ask it to, to check for updates or to upload an image.
 
-## 🎬 CaptureDeck in action
+## Demo
 
 <p align="center">
   <a href="https://jhrahman.github.io/CaptureDeck/tvc/">
@@ -50,96 +50,96 @@ I started CaptureDeck as a weekend project because I kept opening a second app e
   </a>
 </p>
 <p align="center"><b>Capture more. Explain better.</b><br>
-<a href="https://jhrahman.github.io/CaptureDeck/tvc/"><b>▶ Watch the 3-minute film</b></a> &nbsp;·&nbsp; <a href="docs/tvc/capturedeck-tvc.mp4">MP4 (28 MB)</a><br>
-<sub>Everything on screen is the real app, running on made-up demo data.</sub></p>
+<a href="https://jhrahman.github.io/CaptureDeck/tvc/">Watch the 3-minute film</a> &nbsp;·&nbsp; <a href="docs/tvc/capturedeck-tvc.mp4">Download MP4 (28 MB)</a><br>
+<sub>Everything shown is the real app, running on sample data.</sub></p>
 
-<p align="center"><a href="Features.md"><b>✨ See every feature, with screenshots →</b></a></p>
+<p align="center"><a href="Features.md"><b>Browse every feature, with screenshots</b></a></p>
 
 ---
 
-## ✨ At a glance
+## Overview
 
 <table>
   <tr>
     <td width="33%" valign="top">
-      <h3>📸 Capture</h3>
-      Region, window, full screen, freehand, fixed size, every display at once, or a whole scrolling page.
+      <h3>Capture</h3>
+      Region, window, full screen, freehand, fixed size, all displays at once, or an entire scrolling page.
     </td>
     <td width="33%" valign="top">
-      <h3>✏️ Edit</h3>
-      Arrows, shapes, bubbles, steps, text, stamps, a ruler with real units, highlighter, spotlight, magnifier, crop, resize, color adjustments and background removal.
-      <br><br><b>🔤 OCR</b> built in: copy text from the screen or a picture, in Thai, Arabic, Malay and more.
+      <h3>Edit</h3>
+      Arrows, shapes, callouts, numbered steps, text, stamps, a ruler with real units, highlighter, spotlight, magnifier, crop, resize, color adjustments and background removal.
+      <br><br>Built-in OCR copies text from the screen or from an image, including Thai, Arabic and Malay.
     </td>
     <td width="33%" valign="top">
-      <h3>🎬 Record</h3>
-      Screen, region or window, with system sound and microphone. Trim, check the size, then save.
+      <h3>Record</h3>
+      Screen, region or window, with system audio and microphone. Trim, check the file size, then save.
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <h3>🙈 Hide</h3>
-      Click a word to cover it, or let <b>Auto-redact</b> find emails, phone numbers, cards, keys and faces. All of it is read on your Mac.
+      <h3>Redact</h3>
+      Click a word to cover it, or let Auto-redact find emails, phone numbers, card numbers, API keys and faces. Detection runs entirely on your Mac.
     </td>
     <td valign="top">
-      <h3>⚙️ Make it yours</h3>
-      Searchable settings, your own shortcuts, file name templates, light and dark modes.
+      <h3>Customize</h3>
+      Searchable settings, configurable shortcuts, file name templates, and light and dark appearance.
     </td>
     <td valign="top">
-      <h3>🔒 Private</h3>
-      No account. No analytics. Online only when you ask: updates and uploads.
+      <h3>Private by design</h3>
+      No account and no analytics. Network access only for updates and uploads you request.
     </td>
   </tr>
 </table>
 
 ---
 
-## 🆕 What's new
+## What's new
 
-The editor has been rebuilt around **four tabs** (Annotate, Redact, Image, Beautify) and a panel on the right, so every tool fits. New on the `main` branch, arriving with the next release:
+The editor is now organized into four tabs (Annotate, Redact, Image and Beautify) with a panel on the right. The following changes are on the `main` branch and will ship in the next release.
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="Features.md#-beautify"><img src="docs/images/beautify.png" alt="Beautify: a screenshot on a gradient inside a window frame" width="100%"></a>
-      <b>✨ Beautify.</b> Gradients, wallpapers, padding and shadow, with Mac, Windows, Linux, terminal and browser window frames. Pick <b>Social post</b>, <b>Square</b> or <b>Slide</b> and the shape is set for you.
+      <a href="Features.md#beautify"><img src="docs/images/beautify.png" alt="Beautify: a screenshot on a gradient inside a window frame" width="100%"></a>
+      <b>Beautify.</b> Gradients, wallpapers, padding and shadow, with Mac, Windows, Linux, terminal and browser window frames. Presets for social posts, squares and slides set the dimensions for you.
     </td>
     <td width="50%" valign="top">
-      <a href="Features.md#-redact-and-keep-secrets-safe"><img src="docs/images/auto-redact.png" alt="Auto-redact outlining an email, keys and a phone number" width="100%"></a>
-      <b>🙈 Auto-redact.</b> Finds emails, phone numbers, card numbers, API keys and faces, then hides what you check in one undo step.
+      <a href="Features.md#redact-and-keep-secrets-safe"><img src="docs/images/auto-redact.png" alt="Auto-redact outlining an email, keys and a phone number" width="100%"></a>
+      <b>Auto-redact.</b> Detects emails, phone numbers, card numbers, API keys and faces, then hides the ones you select in a single undo step.
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <a href="Features.md#-remove-background-done-properly"><img src="docs/images/remove-background.png" alt="Remove background with Keep and Erase brushes" width="100%"></a>
-      <b>🪄 Remove background.</b> Preview the cut-out, touch it up with a brush, soften the edge, then apply.
+      <a href="Features.md#remove-background-new"><img src="docs/images/remove-background.png" alt="Remove background with Keep and Erase brushes" width="100%"></a>
+      <b>Remove background.</b> Preview the cut-out, refine it with a brush, soften the edge, then apply.
     </td>
     <td valign="top">
-      <a href="Features.md#-measure-with-real-units"><img src="docs/images/measure.png" alt="Measure tool with rulers in millimetres, stamps and a turned rectangle" width="100%"></a>
-      <b>📏 Measure and Stamp.</b> A ruler in px, mm, cm, in or ft with a movable label, stamps and emoji, and objects you can turn.
+      <a href="Features.md#measure-with-real-units-new"><img src="docs/images/measure.png" alt="Measure tool with rulers in millimetres, stamps and a turned rectangle" width="100%"></a>
+      <b>Measure and Stamp.</b> A ruler in px, mm, cm, in or ft with a movable label, plus stamps, emoji and rotatable objects.
     </td>
   </tr>
 </table>
 
 | | |
 | --- | --- |
-| 🎚️ **Adjust** | Brightness, contrast, saturation, sharpness, presets and Invert, kept editable until you save |
-| 💾 **Save menu** | PNG, JPEG, TIFF, **HEIC**, **AVIF**, a searchable PDF, and editable **`.deck` projects** that open from Finder |
-| 📌 **Pin and share** | Pin a picture above every window, drag it out of the editor, share it, or upload it to imgbb |
-| 🌏 **More languages** | OCR for Thai, Arabic and Malay, with Arabic and Urdu copied right to left. An optional reader adds Bengali, Hindi, Sinhala, Tamil and exact Urdu |
-| 🔄 **Automatic updates** | A checkbox in **Settings > General**. Verified against the release's checksum and signature, and installed when the app is idle |
+| **Adjust** | Brightness, contrast, saturation, sharpness, presets and Invert, all editable until you save |
+| **Save menu** | PNG, JPEG, TIFF, HEIC, AVIF, searchable PDF, and editable `.deck` projects that open from Finder |
+| **Pin and share** | Pin an image above all windows, drag it out of the editor, share it, or upload it to imgbb |
+| **More languages** | OCR for Thai, Arabic and Malay, with Arabic and Urdu copied right to left. An optional reader adds Bengali, Hindi, Sinhala, Tamil and exact Urdu |
+| **Automatic updates** | An option in Settings > General. Updates are verified against the release checksum and signature, and installed when the app is idle |
 
-<p align="right"><a href="Features.md"><b>Every feature →</b></a></p>
+<p align="right"><a href="Features.md"><b>See all features</b></a></p>
 
 ---
 
-## 📸 Screenshots
+## Screenshots
 
-- **Captures what you point at.** The screen freezes first, and the window you are about to grab gets a red frame.
-- **Scrolls for you.** Click a long page and it glides down (or sideways) on its own and stitches one tall or wide image. You choose the speed, and your pointer stays free to click **Done**.
-- **Edits right away.** Every tool sits in one ribbon with its name under the icon. Add what you need, and pick any object later to move or restyle it from the small bar that floats beside it.
-- **Selects smoothly.** Hold `⇧` for a square and `⌥` to draw from the center. Moving and resizing an area only repaints that area, so it stays fast on large screenshots.
-- **Picks colors properly.** Right-click any color box to take a color from anywhere on screen, or type a HEX code. Recent colors are one click away. See HEX and RGB values, nudge the magnifier pixel by pixel with the arrow keys, or fill an area with the paint bucket, even with transparency.
-- **Hides secrets.** Click words to blur, pixelate or cover them, or paint over anything with the redact brush. For real secrets, use a solid cover.
+- **Captures what you point at.** The screen freezes first, and the window you are about to capture is outlined in red.
+- **Scrolling capture.** Click a long page and CaptureDeck scrolls it vertically or horizontally and stitches the result into one image. You choose the speed, and the pointer stays free to click Done.
+- **Immediate editing.** Every tool is in one ribbon, labeled beneath its icon. Select any object later to move or restyle it from the small bar beside it.
+- **Precise selection.** Hold `⇧` for a square and `⌥` to draw from the center. Moving or resizing a selection repaints only that area, which keeps large screenshots responsive.
+- **Color picking.** Right-click any color box to sample a color from anywhere on screen or enter a HEX code, and recent colors are one click away. The magnifier shows HEX and RGB values and can be nudged pixel by pixel with the arrow keys. The paint bucket fills an area, including with transparency.
+- **Redaction.** Click words to blur, pixelate or cover them, or paint over anything with the redact brush. Use a solid cover for genuinely sensitive content.
 
 <p align="center">
   <img src="docs/images/hide.png" alt="Redact brush hiding an email with blur, an API key with a solid cover and a secret with pixelation" width="860">
@@ -147,19 +147,19 @@ The editor has been rebuilt around **four tabs** (Annotate, Redact, Image, Beaut
 
 ---
 
-## 🔤 Text recognition (OCR)
+## Text recognition (OCR)
 
 | | |
 | --- | --- |
-| ⚡ **Capture Text** | Press `⌃⇧T`, drag a box, and the words are on your clipboard |
-| 🖱️ **Extract Text tool** | Click a line or drag a box in the editor, or copy it all |
-| ▦ **QR codes and barcodes** | Their contents are read too. Links are never opened for you |
-| 📝 **View and edit** | Correct the text, then copy it or save a text file |
-| 🔎 **Searchable PDF** | Looks like your picture, with words you can search and select |
-| 🙈 **Respects covers** | Text behind a solid cover in the editor is never read |
-| 🌍 **Your way** | Automatic or chosen language, line breaks and spelling correction |
+| **Capture Text** | Press `⌃⇧T`, drag a box, and the recognized text is copied to the clipboard |
+| **Extract Text tool** | Click a line or drag a box in the editor, or copy all of it |
+| **QR codes and barcodes** | Contents are decoded as well. Links are never opened automatically |
+| **View and edit** | Correct the text, then copy it or save it as a text file |
+| **Searchable PDF** | Looks identical to your image, with selectable and searchable text |
+| **Respects covers** | Text under a solid cover in the editor is never read |
+| **Configurable** | Automatic or fixed language, line break handling and spelling correction |
 
-It runs on your Mac, using Apple's Vision framework. Thai, Arabic and Malay are read exactly, and Arabic and Urdu are copied right to left. For Bengali, Hindi, Sinhala, Tamil and exact Urdu, which macOS cannot read, an optional reader (open-source Tesseract) can be added with one script. See [all the languages](Features.md#-text-recognition-in-your-language).
+Recognition runs on your Mac using Apple's Vision framework. Thai, Arabic and Malay are supported directly, and Arabic and Urdu are copied right to left. For Bengali, Hindi, Sinhala, Tamil and exact Urdu, which macOS cannot read, an optional reader based on open-source Tesseract can be installed with one script. See the [full language list](Features.md#text-recognition-in-your-language).
 
 <p align="center">
   <img src="docs/images/languages.png" alt="Thai, Arabic, Malay, Bengali, Hindi, Urdu, Sinhala and Tamil, each shown as the picture and what CaptureDeck read" width="760">
@@ -167,7 +167,7 @@ It runs on your Mac, using Apple's Vision framework. Thai, Arabic and Malay are 
 
 ---
 
-## 🎬 Screen recording
+## Screen recording
 
 <p align="center">
   <img src="docs/images/review.png" alt="Reviewing a recording: the video, one timeline with two trim handles, typed start and end times, format and file size" width="860">
@@ -175,21 +175,21 @@ It runs on your Mac, using Apple's Vision framework. Thai, Arabic and Malay are 
 
 | | |
 | --- | --- |
-| 🖥️ **What** | A full screen, a region, a window, or the same region as last time |
-| 🎞️ **Picture** | Native resolution, 15 to 120 fps, in HEVC, H.264 or ProRes |
-| 🔊 **Sound** | The Mac's sound and your microphone, in one track or two |
-| 🖱️ **Teaching aids** | A circle around the pointer, click ripples and shortcut labels, in your colors |
-| ✂️ **Trim** | One timeline, or type exact times. **Exact cut** removes trimmed footage completely |
-| 💾 **Save** | MP4, MOV or GIF, with the file size shown before you save |
-| 🛟 **Safety** | If the app closes unexpectedly, your recording is offered back |
+| **Source** | Full screen, a region, a window, or the same region as last time |
+| **Video** | Native resolution, 15 to 120 fps, in HEVC, H.264 or ProRes |
+| **Audio** | System sound and microphone, mixed into one track or recorded as two |
+| **Presentation aids** | A highlight around the pointer, click ripples and shortcut labels, in colors you choose |
+| **Trim** | A single timeline, or type exact times. Exact cut removes trimmed footage completely |
+| **Export** | MP4, MOV or GIF, with the file size shown before you save |
+| **Recovery** | If the app closes unexpectedly, your recording is offered back on the next launch |
 
-Small floating controls sit beside the Dock and stay out of your video. You can pause, mute, start over or discard.
+Compact floating controls sit beside the Dock and stay out of the recorded video. You can pause, mute, restart or discard from them.
 
 <p align="center">
   <img src="docs/images/recording-controls.png" alt="Floating recording controls with time, size, microphone level, pause, stop, start over and discard" width="300">
 </p>
 
-The menu bar icon shows what is happening at a glance. While recording, only its red dot blinks.
+The menu bar icon shows the current state at a glance. While recording, only its red dot blinks.
 
 <p align="center">
   <img src="docs/images/menubar.png" alt="Menu bar icon states: ready, recording with a red dot and timer, and paused" width="480">
@@ -197,9 +197,9 @@ The menu bar icon shows what is happening at a glance. While recording, only its
 
 ---
 
-## ⚙️ Settings you can actually find
+## Settings
 
-A solid sidebar with a page for each area, search across every page (`⌘F`), and nothing changes until you press **Apply**. Settings that can change while you record are marked **Applies while recording**. The window follows light and dark mode, like the editor. **General** has a checkbox to **update CaptureDeck automatically** from the latest GitHub release.
+Settings has a sidebar with one page per area and search across every page (`⌘F`). Nothing changes until you press Apply. Options that can change mid-recording are marked "Applies while recording". The window follows light and dark appearance, like the editor. General includes an option to update CaptureDeck automatically from the latest GitHub release.
 
 <p align="center">
   <img src="docs/images/settings.png" alt="CaptureDeck Settings: sidebar with search, and the Recording page" width="760">
@@ -207,19 +207,19 @@ A solid sidebar with a page for each area, search across every page (`⌘F`), an
 
 ---
 
-## 💛 Two small things I like
+## Details worth noting
 
-**Multi display captures label themselves.** Grab all your screens at once and the displays are set apart on a dark glass backdrop with a "Screen 1", "Screen 2" label under each one, so nobody has to guess which monitor is which. The screenshots themselves are never drawn on, and it is a setting if you would rather have them joined edge to edge.
+**Labeled multi-display captures.** When you capture all screens at once, the displays are arranged on a dark glass backdrop with a "Screen 1", "Screen 2" label under each, so it is clear which monitor is which. The screenshots themselves are never drawn on. If you prefer displays joined edge to edge, that is a setting.
 
 <p align="center">
   <img src="docs/images/displays.png" alt="Two displays captured together on a dark glass backdrop with labels" width="860">
 </p>
 
-**Quick crop.** A new capture opens with everything selected. Drag any edge inward and it crops when you let go. Undo brings it back.
+**Quick crop.** A new capture opens with everything selected. Drag any edge inward and the image is cropped when you release. Undo restores it.
 
 ---
 
-## ⌨️ Shortcuts
+## Keyboard shortcuts
 
 | Shortcut | Action | Shortcut | Action |
 | --- | --- | --- | --- |
@@ -228,49 +228,49 @@ A solid sidebar with a page for each area, search across every page (`⌘F`), an
 | `⌃⇧3` | Active window | `⌃⇧9` | All displays |
 | `⌃⇧4` | Window or object | `⌃⇧S` | Scrolling window |
 | `⌃⇧5` | Freehand | `⌃⇧0` | Show or hide the panel |
-| `⌃⇧R` | **Start / stop recording** | `⌃⇧P` | **Pause / resume recording** |
-| `⌃⇧T` | **Capture Text (OCR)** | | |
+| `⌃⇧R` | Start or stop recording | `⌃⇧P` | Pause or resume recording |
+| `⌃⇧T` | Capture Text (OCR) | | |
 
-All of these can be changed. The [User Guide](USER-GUIDE.md#14-shortcut-cheat-sheet) also lists the editor keys.
+All shortcuts can be changed. The [User Guide](USER-GUIDE.md#14-shortcut-cheat-sheet) also lists the editor keys.
 
 ---
 
-## 📦 Install
+## Installation
 
-1. Grab **CaptureDeck.dmg** from the badge above or the [Releases](https://github.com/jhrahman/CaptureDeck/releases) page.
-2. Drag the app to **Applications** and open it. The icon shows up in your menu bar.
-3. Optional: in **Settings > General**, switch on **Update CaptureDeck automatically** to stay on the latest release.
+1. Download **CaptureDeck.dmg** from the badge above or the [Releases](https://github.com/jhrahman/CaptureDeck/releases) page.
+2. Drag the app to **Applications** and open it. The icon appears in the menu bar.
+3. Optional: in **Settings > General**, enable **Update CaptureDeck automatically** to stay on the latest release.
 
-It is not notarized yet, so macOS may complain on first launch. Right click the app, choose **Open**, and confirm once. If there is no Open button, use **Open Anyway** in System Settings > Privacy & Security.
+Builds are not notarized yet, so macOS may show a warning on first launch. Right-click the app, choose **Open**, and confirm once. If there is no Open button, use **Open Anyway** in System Settings > Privacy & Security.
 
-| Permission | Why |
+| Permission | Purpose |
 | --- | --- |
-| **Screen Recording** | So it can capture and record the screen |
-| **Accessibility** | For scrolling capture, picking parts of a window, key labels in recordings, and placing the recording controls beside the Dock |
-| **Microphone** | Only if you record your voice |
+| **Screen Recording** | Capturing and recording the screen |
+| **Accessibility** | Scrolling capture, selecting parts of a window, key labels in recordings, and placing recording controls beside the Dock |
+| **Microphone** | Only required if you record your voice |
 
-New here? The **[User Guide](USER-GUIDE.md)** walks you through everything.
+New to CaptureDeck? The **[User Guide](USER-GUIDE.md)** covers everything step by step.
 
 ---
 
-## 🛠️ Build it yourself
+## Building from source
 
-You need macOS 13+ and Swift 6 (Xcode or the Command Line Tools).
+Requires macOS 13 or later and Swift 6 (Xcode or the Command Line Tools).
 
 ```sh
-./scripts/test.sh              # run the tests
+./scripts/test.sh                    # run the tests
 ./scripts/install-ocr-languages.sh   # optional: Bengali, Hindi, Sinhala, Tamil, exact Urdu
-./scripts/build-app.sh         # build/CaptureDeck.app, universal
-./scripts/package-release.sh   # dist/CaptureDeck.dmg and CaptureDeck.zip
+./scripts/build-app.sh               # build/CaptureDeck.app, universal
+./scripts/package-release.sh         # dist/CaptureDeck.dmg and CaptureDeck.zip
 ```
 
-Tip: run `./scripts/setup-dev-signing.sh` once, so macOS keeps your permissions between builds.
+Run `./scripts/setup-dev-signing.sh` once so macOS keeps your permissions between builds.
 
 ---
 
-## 🧩 Under the hood
+## Architecture
 
-Twelve small Swift modules, so each part can be tested alone. It is built on ScreenCaptureKit, AVFoundation, Vision, AppKit and SwiftUI, with no third-party packages.
+CaptureDeck is split into twelve small Swift modules so each can be tested in isolation. It is built on ScreenCaptureKit, AVFoundation, Vision, AppKit and SwiftUI, with no third-party packages.
 
 ```mermaid
 flowchart TD
@@ -295,9 +295,9 @@ flowchart TD
     Platform --> CoreModels
 ```
 
-<sub>Some direct links to the lower modules are left out to keep the picture readable. <code>Package.swift</code> has the full list.</sub>
+<sub>Some direct dependencies on the lower modules are omitted for readability. <code>Package.swift</code> has the full list.</sub>
 
-| Module | What lives there |
+| Module | Responsibility |
 | --- | --- |
 | `CaptureEngine` | Screen grabbing, region picking, scroll stitching |
 | `RecordingEngine` | Capture, audio, movie writing, trimming and export |
@@ -305,38 +305,40 @@ flowchart TD
 | `EditorEngine` | Document model, shapes, rendering, Adjust, Beautify, Auto-redact, background removal, projects, OCR, code reading, searchable PDF |
 | `EditorUI` | Tabs, canvas, tools and the inspector in AppKit and SwiftUI |
 | `Updates` | Release check, checksum and signature verification, and the safe swap. Foundation only |
-| `Settings`, `SettingsUI` | One registry of settings, and the window built from it |
+| `Settings`, `SettingsUI` | A single registry of settings, and the window built from it |
 | `Platform`, `DesignSystem`, `CoreModels` | System services, the brand, the editor's colors and dotted canvas, shared types |
 
-The parts I enjoyed most: stitching scroll captures by matching overlapping rows, live blur and pixelate previews while you paint, and tests that drive the real editor with real mouse and key events, tool by tool, to catch the focus and input bugs unit tests miss. There are more than 700 of them.
+Notable engineering details include stitching scroll captures by matching overlapping rows, live blur and pixelate previews while painting, and more than 700 tests, many of which drive the real editor with real mouse and key events, tool by tool, to catch focus and input bugs that unit tests miss.
 
-It is also light on your Mac: idle, the app uses no CPU and about 20 MB of memory, and the editor redraws only the part of the picture that changed.
+The app is also light on resources: when idle it uses no CPU and about 20 MB of memory, and the editor redraws only the part of the image that changed.
 
-The pictures in this README and in [Features](Features.md) are drawn by the app itself, from made-up data, by `README_SHOTS_DIR=docs/images ./scripts/test.sh --filter ReadmeShots`.
+The images in this README and in [Features](Features.md) are rendered by the app itself from sample data, using `README_SHOTS_DIR=docs/images ./scripts/test.sh --filter ReadmeShots`.
 
-Brand artwork lives in [`CaptureDeck-brand-assets`](CaptureDeck-brand-assets).
+Brand artwork is in [`CaptureDeck-brand-assets`](CaptureDeck-brand-assets).
 
 ---
 
-## 🗺️ Next up
+## Roadmap
 
-Notarized builds, a shelf of recent captures, WebP export (macOS cannot write it yet), and upload to Google Drive.
+Notarized builds, a shelf of recent captures, WebP export (not yet supported for writing by macOS), and upload to Google Drive.
 
-## 🤝 Contributing
+## Contributing
 
-Contributions are welcome. Read the [contributing guide](CONTRIBUTING.md) first, including its [terms](CONTRIBUTING.md#contribution-terms).
+Contributions are welcome. Please read the [contributing guide](CONTRIBUTING.md) first, including its [terms](CONTRIBUTING.md#contribution-terms).
 
-## 📄 License and author
+## License
 
-CaptureDeck is **source-available** under the [Apache License 2.0 with the Commons Clause](LICENSE). Because it limits selling, it is not "open source" in the usual sense.
+CaptureDeck is **source-available** under the [Apache License 2.0 with the Commons Clause](LICENSE). Because it restricts selling, it is not open source in the strict sense.
 
-| You may | You may not, without the author's written permission |
+| Permitted | Requires the author's written permission |
 | --- | --- |
-| ✅ Use it, including at work | ❌ Sell CaptureDeck or a modified copy |
-| ✅ Read, change and build the code | ❌ Charge for a product or service whose value comes entirely or mostly from CaptureDeck, including paid hosting or support |
-| ✅ Share it for free, keeping the license notice | ❌ Remove the license notice |
-| ✅ Contribute back | |
+| Use, including at work | Selling CaptureDeck or a modified copy |
+| Read, modify and build the code | Charging for a product or service whose value comes entirely or mostly from CaptureDeck, including paid hosting or support |
+| Share for free, keeping the license notice | Removing the license notice |
+| Contribute back | |
 
-This table is only a summary; the [LICENSE](LICENSE) is what applies.
+This table is a summary only; the [LICENSE](LICENSE) file is authoritative.
+
+## Author
 
 Built by [Jahidur Rahman](https://github.com/jhrahman).
