@@ -77,7 +77,7 @@ public final class RecognizedTextWindow: NSObject, NSWindowDelegate {
     init(text: String, copy: @escaping (String) -> Void, translation: TranslationSettings?,
          replaceInPicture: (@MainActor (TranslationModel) async -> Bool)?, onClosed: @escaping (RecognizedTextWindow) -> Void) {
         self.onClosed = onClosed
-        let model = translation.flatMap { TranslationModel.apple(settings: $0) }
+        let model = translation.flatMap { TranslationModel.make(settings: $0) }
         self.translation = model
         if let model, let settings = translation, settings.copiesResult { model.onResult = copy }
         super.init()

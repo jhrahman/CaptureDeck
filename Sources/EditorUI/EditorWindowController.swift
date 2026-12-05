@@ -289,7 +289,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     func showRecognizedText(_ text: String) {
         guard let window, window.attachedSheet == nil else { return }
         let wanted = TranslationSettings(store: store?.settings)
-        if wanted.enabled, TranslationSettings.isSupportedHere {
+        if wanted.enabled {
             let shown = RecognizedTextWindow(
                 text: text, copy: { [weak self] edited in self?.viewController.copyText(edited) }, translation: wanted,
                 replaceInPicture: { [weak self] model in await self?.viewController.replaceTextWithTranslation(using: model) ?? false },
@@ -303,7 +303,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
             if let window, let sheet { window.endSheet(sheet) }
         }
         let settings = TranslationSettings(store: store?.settings)
-        let model = TranslationModel.apple(settings: settings)
+        let model = TranslationModel.make(settings: settings)
         if let model, settings.copiesResult { model.onResult = { [weak self] translated in self?.viewController.copyText(translated) } }
         sheet.contentViewController = NSHostingController(rootView: RecognizedTextSheet(
             text: text, copy: { [weak self] edited in self?.viewController.copyText(edited) }, close: dismiss,

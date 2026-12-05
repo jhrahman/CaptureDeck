@@ -354,7 +354,7 @@ Choose the **Extract Text** tool. Every line it finds is outlined, and codes are
 
 A **searchable PDF** looks just like your picture, but you can search, select and copy its words.
 
-### Translate the text (macOS 15 or later)
+### Translate the text
 
 The text windows (Capture Text, and **Show Text** in the editor) have a **Translate** button under the text.
 
@@ -362,7 +362,11 @@ The text windows (Capture Text, and **Show Text** in the editor) have a **Transl
 2. The translation appears below. **Copy Translation** copies it. Numbers, codes and blank lines are left as they were.
 3. In the editor, **Replace Text in Picture** erases each line of text and writes its translation in the same place. The new text is normal, editable text, and one Undo puts the picture back.
 
-It runs on your Mac with Apple's translator. The first time you use a language, macOS asks to download it. To translate straight after a screenshot, set **Settings → Capture → After capturing text** to *Show it and translate it*. Settings → Editor → Translation sets the languages, and can copy each translation for you.
+**Two ways to translate** (Settings → Editor → Translation → Translate):
+- **On this Mac (Apple), the default.** Private and works offline. It needs macOS 15, and macOS downloads each language the first time you use it. Allow the download when asked.
+- **Online (MyMemory).** No download, no account, and it works on any macOS. The text you translate is sent over the internet to MyMemory (translated.net), and nothing else. The free allowance is about 5,000 characters a day. If a download is a problem, press **Translate Online Instead…** in the panel: CaptureDeck asks once, remembers your choice, and the panel says "Translated online" on every result.
+
+To translate straight after a screenshot, set **Settings → Capture → After capturing text** to *Show it and translate it*. Settings → Editor → Translation also sets the languages, and can copy each translation for you.
 
 ### Languages
 

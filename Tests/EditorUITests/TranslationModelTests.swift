@@ -163,7 +163,7 @@ final class FakeTranslator: TextTranslationRunner {
         let s = TranslationSettings(store: store)
         #expect(s.targetCode == "ja" && s.sourceCode == "de" && s.copiesResult)
         store.set(false, for: TranslationSettings.enabledKey)
-        #expect(TranslationModel.apple(settings: TranslationSettings(store: store)) == nil, "off means no translation controls at all")
+        #expect(TranslationModel.make(settings: TranslationSettings(store: store)) == nil, "off means no translation controls at all")
     }
 
     private let english = "The weather is wonderful today and the sun is shining over the whole city."
@@ -218,6 +218,92 @@ final class FakeTranslator: TextTranslationRunner {
     @Test func unexpectedErrorsShowTheirCodeSoTheyCanBeReported() {
         let message = TranslationModel.describe(NSError(domain: "SomeDomain", code: 42, userInfo: [NSLocalizedDescriptionKey: "Something odd"]))
         #expect(message.contains("Something odd") && message.contains("SomeDomain 42"))
+    }
+
+    // MARK: Online translation
+
+    @Test func withoutAppleTranslatorNothingIsSentUntilTheUserAgrees() async {
+        let online = FakeTranslator()
+        let m = TranslationModel.make(settings: TranslationSettings(targetCode: "fr"), appleAvailable: false, onlineRunner: { online })!
+        m.translate(english)
+        #expect(m.awaitingConsent, "the question is shown first")
+        #expect(m.phase == .idle)
+        #expect(online.calls.isEmpty, "and nothing has been sent")
+        m.chooseOnline()
+        #expect(!m.awaitingConsent && m.isOnline)
+        await waitForEnd(m)
+        #expect(m.phase == .done)
+        #expect(online.calls.count == 1, "agreeing translates the text that was waiting")
+    }
+
+    @Test func decliningSendsNothingAndKeepsAskingNextTime() async {
+        let online = FakeTranslator()
+        let m = TranslationModel.make(settings: TranslationSettings(targetCode: "fr"), appleAvailable: false, onlineRunner: { online })!
+        m.translate(english)
+        m.declineOnline()
+        #expect(!m.awaitingConsent && m.phase == .idle && online.calls.isEmpty)
+        m.translate(english)
+        #expect(m.awaitingConsent, "it asks again; the answer was not remembered as a yes")
+    }
+
+    @Test func theOnlineEngineInSettingsMeansTheUserAlreadyAgreed() async {
+        let fake = FakeTranslator()
+        let m = TranslationModel.make(settings: TranslationSettings(engine: .online, targetCode: "fr"), appleAvailable: true, onlineRunner: { fake })!
+        #expect(m.isOnline)
+        #expect(!m.awaitingConsent)
+        #expect(m.settings.engine == .online)
+    }
+
+    @Test func offMeansNoTranslationAtAll() {
+        #expect(TranslationModel.make(settings: TranslationSettings(enabled: false), appleAvailable: true) == nil)
+        #expect(TranslationModel.make(settings: TranslationSettings(enabled: false, engine: .online), appleAvailable: false) == nil)
+    }
+
+    @Test func switchingToOnlineFromTheDownloadProblemIsRememberedAndRunsTheTranslation() async {
+        let apple = FakeTranslator(), online = FakeTranslator()
+        var saved: TranslationEngine?
+        var settings = TranslationSettings(targetCode: "fr")
+        settings.persistEngine = { saved = $0 }
+        let m = TranslationModel(settings: settings, runner: apple, onlineRunner: { online })
+        apple.failure = CancellationError()                       // what a download that cannot finish looks like
+        m.translate(english)
+        await waitForEnd(m)
+        #expect(m.offersLanguageSettings && !m.isOnline)
+        m.requestOnline(for: english)
+        #expect(m.awaitingConsent)
+        m.chooseOnline()
+        await waitForEnd(m)
+        #expect(m.isOnline && saved == .online, "the choice is saved in Settings")
+        #expect(m.phase == .done && online.calls.count == 1 && !m.offersLanguageSettings)
+        #expect(apple.calls.count == 1, "Apple's translator was not asked again")
+    }
+
+    @Test func theEngineSettingIsReadAndWrittenThroughTheStore() {
+        let suite = "TrEngine.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let registry = SettingsRegistry([
+            .init(id: TranslationSettings.engineKey, section: .editor, title: "t", defaultValue: .string("apple"), control: .text(placeholder: nil)),
+        ])
+        let store = SettingsStore(registry: registry, defaults: defaults)
+        let settings = TranslationSettings(store: store)
+        #expect(settings.engine == .apple)
+        settings.persistEngine?(.online)
+        #expect(TranslationSettings(store: store).engine == .online)
+        store.set("nonsense", for: TranslationSettings.engineKey)
+        #expect(TranslationSettings(store: store).engine == .apple, "an unknown value falls back to the private engine")
+        #expect(TranslationSettings(store: nil).engine == .apple, "private by default")
+    }
+
+    @Test func onlineErrorsReachThePanelInPlainWords() async {
+        let fake = FakeTranslator()
+        fake.failure = OnlineTranslationError.dailyLimitReached
+        let m = TranslationModel(settings: TranslationSettings(engine: .online, targetCode: "fr"), runner: fake, engine: .online)
+        m.translate(english)
+        await waitForEnd(m)
+        guard case .failed(let message) = m.phase else { Issue.record("expected a message"); return }
+        #expect(message.contains("daily limit"))
+        #expect(!m.offersLanguageSettings, "a quota message has nothing to do with downloads")
     }
 
     @Test func errorsAreExplainedInPlainWords() {

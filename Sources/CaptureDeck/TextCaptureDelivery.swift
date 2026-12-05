@@ -22,7 +22,7 @@ enum TextCaptureAction: String, CaseIterable {
     var shows: Bool { self != .copy }
 
     /// "Translate" needs the on-device translator of macOS 15 or later.
-    static var available: [TextCaptureAction] { allCases.filter { $0 != .translate || TranslationSettings.isSupportedHere } }
+    static var available: [TextCaptureAction] { allCases }
 }
 
 /// Reads the text (and any QR code or barcode) in a captured part of the screen, then copies or shows it.
