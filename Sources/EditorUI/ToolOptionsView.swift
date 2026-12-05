@@ -306,9 +306,11 @@ struct ToolOptionsView: View {
             }
         case .fontName:
             labelled("Font") {
-                let fonts = TextFonts.common.contains(model.style.fontName) ? TextFonts.common : [model.style.fontName] + TextFonts.common
+                let fonts = TextFonts.menu(including: model.style.fontName)
                 Picker("Font", selection: Binding(get: { model.style.fontName }, set: { v in model.edit { $0.fontName = v } })) {
-                    ForEach(fonts, id: \.self) { Text($0).tag($0) }
+                    ForEach(fonts.pinned, id: \.self) { Text($0).tag($0) }
+                    Divider()
+                    ForEach(fonts.others, id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden().frame(width: 112)
             }
@@ -325,6 +327,33 @@ struct ToolOptionsView: View {
         case .italic:
             Toggle(isOn: Binding(get: { model.style.italic }, set: { v in model.edit { $0.italic = v } })) { Image(systemName: "italic") }
                 .toggleStyle(.button).help("Italic").accessibilityLabel("Italic")
+        case .underline:
+            Toggle(isOn: Binding(get: { model.style.underline }, set: { v in model.edit { $0.underline = v } })) { Image(systemName: "underline") }
+                .toggleStyle(.button).help("Underline").accessibilityLabel("Underline")
+        case .strikethrough:
+            Toggle(isOn: Binding(get: { model.style.strikethrough }, set: { v in model.edit { $0.strikethrough = v } })) { Image(systemName: "strikethrough") }
+                .toggleStyle(.button).help("Strikethrough").accessibilityLabel("Strikethrough")
+        case .textOutline:
+            labelled("Outline") {
+                ColorSwatchButton(color: Binding(get: { model.style.textOutlineColor }, set: { c in model.edit { $0.textOutlineColor = c } }),
+                                  allowsClear: false, help: "Letter outline color")
+                Slider(value: Binding(get: { model.style.textOutlineWidth }, set: { v in model.edit { $0.textOutlineWidth = v.rounded() } }), in: 0...12, step: 1)
+                    .frame(width: 52).accessibilityLabel("Letter outline width")
+                Text("\(Int(model.style.textOutlineWidth))").monospacedDigit().frame(width: 18, alignment: .trailing).font(.caption)
+            }
+        case .textShadow:
+            Toggle(isOn: Binding(get: { model.style.textShadow }, set: { v in model.edit { $0.textShadow = v } })) { Image(systemName: "shadow") }
+                .toggleStyle(.button).help("Shadow behind the letters").accessibilityLabel("Shadow")
+        case .lineSpacing:
+            labelled("Lines") {
+                Slider(value: Binding(get: { model.style.lineSpacing }, set: { v in model.edit { $0.lineSpacing = v.rounded() } }), in: -10...60)
+                    .frame(width: 52).accessibilityLabel("Space between lines")
+            }
+        case .letterSpacing:
+            labelled("Letters") {
+                Slider(value: Binding(get: { model.style.letterSpacing }, set: { v in model.edit { $0.letterSpacing = v.rounded() } }), in: -5...30)
+                    .frame(width: 52).accessibilityLabel("Space between letters")
+            }
         case .alignment:
             Picker("Alignment", selection: Binding(get: { model.style.alignment }, set: { v in model.edit { $0.alignment = v } })) {
                 Image(systemName: "text.alignleft").tag(Align.left).accessibilityLabel("Align left")
@@ -345,7 +374,7 @@ struct ToolOptionsView: View {
                 Picker("Hide with", selection: Binding(get: { model.style.redaction }, set: { v in model.edit { $0.redaction = v } })) {
                     ForEach(RedactionMode.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 168)
+                .pickerStyle(.segmented).labelsHidden().frame(width: 220)
             }
         case .endHead:
             labelled(model.title(.endHead, default: "Head")) { headPicker(model.style.endHead, atStart: false) { v in model.edit { $0.endHead = v } } }

@@ -42,12 +42,15 @@ public enum RedactionMode: String, Sendable, Codable, CaseIterable {
     case pixelate
     /// An opaque cover in the stroke color: nothing of the original remains.
     case solid
+    /// Fills the area with the background around it, as if what was there had never been (smart erase).
+    case erase
 
     public var title: String {
         switch self {
         case .blur: "Blur"
         case .pixelate: "Pixelate"
         case .solid: "Solid"
+        case .erase: "Erase"
         }
     }
 }
@@ -78,6 +81,17 @@ public struct AnnotationStyle: Equatable, Sendable, Codable {
     public var endHead: ArrowHeadStyle
     /// How a redaction brush hides what it covers.
     public var redaction: RedactionMode
+    /// Extra text looks (plain text boxes). All off by default, so older files look exactly as before.
+    public var underline: Bool
+    public var strikethrough: Bool
+    /// An outline around each letter, in image pixels (0 = none), and its color.
+    public var textOutlineWidth: Double
+    public var textOutlineColor: RGBAColor
+    /// A soft drop shadow behind the letters.
+    public var textShadow: Bool
+    /// Extra space between lines and between letters, in image pixels.
+    public var lineSpacing: Double
+    public var letterSpacing: Double
 
     public static let defaultTextColor = RGBAColor(hex: "#1D1D1FFF") ?? .black
     public static let defaultFontName = "Helvetica Neue"
@@ -86,7 +100,9 @@ public struct AnnotationStyle: Equatable, Sendable, Codable {
                 dash: DashStyle = .solid, cornerRadius: Double = 0,
                 fontName: String = AnnotationStyle.defaultFontName, fontSize: Double = 28, bold: Bool = false, italic: Bool = false,
                 alignment: TextAlignment = .left, strength: Double = 12, textColor: RGBAColor = AnnotationStyle.defaultTextColor,
-                startHead: ArrowHeadStyle = .none, endHead: ArrowHeadStyle = .none, redaction: RedactionMode = .blur) {
+                startHead: ArrowHeadStyle = .none, endHead: ArrowHeadStyle = .none, redaction: RedactionMode = .blur,
+                underline: Bool = false, strikethrough: Bool = false, textOutlineWidth: Double = 0,
+                textOutlineColor: RGBAColor = .white, textShadow: Bool = false, lineSpacing: Double = 0, letterSpacing: Double = 0) {
         self.strokeColor = strokeColor
         self.fillColor = fillColor
         self.lineWidth = Self.clampWidth(lineWidth)
@@ -103,6 +119,13 @@ public struct AnnotationStyle: Equatable, Sendable, Codable {
         self.startHead = startHead
         self.endHead = endHead
         self.redaction = redaction
+        self.underline = underline
+        self.strikethrough = strikethrough
+        self.textOutlineWidth = textOutlineWidth.isNaN ? 0 : min(max(textOutlineWidth, 0), 40)
+        self.textOutlineColor = textOutlineColor
+        self.textShadow = textShadow
+        self.lineSpacing = lineSpacing.isNaN ? 0 : min(max(lineSpacing, -20), 200)
+        self.letterSpacing = letterSpacing.isNaN ? 0 : min(max(letterSpacing, -20), 100)
     }
 
     public static let defaultStroke = RGBAColor(hex: "#FF3B30FF") ?? .black
@@ -111,7 +134,7 @@ public struct AnnotationStyle: Equatable, Sendable, Codable {
     public static func clampWidth(_ w: Double) -> Double { w.isNaN ? 4 : min(max(w, 0), 200) }
 
     // Missing fields (from older or newer files) fall back to the defaults instead of failing to load.
-    private enum CodingKeys: String, CodingKey { case strokeColor, fillColor, lineWidth, opacity, dash, cornerRadius, fontName, fontSize, bold, italic, alignment, strength, textColor, startHead, endHead, redaction }
+    private enum CodingKeys: String, CodingKey { case strokeColor, fillColor, lineWidth, opacity, dash, cornerRadius, fontName, fontSize, bold, italic, alignment, strength, textColor, startHead, endHead, redaction, underline, strikethrough, textOutlineWidth, textOutlineColor, textShadow, lineSpacing, letterSpacing }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -131,6 +154,13 @@ public struct AnnotationStyle: Equatable, Sendable, Codable {
             textColor: try c.decodeIfPresent(RGBAColor.self, forKey: .textColor) ?? Self.defaultTextColor,
             startHead: try c.decodeIfPresent(ArrowHeadStyle.self, forKey: .startHead) ?? .none,
             endHead: try c.decodeIfPresent(ArrowHeadStyle.self, forKey: .endHead) ?? .none,
-            redaction: try c.decodeIfPresent(RedactionMode.self, forKey: .redaction) ?? .blur)
+            redaction: try c.decodeIfPresent(RedactionMode.self, forKey: .redaction) ?? .blur,
+            underline: try c.decodeIfPresent(Bool.self, forKey: .underline) ?? false,
+            strikethrough: try c.decodeIfPresent(Bool.self, forKey: .strikethrough) ?? false,
+            textOutlineWidth: try c.decodeIfPresent(Double.self, forKey: .textOutlineWidth) ?? 0,
+            textOutlineColor: try c.decodeIfPresent(RGBAColor.self, forKey: .textOutlineColor) ?? .white,
+            textShadow: try c.decodeIfPresent(Bool.self, forKey: .textShadow) ?? false,
+            lineSpacing: try c.decodeIfPresent(Double.self, forKey: .lineSpacing) ?? 0,
+            letterSpacing: try c.decodeIfPresent(Double.self, forKey: .letterSpacing) ?? 0)
     }
 }

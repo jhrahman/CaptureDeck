@@ -540,7 +540,7 @@ struct AutoRedactPanel: View {
                 }
             }
             Text(Self.note(model.mode)).font(.system(size: 12)).foregroundStyle(Color(editor: EditorTheme.muted)).fixedSize(horizontal: false, vertical: true)
-            if model.mode != .solid {
+            if model.mode != .solid && model.mode != .erase {
                 FlowRow { ForEach(Array(["Low", "Medium", "High"].enumerated()), id: \.offset) { index, name in
                     ChipButton(title: name, selected: model.strengthLevel == index) { model.strengthLevel = index } } }
             }
@@ -557,6 +557,7 @@ struct AutoRedactPanel: View {
         case .blur: "Soft and quick. Use High for anything private."
         case .pixelate: "Large blocks. Hard to read back."
         case .solid: "An opaque cover. Nothing of the original remains."
+        case .erase: "Fills the spot with the background around it, as if nothing was there."
         }
     }
 }

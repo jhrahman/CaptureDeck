@@ -69,7 +69,7 @@ extension EditorToolRegistry {
                 [.tool(spotlight), .tool(magnifier)],
             ]
         case .redact:
-            return [[.tool(redactBrush), .tool(blur), .tool(pixelate), .tool(hideText), .tool(autoRedact)]]
+            return [[.tool(redactBrush), .tool(blur), .tool(pixelate), .tool(erase), .tool(hideText), .tool(autoRedact)]]
         case .image:
             return [
                 [action("crop", "Crop", "Crop to Selection", "cropToSelection:", "Cropped to the selection"),
@@ -94,7 +94,7 @@ extension EditorToolRegistry {
     }
 
     /// The tools that are new in this version get a small dot until they are used.
-    static let newToolIDs: Set<String> = [stamp.id, measure.id, autoRedact.id, adjust.id, removeBackground.id]
+    static let newToolIDs: Set<String> = [erase.id, stamp.id, measure.id, autoRedact.id, adjust.id, removeBackground.id]
 
     /// The widest a tab's ribbon gets, in buttons and gaps, so the window can open wide enough for any of them.
     static var widestRibbonItems: (buttons: Int, groups: Int) {

@@ -113,6 +113,7 @@ enum SettingID {
     static let editorDefaultTool = "editor.defaultTool"
     static let editorSelectAllOnOpen = "editor.selectAllOnOpen"
     static let editorCropOnDrag = "editor.cropOnDrag"
+    static let editorCurvedLines = "editor.curvedLines"
     static let stampRecentCount = "editor.stamps.recentCount"
     static let stampQuickCount = "editor.stamps.quickCount"
     static let stampSkinTone = "editor.stamps.skinTone"
@@ -419,6 +420,9 @@ enum AppSettings {
                   defaultValue: .bool(true), control: .toggle, order: 2),
             .init(id: SettingID.editorShowSelectionSize, section: .editor, group: "Tools", title: "Show the size of the selection",
                   defaultValue: .bool(true), control: .toggle, order: 3),
+            .init(id: SettingID.editorCurvedLines, section: .editor, group: "Tools", title: "Double-click a line or arrow to bend it",
+                  help: "Adds a point you can drag to turn a straight line into a smooth curve. Double-click a point to remove it.",
+                  defaultValue: .bool(true), control: .toggle, order: 4),
             .init(id: SettingID.stampRecentCount, section: .editor, group: "Stamps", title: "Recent stamps to remember",
                   help: "The Recent row in the Stamp panel. 0 turns it off and forgets them.",
                   defaultValue: .int(12), control: .stepper(0...40, unit: nil), order: 0),
@@ -487,7 +491,7 @@ enum AppSettings {
                 case .fill: defs.append(def(tool.propertyTitles[.fill].map { "\($0) color" } ?? "Fill color", .string(style.fillColor.hex), .color))
                 case .width: defs.append(def(tool.propertyTitles[.width] ?? "Line width", .int(Int(style.lineWidth)), .stepper(0...100, unit: "px")))
                 case .fontName:
-                    defs.append(def("Font", .string(style.fontName), .choice(TextFonts.common.map { .init($0, $0) })))
+                    defs.append(def("Font", .string(style.fontName), .choice(TextFonts.installed.map { .init($0, $0) })))
                 case .fontSize: defs.append(def("Size", .int(Int(style.fontSize)), .stepper(4...400, unit: "px")))
                 case .startHead, .endHead:
                     let value = property == .endHead ? style.endHead : style.startHead
@@ -508,6 +512,15 @@ enum AppSettings {
                     defs.append(def("Line style", .string(style.dash.rawValue),
                                     .choice(DashStyle.allCases.map { .init($0.rawValue, $0.rawValue.capitalized) })))
                 case .cornerRadius: defs.append(def("Corner radius", .int(Int(style.cornerRadius)), .stepper(0...200, unit: "px")))
+                case .underline: defs.append(def("Underline", .bool(style.underline), .toggle))
+                case .strikethrough: defs.append(def("Strikethrough", .bool(style.strikethrough), .toggle))
+                case .textOutline:
+                    defs.append(def("Letter outline width", .int(Int(style.textOutlineWidth)), .stepper(0...20, unit: "px")))
+                    defs.append(.init(id: ToolStyleSetting.outlineColorID(tool), section: .drawing, group: tool.title, title: "Letter outline color",
+                                      defaultValue: .string(style.textOutlineColor.hex), control: .color, dependsOn: id, order: index))
+                case .textShadow: defs.append(def("Shadow behind letters", .bool(style.textShadow), .toggle))
+                case .lineSpacing: defs.append(def("Extra space between lines", .int(Int(style.lineSpacing)), .stepper(-10...100, unit: "px")))
+                case .letterSpacing: defs.append(def("Extra space between letters", .int(Int(style.letterSpacing)), .stepper(-10...50, unit: "px")))
                 }
             }
         }

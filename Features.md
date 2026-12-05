@@ -85,9 +85,9 @@ Four tabs keep every tool in view: **Annotate**, **Redact**, **Image** and **Bea
 | Group | Tools |
 | --- | --- |
 | **Shapes** | Rectangle, rounded rectangle, ellipse, with `⇧` for squares and circles |
-| **Lines** | Line, arrow, double arrow, with six end styles, dashes and `⇧` to snap |
+| **Lines** | Line, arrow, double arrow, with six end styles, dashes and `⇧` to snap. **Curves** (New): double-click a line to add a point and drag it to bend the line into a smooth curve through any number of points. Double-click a point to remove it |
 | **Mark up** | Pencil (smoothed), highlighter, paint bucket |
-| **Text** | Text, speech bubble, oval bubble, with fonts, sizes and alignment |
+| **Text** | Text, speech bubble, oval bubble, with any installed font, sizes and alignment. **Text styling** (New): underline, strikethrough, a letter outline in any color, a shadow, and extra space between lines and letters |
 | **Numbering** | Step numbers 1, 2, 3 and letters A, B, C that renumber when you delete one |
 | **Focus** | Spotlight dims everything but an area. Magnifier adds a zoom lens |
 | **Stamp** (New) | A check, a flag, any of 300+ searchable emoji in 10 categories, or your own images. Recent and quick rows, skin tones, and drag, paste or add your own pictures. Click to place, drag to size |
@@ -122,6 +122,7 @@ Four ways to hide information, from quick to thorough. For passwords, keys and a
 | **Hide Text** (`W`) | Click a word to cover it. Drag across several, or `⌥`-click a whole line |
 | **Redact brush** (`E`) | Paint over anything, with live blur, pixelate or solid |
 | **Blur** (`B`) and **Pixelate** (`X`) | Drag a box over a region |
+| **Erase** (`⇧X`) (New) | Drag over text or an object and the spot is filled with the background around it, gradients included. The Redact brush, Hide Text and Auto-redact can also hide with **Erase** |
 | **Auto-redact** (`⇧E`) (New) | Finds private details for you |
 
 <p align="center">

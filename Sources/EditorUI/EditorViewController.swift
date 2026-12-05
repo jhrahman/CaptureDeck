@@ -180,6 +180,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
                                       style: self.currentToolStyle(), host: self)
             context.cropOnSelectionDrag = self.settings?.bool("editor.cropOnDrag") ?? true
             context.keepWholeImageSelected = self.settings?.bool("editor.selectAllOnOpen") ?? true
+            context.curvedLines = self.settings?.bool("editor.curvedLines") ?? true
             context.textOptions = self.textOptions
             context.keepsLineBreaks = self.keepsLineBreaks
             return context

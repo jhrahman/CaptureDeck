@@ -8,6 +8,22 @@ public enum TextFonts {
                                 "Courier New", "Menlo", "Impact", "Marker Felt"]
 }
 
+public extension TextFonts {
+    /// Every font family installed on this Mac (found once, when first needed), without the hidden system ones.
+    static let installed: [String] = {
+        let names = (CTFontManagerCopyAvailableFontFamilyNames() as? [String]) ?? []
+        let visible = names.filter { !$0.hasPrefix(".") }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        return visible.isEmpty ? common : visible
+    }()
+
+    /// The common fonts first, then the rest. `current` is kept in the list even if it is not installed here.
+    static func menu(including current: String) -> (pinned: [String], others: [String]) {
+        let pinned = common.filter { installed.contains($0) || $0 == current }
+        let others = installed.filter { !pinned.contains($0) }
+        return (pinned, installed.contains(current) || common.contains(current) ? others : [current] + others)
+    }
+}
+
 /// Lays out and draws text with CoreText, so what the editor shows is exactly what is exported.
 public enum TextRenderer {
     /// Space between a text box's edge and its text, in image pixels.
@@ -30,17 +46,58 @@ public enum TextRenderer {
         case .center: alignment = .center
         case .right: alignment = .right
         }
-        let paragraph = withUnsafePointer(to: &alignment) { pointer -> CTParagraphStyle in
-            var setting = CTParagraphStyleSetting(spec: .alignment, valueSize: MemoryLayout<CTTextAlignment>.size, value: pointer)
-            return CTParagraphStyleCreate(&setting, 1)
+        var spacing = CGFloat(style.lineSpacing)
+        let paragraph = withUnsafePointer(to: &alignment) { alignmentPointer -> CTParagraphStyle in
+            withUnsafePointer(to: &spacing) { spacingPointer -> CTParagraphStyle in
+                var settings = [
+                    CTParagraphStyleSetting(spec: .alignment, valueSize: MemoryLayout<CTTextAlignment>.size, value: alignmentPointer),
+                    CTParagraphStyleSetting(spec: .lineSpacingAdjustment, valueSize: MemoryLayout<CGFloat>.size, value: spacingPointer),
+                ]
+                return CTParagraphStyleCreate(&settings, settings.count)
+            }
         }
-        let attributes: [CFString: Any] = [
+        var attributes: [CFString: Any] = [
             kCTFontAttributeName: font(for: style),
             kCTForegroundColorAttributeName: style.strokeColor.cgColor,
             kCTParagraphStyleAttributeName: paragraph,
         ]
+        if style.letterSpacing != 0 { attributes[kCTKernAttributeName] = style.letterSpacing }
+        if style.textOutlineWidth > 0 {
+            // A negative stroke width means "fill and outline"; it is a percentage of the font size.
+            attributes[kCTStrokeWidthAttributeName] = -(style.textOutlineWidth * 2 / max(style.fontSize, 1) * 100)
+            attributes[kCTStrokeColorAttributeName] = style.textOutlineColor.cgColor
+        }
         return CFAttributedStringCreate(nil, text as CFString, attributes as CFDictionary)
     }
+
+    /// Underline and strikethrough, one bar per line of text, in the text color.
+    private static func drawLines(of frame: CTFrame, style: AnnotationStyle, in context: CGContext) {
+        let lines = CTFrameGetLines(frame) as! [CTLine]
+        var origins = [CGPoint](repeating: .zero, count: lines.count)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
+        let font = font(for: style)
+        let thickness = max(1, CGFloat(style.fontSize) / 16)
+        context.setFillColor(style.strokeColor.cgColor)
+        for (line, origin) in zip(lines, origins) {
+            var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
+            let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
+            let trailing = CGFloat(CTLineGetTrailingWhitespaceWidth(line))
+            let x = origin.x + CTLineGetPenOffsetForFlush(line, flush(style.alignment), frameWidth(frame))
+            let visible = max(0, width - trailing)
+            if style.underline {
+                context.fill(CGRect(x: x, y: origin.y - descent * 0.4 - thickness / 2, width: visible, height: thickness))
+            }
+            if style.strikethrough {
+                context.fill(CGRect(x: x, y: origin.y + CTFontGetXHeight(font) / 2 - thickness / 2, width: visible, height: thickness))
+            }
+        }
+    }
+
+    private static func flush(_ alignment: TextAlignment) -> CGFloat {
+        switch alignment { case .left: 0; case .center: 0.5; case .right: 1 }
+    }
+
+    private static func frameWidth(_ frame: CTFrame) -> Double { Double(CTFrameGetPath(frame).boundingBox.width) }
 
     /// The size the text needs when wrapped to `width` (the text area, without padding).
     public static func suggestedSize(of text: String, style: AnnotationStyle, width: CGFloat) -> CGSize {
@@ -64,7 +121,15 @@ public enum TextRenderer {
         context.scaleBy(x: 1, y: -1)
         context.translateBy(x: 0, y: -used.height)
         let path = CGPath(rect: CGRect(x: 0, y: 0, width: rect.width, height: used.height), transform: nil)
-        CTFrameDraw(CTFramesetterCreateFrame(setter, CFRange(location: 0, length: 0), path, nil), context)
+        let frame = CTFramesetterCreateFrame(setter, CFRange(location: 0, length: 0), path, nil)
+        if style.textShadow {
+            let size = CGFloat(style.fontSize)
+            // This context is flipped for CoreText, so "down and to the right" on the picture is a negative height here.
+            context.setShadow(offset: CGSize(width: max(1, size / 18), height: -max(1, size / 18)), blur: max(1.5, size / 10),
+                              color: CGColor(gray: 0, alpha: 0.55))
+        }
+        CTFrameDraw(frame, context)
+        if style.underline || style.strikethrough { drawLines(of: frame, style: style, in: context) }
         context.restoreGState()
     }
 }

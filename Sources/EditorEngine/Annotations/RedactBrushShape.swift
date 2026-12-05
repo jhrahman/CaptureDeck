@@ -38,6 +38,8 @@ public struct RedactBrushShape: BackdropAnnotationShape, Codable, Equatable {
             PixelEffects.drawThroughClip(.blur, strength: style.strength, backdrop: backdrop, in: context)
         case .pixelate:
             PixelEffects.drawThroughClip(.pixelate, strength: style.strength, backdrop: backdrop, in: context)
+        case .erase:
+            SmartFill.drawThroughClip(backdrop: backdrop, in: context)
         }
         context.restoreGState()
     }

@@ -217,6 +217,8 @@ final class PointerTool: EditorTool {
         case idle
         case marquee(from: CGPoint, additive: [UUID])
         case tail(original: Annotation, index: Int)
+        /// A point was just added to a line (double-click): dragging bends it. `before` is what undo goes back to.
+        case bending(before: Annotation, edited: Annotation, index: Int)
         case moving(from: CGPoint, originals: [Annotation])
         case resizing(handle: SelectionHandle, startBounds: CGRect, originals: [Annotation])
         case rotating(original: Annotation)
@@ -236,6 +238,16 @@ final class PointerTool: EditorTool {
         look.dash = .dashed
         return [Annotation(shape: RectangleShape(rect: band), style: look)]
     }
+    /// The line or curve with a new point at `point`, and that point's place in the list. Nil for any other kind of object.
+    static func addingPoint(_ point: CGPoint, to annotation: Annotation) -> (Annotation, Int)? {
+        let shape: CurvedLineShape
+        if let line = annotation.shape as? LineShape { shape = CurvedLineShape(line: line, adding: point) }
+        else if let curve = annotation.shape as? CurvedLineShape { shape = curve.adding(point) }
+        else { return nil }
+        guard let index = shape.points.firstIndex(of: point) else { return nil }
+        return (Annotation(id: annotation.id, shape: shape, style: annotation.style, rotation: annotation.rotation), index)
+    }
+
     static func snapped(_ point: CGPoint, around anchor: CGPoint) -> CGPoint {
         let dx = point.x - anchor.x, dy = point.y - anchor.y
         let length = hypot(dx, dy)
@@ -344,6 +356,14 @@ final class PointerTool: EditorTool {
     func mouseDown(at point: CGPoint, context: ToolContext) {
         let document = context.document
         if let hit = extraHandle(at: point, context: context) {
+            if context.clickCount >= 2, context.curvedLines, let curve = hit.annotation.shape as? CurvedLineShape {
+                // Double-click a point of a curve to take it away again. With two left it is a straight line once more.
+                let smaller = curve.afterRemoving(hit.index)
+                document.previewAnnotations([Annotation(id: hit.annotation.id, shape: smaller, style: hit.annotation.style, rotation: hit.annotation.rotation)])
+                document.commitAnnotationEdit(from: [hit.annotation], name: "Remove Point")
+                state = .idle
+                return
+            }
             state = .tail(original: hit.annotation, index: hit.index)
             return
         }
@@ -387,6 +407,13 @@ final class PointerTool: EditorTool {
                 return
             }
         }
+        if context.clickCount >= 2, context.curvedLines, let (edited, index) = Self.addingPoint(point, to: hit) {
+            // Double-click a line or arrow to add a point: drag it to bend the line into a curve.
+            document.selectAnnotations([hit.id])
+            document.previewAnnotations([edited])
+            state = .bending(before: hit, edited: edited, index: index)
+            return
+        }
         if Keys.current.contains(.shift) {                       // Shift-click adds to / removes from the selection
             var ids = document.selectedAnnotationIDs
             if let index = ids.firstIndex(of: hit.id) { ids.remove(at: index); document.selectAnnotations(ids); state = .idle; return }
@@ -418,6 +445,8 @@ final class PointerTool: EditorTool {
                 target = Self.snapped(point, around: index == 0 ? line.end : line.start)
             }
             document.previewAnnotations([Annotation(id: original.id, shape: original.shape.movingHandle(index, to: target), style: original.style, rotation: original.rotation)])
+        case .bending(_, let edited, let index):
+            document.previewAnnotations([Annotation(id: edited.id, shape: edited.shape.movingHandle(index, to: point), style: edited.style, rotation: edited.rotation)])
         case .moving(let from, let originals):
             let move = CGAffineTransform(translationX: (point.x - from.x).rounded(), y: (point.y - from.y).rounded())
             document.previewAnnotations(originals.map { $0.applying(move) })
@@ -446,6 +475,7 @@ final class PointerTool: EditorTool {
         switch state {
         case .idle, .marquee: break
         case .tail(let original, _): context.document.commitAnnotationEdit(from: [original], name: "Move Tail")
+        case .bending(let before, _, _): context.document.commitAnnotationEdit(from: [before], name: "Add Point")
         case .moving(_, let originals): context.document.commitAnnotationEdit(from: originals, name: "Move")
         case .resizing(_, _, let originals): context.document.commitAnnotationEdit(from: originals, name: "Resize")
         case .rotating(let original): context.document.commitAnnotationEdit(from: [original], name: "Rotate")

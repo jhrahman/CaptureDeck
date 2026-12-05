@@ -164,11 +164,12 @@ public struct LineShape: AnnotationShape, Codable, Equatable {
         context.move(to: start)
         context.addLine(to: end)
         context.strokePath()
-        drawHead(at: end, from: start, kind: style.endHead, in: context, style: style)
-        drawHead(at: start, from: end, kind: style.startHead, in: context, style: style)
+        Self.drawHead(at: end, from: start, kind: style.endHead, in: context, style: style)
+        Self.drawHead(at: start, from: end, kind: style.startHead, in: context, style: style)
     }
 
-    private func drawHead(at tip: CGPoint, from tail: CGPoint, kind: ArrowHeadStyle, in context: CGContext, style: AnnotationStyle) {
+    /// An arrow end at `tip`, pointing away from `tail`. Shared with the curved arrow.
+    static func drawHead(at tip: CGPoint, from tail: CGPoint, kind: ArrowHeadStyle, in context: CGContext, style: AnnotationStyle) {
         guard kind != .none else { return }
         let angle = atan2(tip.y - tail.y, tip.x - tail.x)
         let length = Self.headLength(for: style)

@@ -11,7 +11,7 @@ public enum RedactionPlan {
         switch mode {
         case .blur: table = [10, 18, 30]
         case .pixelate: table = [8, 14, 22]
-        case .solid: table = [12, 12, 12]
+        case .solid, .erase: table = [12, 12, 12]
         }
         return table[min(max(level, 0), table.count - 1)]
     }

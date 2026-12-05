@@ -21,6 +21,8 @@ struct ToolContext {
     /// Extract Text: how to read, and whether copied text keeps the picture's line breaks.
     var textOptions = TextReadingOptions()
     var keepsLineBreaks = true
+    /// Double-click a line or arrow to add a point and bend it.
+    var curvedLines = true
 
     /// A distance measured in screen points, expressed in image pixels.
     func imagePixels(forScreenPoints points: CGFloat) -> CGFloat { points / max(zoom, 0.0001) * (NSScreen.main?.backingScaleFactor ?? 2) }
@@ -119,6 +121,8 @@ public enum StyleProperty: String, Sendable, CaseIterable {
     case textColor
     /// How a redaction hides things: blur, pixelate or a solid cover.
     case redaction
+    /// Extra text looks.
+    case underline, strikethrough, textOutline, textShadow, lineSpacing, letterSpacing
 }
 
 /// The panel that opens on the right of the picture for a tool that needs more room than the options bar.
@@ -237,7 +241,7 @@ public enum EditorToolRegistry {
     private static let white = RGBAColor.white
     public static let text = EditorToolDescriptor(
         id: "text", title: "Text", symbol: "textformat", key: "t", kind: .draw,
-        styleProperties: [.stroke, .fill, .width, .fontName, .fontSize, .bold, .italic, .alignment, .opacity],
+        styleProperties: [.stroke, .fill, .width, .fontName, .fontSize, .bold, .italic, .underline, .strikethrough, .alignment, .textOutline, .textShadow, .lineSpacing, .letterSpacing, .opacity],
         defaultStyle: AnnotationStyle(strokeColor: AnnotationStyle.defaultStroke, lineWidth: 0, fontSize: 32),
         iconColor: "#0A84FF", propertyTitles: [.stroke: "Text", .fill: "Background", .width: "Border"])
     private static let bubbleProperties: [StyleProperty] = [.fill, .stroke, .width, .textColor, .fontName, .fontSize, .bold, .italic, .alignment]
@@ -290,6 +294,10 @@ public enum EditorToolRegistry {
         id: "blur", title: "Blur", symbol: "drop.fill", key: "b", kind: .draw, styleProperties: [.strength],
         defaultStyle: AnnotationStyle(strokeColor: AnnotationStyle.defaultStroke, strength: 12),
         iconColor: "#2DD4BF", propertyTitles: [.strength: "Blur"])
+    public static let erase = EditorToolDescriptor(
+        id: "erase", title: "Erase", symbol: "eraser.fill", key: "⇧x", kind: .draw, styleProperties: [.opacity],
+        defaultStyle: AnnotationStyle(strokeColor: AnnotationStyle.defaultStroke),
+        iconColor: "#F472B6", hint: "Drag over text or an object to fill the spot with the background around it")
     public static let pixelate = EditorToolDescriptor(
         id: "pixelate", title: "Pixelate", symbol: "square.grid.3x3.fill", key: "x", kind: .draw, styleProperties: [.strength],
         defaultStyle: AnnotationStyle(strokeColor: AnnotationStyle.defaultStroke, strength: 14),
@@ -323,14 +331,14 @@ public enum EditorToolRegistry {
         [rectangle, roundedRectangle, ellipse],
         [line, arrow, doubleArrow, measure, pencil],
         [text, callout, ovalCallout, step, stepLetter, stamp],
-        [highlighter, redactBrush, hideText, autoRedact, extractText, pickColor, fill, blur, pixelate, spotlight, magnifier],
+        [highlighter, redactBrush, hideText, autoRedact, extractText, pickColor, fill, blur, pixelate, erase, spotlight, magnifier],
         [adjust, removeBackground],
     ]
 
     /// Which tool draws each kind of shape, so selecting a shape can show that tool's properties and names.
     static let toolForShapeType: [String: EditorToolDescriptor] = [
-        "rectangle": rectangle, "ellipse": ellipse, "line": line, "pencil": pencil, "highlighter": highlighter,
-        "text": text, "callout": callout, "step": step, "fill": fill, "blur": blur, "pixelate": pixelate, "redactBrush": redactBrush, "spotlight": spotlight, "magnifier": magnifier,
+        "rectangle": rectangle, "ellipse": ellipse, "line": line, "curve": line, "pencil": pencil, "highlighter": highlighter,
+        "text": text, "callout": callout, "step": step, "fill": fill, "blur": blur, "pixelate": pixelate, "smartErase": erase, "redactBrush": redactBrush, "spotlight": spotlight, "magnifier": magnifier,
         "stamp": stamp, "measure": measure,
     ]
 
@@ -389,6 +397,7 @@ public enum EditorToolRegistry {
             FillTool(),
             ShapeDragTool(blur) { a, b, _ in BlurShape(rect: ShapeDragTool.rect(a, b, square: false)) },
             ShapeDragTool(pixelate) { a, b, _ in PixelateShape(rect: ShapeDragTool.rect(a, b, square: false)) },
+            ShapeDragTool(erase) { a, b, _ in SmartEraseShape(rect: ShapeDragTool.rect(a, b, square: false)) },
             ShapeDragTool(spotlight) { a, b, square in SpotlightShape(rect: ShapeDragTool.rect(a, b, square: square)) },
             ShapeDragTool(magnifier) { a, b, square in MagnifierShape(rect: ShapeDragTool.rect(a, b, square: square)) },
             PanelTool(adjust),
@@ -400,6 +409,8 @@ public enum EditorToolRegistry {
 /// Where each tool's remembered look lives in Settings. Setting ids are generated from the tool list.
 public enum ToolStyleSetting {
     public static func id(_ tool: EditorToolDescriptor, _ property: StyleProperty) -> String { "editor.tool.\(tool.id).\(property.rawValue)" }
+    /// The outline's color is stored next to its width.
+    public static func outlineColorID(_ tool: EditorToolDescriptor) -> String { id(tool, .textOutline) + ".color" }
 
     @MainActor
     static func style(for tool: EditorToolDescriptor, settings: SettingsStore?) -> AnnotationStyle {
@@ -424,6 +435,14 @@ public enum ToolStyleSetting {
             case .startHead: style.startHead = ArrowHeadStyle(rawValue: settings.string(key)) ?? style.startHead
             case .endHead: style.endHead = ArrowHeadStyle(rawValue: settings.string(key)) ?? style.endHead
             case .redaction: style.redaction = RedactionMode(rawValue: settings.string(key)) ?? style.redaction
+            case .underline: style.underline = settings.bool(key)
+            case .strikethrough: style.strikethrough = settings.bool(key)
+            case .textOutline:
+                style.textOutlineWidth = Double(settings.int(key))
+                if settings.registry.definition(for: outlineColorID(tool)) != nil { style.textOutlineColor = RGBAColor(hex: settings.string(outlineColorID(tool))) ?? style.textOutlineColor }
+            case .textShadow: style.textShadow = settings.bool(key)
+            case .lineSpacing: style.lineSpacing = Double(settings.int(key))
+            case .letterSpacing: style.letterSpacing = Double(settings.int(key))
             }
         }
         return style
@@ -451,6 +470,14 @@ public enum ToolStyleSetting {
             case .startHead: settings.set(style.startHead.rawValue, for: key)
             case .endHead: settings.set(style.endHead.rawValue, for: key)
             case .redaction: settings.set(style.redaction.rawValue, for: key)
+            case .underline: settings.set(style.underline, for: key)
+            case .strikethrough: settings.set(style.strikethrough, for: key)
+            case .textOutline:
+                settings.set(Int(style.textOutlineWidth.rounded()), for: key)
+                if settings.registry.definition(for: outlineColorID(tool)) != nil { settings.set(style.textOutlineColor.hex, for: outlineColorID(tool)) }
+            case .textShadow: settings.set(style.textShadow, for: key)
+            case .lineSpacing: settings.set(Int(style.lineSpacing.rounded()), for: key)
+            case .letterSpacing: settings.set(Int(style.letterSpacing.rounded()), for: key)
             }
         }
     }

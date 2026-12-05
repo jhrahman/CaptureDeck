@@ -16,6 +16,8 @@ final class AddAnnotationsCommand: EditorCommand {
         case "rectangle": "Rectangle"
         case "ellipse": "Ellipse"
         case "line": "Line"
+        case "curve": "Curved Line"
+        case "smartErase": "Erase"
         case "pencil": "Drawing"
         case "highlighter": "Highlight"
         case "fill": "Fill"
