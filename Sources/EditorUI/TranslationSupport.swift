@@ -237,6 +237,19 @@ final class TranslationModel: ObservableObject {
 
     func name(of code: String) -> String { TranslationLanguage(code).name }
 
+    /// Works out the language of `text` right away (before anything is translated), so the window can show it. Nothing when a
+    /// language was chosen by hand, or when the text is too short to tell.
+    func refreshDetection(for text: String) {
+        detected = source == nil ? LanguageGuess.detect(text) : nil
+    }
+
+    /// The language to show next to the original text: the one chosen, or the one detected.
+    var originalLanguage: (code: String, wasDetected: Bool)? {
+        if let source { return (source, false) }
+        if let detected { return (detected, true) }
+        return nil
+    }
+
     /// Translates `text` (paragraph by paragraph, so blank lines and numbers stay as they were).
     func translate(_ text: String) {
         if needsConsent { requestOnline(for: text); return }
@@ -486,7 +499,7 @@ struct TranslateControls: View {
         HStack(spacing: 8) {
             Text("From").font(.caption).foregroundStyle(.secondary)
             Picker("From", selection: Binding(get: { model.source ?? "" }, set: { model.source = $0.isEmpty ? nil : $0 })) {
-                Text("Detect language").tag("")
+                Text(model.detected.map { "Detected: \(model.name(of: $0))" } ?? "Detect language").tag("")
                 Divider()
                 ForEach(model.languages) { Text($0.name).tag($0.code) }
             }.labelsHidden().frame(width: 150)
@@ -507,6 +520,33 @@ struct TranslateControls: View {
             }
         }
         .task { await model.loadLanguages() }
+    }
+}
+
+/// Redraws its content whenever the model changes. (A view that only holds the model in a plain property is not told when it changes.)
+struct ObservingModel<Content: View>: View {
+    @ObservedObject var model: TranslationModel
+    @ViewBuilder var content: (TranslationModel) -> Content
+    var body: some View { content(model) }
+}
+
+/// The language of a text, as a tag. A detected language is highlighted, so it is plain that CaptureDeck worked it out.
+struct LanguageChip: View {
+    let name: String
+    let detected: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if detected { Image(systemName: "sparkles").font(.system(size: 10, weight: .semibold)) }
+            Text(name).font(.system(size: 12, weight: .semibold))
+            if detected { Text("detected").font(.system(size: 10, weight: .medium)).opacity(0.8) }
+        }
+        .foregroundStyle(detected ? Color.accentColor : Color.primary)
+        .padding(.horizontal, 9).padding(.vertical, 3)
+        .background(Capsule().fill(detected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.10)))
+        .overlay(Capsule().strokeBorder(detected ? Color.accentColor.opacity(0.55) : Color.clear, lineWidth: 1))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(detected ? "Language: \(name), detected automatically" : "Language: \(name)")
     }
 }
 
@@ -587,6 +627,8 @@ struct TranslationOutput: View {
 struct TextSection<Content: View>: View {
     let title: String
     let language: String?
+    /// The language was worked out by the app, not chosen (it is highlighted).
+    var languageDetected = false
     let copyTitle: String
     let copied: Bool
     let canCopy: Bool
@@ -601,10 +643,7 @@ struct TextSection<Content: View>: View {
             HStack(spacing: 8) {
                 Text(title.uppercased()).font(.system(size: 11, weight: .semibold)).tracking(0.6).foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
-                if let language {
-                    Text(language).font(.caption).padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Capsule().fill(Color.primary.opacity(0.10)))
-                }
+                if let language { LanguageChip(name: language, detected: languageDetected) }
                 Spacer()
                 CopyButton(title: copyTitle, copied: copied, enabled: canCopy, primary: primary, help: copyHelp, action: copy)
             }

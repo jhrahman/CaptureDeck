@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import CoreModels
 import EditorEngine
 import Settings
@@ -406,6 +407,67 @@ final class FakeTranslator: TextTranslationRunner {
         guard case .failed(let message) = m.phase else { Issue.record("expected a message"); return }
         #expect(message.contains("daily limit"))
         #expect(!m.offersLanguageSettings, "a quota message has nothing to do with downloads")
+    }
+
+    // MARK: Detected language, and a window that follows the translation
+
+    private let german = "Mein Wecker klingelt um sieben Uhr und ich stehe um fünf nach sieben auf."
+
+    @Test func theLanguageIsDetectedBeforeAnythingIsTranslated() {
+        let m = model(FakeTranslator())
+        #expect(m.originalLanguage == nil)
+        m.refreshDetection(for: german)
+        #expect(m.detected == "de")
+        #expect(m.originalLanguage?.code == "de" && m.originalLanguage?.wasDetected == true)
+        #expect(!m.name(of: "de").isEmpty && m.name(of: "de") != "de", "it has a readable name, not just the code")
+    }
+
+    @Test func aLanguageChosenByHandReplacesTheDetectedOne() {
+        let m = model(FakeTranslator())
+        m.refreshDetection(for: german)
+        m.source = "fr"
+        m.refreshDetection(for: german)
+        #expect(m.detected == nil)
+        #expect(m.originalLanguage?.code == "fr" && m.originalLanguage?.wasDetected == false, "a chosen language is not shown as detected")
+        m.source = nil
+        m.refreshDetection(for: german)
+        #expect(m.originalLanguage?.wasDetected == true, "going back to Detect brings the detection back")
+    }
+
+    @Test func tooLittleTextGivesNoDetectedLanguageAndChangingTheTextUpdatesIt() {
+        let m = model(FakeTranslator())
+        m.refreshDetection(for: "12 34")
+        #expect(m.originalLanguage == nil)
+        m.refreshDetection(for: german)
+        #expect(m.detected == "de")
+        m.refreshDetection(for: "The weather is wonderful today and the sun is shining over the whole city.")
+        #expect(m.detected == "en")
+    }
+
+    @Test func theDetectedLanguageStaysAfterTranslating() async {
+        let fake = FakeTranslator(), m = model(fake, target: "en")
+        m.refreshDetection(for: german)
+        m.translate(german)
+        await waitForEnd(m)
+        #expect(m.phase == .done)
+        #expect(m.originalLanguage?.code == "de")
+    }
+
+    @Test func aViewHoldingTheModelIsRedrawnWhenTheTranslationFinishes() async throws {
+        // This is what keeps "Copy Translation" greyed out forever when it is missing: the window must follow the model.
+        let m = model(FakeTranslator())
+        var seen: [TranslationModel.Phase] = []
+        let host = NSHostingView(rootView: ObservingModel(model: m) { model -> Text in
+            seen.append(model.phase)
+            return Text("x")
+        })
+        host.frame = NSRect(x: 0, y: 0, width: 50, height: 20)
+        host.layoutSubtreeIfNeeded()
+        #expect(seen.last == .idle)
+        m.translate(english)
+        await waitFor { seen.last == .done }
+        #expect(seen.contains(.working) || seen.last == .done)
+        #expect(seen.last == .done, "the content saw the finished translation")
     }
 
     @Test func errorsAreExplainedInPlainWords() {

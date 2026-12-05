@@ -19,16 +19,23 @@ struct RecognizedTextSheet: View {
 
     var body: some View {
         Group {
-            if let translation { translatedLayout(translation) } else { plainLayout }
+            if let translation {
+                // Watches the model, so the buttons and the language tag follow the translation as it happens.
+                ObservingModel(model: translation) { translatedLayout($0) }
+            } else { plainLayout }
         }
         .padding(18)
         .frame(width: 580, height: translation == nil ? 440 : 700)
         .modifier(TranslationHost(model: translation))
         .task {
+            guard let translation else { return }
+            translation.refreshDetection(for: text)                 // the language is shown at once, before translating
             // Capture Text → Translate: start at once. (The result is copied as soon as it is ready if Settings say so.)
-            guard let translation, translation.settings.startsAutomatically, translation.phase == .idle else { return }
+            guard translation.settings.startsAutomatically, translation.phase == .idle else { return }
             translation.translate(text)
         }
+        .onChange(of: text) { translation?.refreshDetection(for: $0) }
+        .onChange(of: translation?.source) { _ in translation?.refreshDetection(for: text) }
     }
 
     // MARK: Without translation: one text, one Copy Text button, as before
@@ -54,7 +61,8 @@ struct RecognizedTextSheet: View {
         let done = translation.phase == .done
         return VStack(alignment: .leading, spacing: 14) {
             titleRow
-            TextSection(title: "Original", language: translation.detected.map { translation.name(of: $0) } ?? translation.source.map { translation.name(of: $0) },
+            TextSection(title: "Original", language: translation.originalLanguage.map { translation.name(of: $0.code) },
+                        languageDetected: translation.originalLanguage?.wasDetected ?? false,
                         copyTitle: "Copy Original", copied: copied == .original, canCopy: !text.isEmpty, primary: !done,
                         copyHelp: done ? "Copy the original text" : "Copy the original text (⌘↩)",
                         copy: { copy(text); flash(.original) }) {
