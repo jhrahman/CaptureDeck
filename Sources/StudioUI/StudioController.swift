@@ -28,6 +28,13 @@ public final class StudioController: NSObject {
         target.bringToFront()
     }
 
+    /// Opens a fresh recording in its own window. Studio keeps its files until the recording is saved, discarded or kept for later.
+    public func show(recording: StudioRecording) {
+        let target = makeWindow()
+        target.document.load(recording: recording)
+        target.bringToFront()
+    }
+
     /// Asks for a video, then opens it.
     public func showOpenPanel() {
         let panel = NSOpenPanel()
@@ -77,6 +84,7 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
         if !window.setFrameUsingName("StudioWindow") { window.center() }
         Self.cascade = window.cascadeTopLeft(from: Self.cascade)
         window.delegate = self
+        document.closeWindow = { [weak self] in self?.closeForSaved() }
         self.window = window
         ActivationPolicyManager.shared.retain(self)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -156,7 +164,14 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
 
     // MARK: Window
 
+    /// Closes without asking: the recording was just saved or thrown away.
+    private func closeForSaved() { closingConfirmed = true; window?.close() }
+
+    private var closingConfirmed = false
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if closingConfirmed { return true }
+        if document.isUnsavedRecording, !document.isExporting { return askAboutUnsavedRecording() }
         guard document.isExporting else { return true }
         let alert = NSAlert()
         alert.messageText = "Stop the export?"
@@ -164,6 +179,21 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
         alert.addButton(withTitle: "Keep Exporting")
         alert.addButton(withTitle: "Stop and Close")
         return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    /// A fresh recording is never lost by accident: save it, keep it for the next launch, or delete it on purpose.
+    private func askAboutUnsavedRecording() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Save this recording?"
+        alert.informativeText = "It is not saved yet. If you keep it for later, CaptureDeck offers it again the next time it opens."
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Keep for Later")
+        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: document.saveRecording(); return false          // the window closes itself once it is saved
+        case .alertSecondButtonReturn: document.keepRecordingForLater(); return true
+        default: document.discardRecording(); return false                            // closes itself
+        }
     }
 
     func windowWillClose(_ notification: Notification) {

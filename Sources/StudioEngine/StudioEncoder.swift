@@ -32,6 +32,11 @@ final class StudioEncoder: @unchecked Sendable {
         let layout = AVMutableVideoComposition(propertiesOf: composition)
         let size = layout.renderSize
         let rate = max(1, Double(try await videoTrack.load(.nominalFrameRate)))
+        // A screen recording only stores a frame when something changes, so its average rate can be a few fps while it moves at 60. Read it
+        // at a steady rate set by its fastest stretch, so the saved video starts at the first frame and keeps every change.
+        let fastest = try await videoTrack.load(.minFrameDuration)
+        let steady = fastest.isValid && fastest.seconds > 0 ? min(60, max(rate, (1 / fastest.seconds).rounded())) : rate
+        layout.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(24, steady)))
         let video = AVAssetReaderVideoCompositionOutput(videoTracks: [videoTrack], videoSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
         ])
@@ -62,7 +67,10 @@ final class StudioEncoder: @unchecked Sendable {
             AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                                         AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: Self.bitrate(width: width, height: height, frameRate: rate, quality: quality),
-                                              AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel, AVVideoMaxKeyFrameIntervalKey: Int(rate * 2)],
+                                              AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel, AVVideoMaxKeyFrameIntervalKey: Int(rate * 2),
+                                              // Frames in a screen recording can be seconds apart. With reordering, the encoder would push the whole
+                                              // video back by that gap and the saved file would run long.
+                                              AVVideoAllowFrameReorderingKey: false],
         ])
         videoInput.expectsMediaDataInRealTime = false
         guard writer.canAdd(videoInput) else { throw StudioError.failed("The video could not be written.") }
@@ -99,6 +107,7 @@ final class StudioEncoder: @unchecked Sendable {
         _ = await (video, audio)
         if isStopped { writer.cancelWriting(); throw CancellationError() }
         guard reader.status == .completed else { writer.cancelWriting(); throw StudioError.failed(reader.error?.localizedDescription ?? "The edited video could not be read.") }
+        writer.endSession(atSourceTime: CMTime(seconds: duration, preferredTimescale: 90_000))        // the file ends where the edit ends
         await writer.finishWriting()
         guard writer.status == .completed else { throw StudioError.failed(writer.error?.localizedDescription ?? "The file could not be written.") }
         progress(1)

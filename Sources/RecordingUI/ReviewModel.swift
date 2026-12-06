@@ -22,9 +22,6 @@ public final class ReviewModel: ObservableObject {
     @Published public var exactTrim: Bool { didSet { if exactTrim != oldValue, isTrimmed { prepare() } } }
     /// How far an exact trim has got, 0...1; nil when that is not what is happening.
     @Published public private(set) var progress: Double?
-    /// Small pictures from along the recording, for the timeline.
-    @Published public private(set) var thumbnails: [NSImage] = []
-    private var thumbnailTask: Task<Void, Never>?
     public let duration: Double
     public let formats: [ExportFormat]
     public let master: URL
@@ -137,25 +134,6 @@ public final class ReviewModel: ObservableObject {
         }
     }
 
-    /// Reads a row of small pictures for the timeline.
-    public func loadThumbnails(count: Int = 14) {
-        guard thumbnailTask == nil, duration > 0 else { return }
-        let (master, duration) = (master, duration)
-        thumbnailTask = Task { [weak self] in
-            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: master))
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 200, height: 110)
-            var pictures: [NSImage] = []
-            for index in 0..<count {
-                guard !Task.isCancelled else { return }
-                let time = CMTime(seconds: duration * (Double(index) + 0.5) / Double(count), preferredTimescale: 600)
-                guard let image = try? await generator.image(at: time).image else { continue }
-                pictures.append(NSImage(cgImage: image, size: .zero))
-                self?.thumbnails = pictures
-            }
-        }
-    }
-
     /// Waits for the current preparation (tests, and saving without a window).
     public func waitUntilPrepared() async { await task?.value }
 
@@ -189,8 +167,14 @@ public final class ReviewModel: ObservableObject {
     /// Deletes the recording and everything made from it.
     public func discard() { cleanUp() }
 
+    /// Deletes only what was made from the recording, and keeps the recording itself.
+    public func discardPreparedFiles() {
+        task?.cancel()
+        generation += 1
+        try? FileManager.default.removeItem(at: workFolder)
+    }
+
     private func cleanUp() {
-        thumbnailTask?.cancel()
         task?.cancel()
         generation += 1
         try? FileManager.default.removeItem(at: master)

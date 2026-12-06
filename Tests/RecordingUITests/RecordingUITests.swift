@@ -132,21 +132,11 @@ struct ReviewModelTests {
         #expect(!FileManager.default.fileExists(atPath: master.path))
     }
 
-    @Test func theWindowsRender() async throws {
+    @Test func theControlsRender() async throws {
         let master = try await makeRecording()
         let model = model(master)
         defer { model.discard() }
         _ = try await readyBytes(model)
-        let player = ReviewPlayer(url: master)
-        model.loadThumbnails()
-        for _ in 0..<100 where model.thumbnails.count < 14 { try await Task.sleep(nanoseconds: 50_000_000) }
-        #expect(model.thumbnails.count == 14)
-        model.setTrim(start: 0.8, end: 2.3)
-        _ = try await readyBytes(model)
-        player.seek(1.4)
-        func review() -> ReviewView { ReviewView(model: model, player: player, folderName: "~/Movies/CaptureDeck", save: {}, saveAs: {}, discard: {}) }
-        try snapshot(review(), width: 920, height: 680, name: "review")
-        try snapshot(review(), width: 820, height: 580, name: "review-smallest")
 
         for size in ControlsSize.allCases {
             let controls = RecordingControlsModel()

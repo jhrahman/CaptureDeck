@@ -83,7 +83,6 @@ enum SettingID {
     static let recBlinkStyle = "recording.menuBarBlinkStyle"
     static let recBlinkSpeed = "recording.menuBarBlinkSpeed"
     static let recConfirmDiscard = "recording.confirmDiscard"
-    static let recExactTrim = "recording.exactTrim"
     static let recLastRegion = "recording.lastRegion"                // hidden: for "Record Last Region"
     static let recordLastRegionHotkey = "hotkey.record.lastRegion"
     static let recKeystrokes = "recording.keystrokes"
@@ -238,14 +237,12 @@ enum AppSettings {
                 choice(KeystrokeMode.allCases.map { ($0.rawValue, $0.title) }), 9,
                 help: "Needs the Accessibility permission. Nothing is shown while a password field is active, but \"Every key\" records anything else you type."),
 
-            row(SettingID.recReview, saving, "Review before saving", .bool(true), .toggle, 0,
-                help: "Watch, trim, pick a format and see the file size before saving. Off: save straight to the folder."),
+            row(SettingID.recReview, saving, "Edit in Studio before saving", .bool(true), .toggle, 0,
+                help: "Opens the recording in Studio to trim, cut, speed up and see the file size before saving. Off: save straight to the folder."),
             row(SettingID.recFormat, saving, "File format", .string(ExportFormat.mp4.rawValue), choice(ExportFormat.allCases.map { ($0.rawValue, $0.title) }), 1),
             row(SettingID.recFolder, saving, "Save recordings to", .string(defaultRecordingFolder), .folder, 2),
             row(SettingID.recTemplate, saving, "File name", .string(defaultRecordingTemplate), .text(placeholder: defaultRecordingTemplate), 3,
                 help: "$Y year, $M month, $D day, $h hour, $m minute, $s second; #### = a counter."),
-            row(SettingID.recExactTrim, saving, "Trimming removes the cut footage completely", .bool(true), .toggle, 6,
-                help: "On: the part you keep is re-encoded at maximum quality, starts on exactly the chosen frame, and holds nothing else. Off: faster and lossless, but the cut footage stays hidden in the file."),
             row(SettingID.recGIFRate, saving, "GIF frame rate", .string("12"), choice(["8", "10", "12", "15", "20", "25"].map { ($0, "\($0) fps") }), 4),
             row(SettingID.recGIFWidth, saving, "GIF maximum width", .string("960"), choice(["480", "640", "960", "1280", "1920"].map { ($0, "\($0) px") }), 5),
         ]

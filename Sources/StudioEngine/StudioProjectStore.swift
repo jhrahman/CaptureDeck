@@ -36,6 +36,9 @@ public struct StudioProjectStore: Sendable {
         return project.timeline
     }
 
+    /// Throws away the edits kept for `source` (its recording was saved or discarded).
+    public func forget(for source: URL) { try? FileManager.default.removeItem(at: url(for: source)) }
+
     /// Saves the edits, or forgets them when there are none. Safe to call from any thread.
     public func save(_ timeline: EditTimeline, for source: URL) {
         let file = url(for: source)

@@ -21,7 +21,7 @@
 9. [Picking colors and filling areas](#9-picking-colors-and-filling-areas)
 10. [Saving and sharing images](#10-saving-and-sharing-images)
 11. [Recording your screen](#11-recording-your-screen)
-12. [Reviewing and trimming a recording](#12-reviewing-and-trimming-a-recording)
+12. [Reviewing and trimming a recording (Studio)](#12-reviewing-and-trimming-a-recording)
 13. [Settings](#13-settings)
 14. [Shortcut cheat sheet](#14-shortcut-cheat-sheet)
 15. [If something goes wrong](#15-if-something-goes-wrong)
@@ -517,7 +517,7 @@ CaptureDeck keeps your screenshots so you do not have to save each one.
 
 1. Press `⌃⇧R`. A 3-second countdown starts.
 2. Do what you want to show.
-3. Press `⌃⇧R` again to stop. The [review window](#12-reviewing-and-trimming-a-recording) opens.
+3. Press `⌃⇧R` again to stop. The recording opens in [Studio](#12-reviewing-and-trimming-a-recording) to trim and save.
 
 To call it off during the countdown, click the countdown, press `Esc` or press `⌃⇧R`.
 
@@ -604,31 +604,25 @@ Standard video compression is not mathematically lossless, even when it looks sh
 
 ---
 
-## 12. Reviewing and trimming a recording
+## 12. Reviewing and trimming a recording (Studio)
 
-<p align="center">
-  <img src="docs/images/review.png" alt="The review window with the video, a timeline with two yellow trim handles, start and end times, format and file size" width="760">
-</p>
+When you stop a recording, it opens in **Studio**, the video editor. (Turn off **Settings > Recording > Saving > Edit in Studio before saving** to save straight to the folder. If something went wrong while recording, Studio still opens.)
 
-### Trim
+- **Save** puts the file in your recordings folder, normally **Movies/CaptureDeck**, and the recording is removed from its temporary place.
+- **Save As…** (`⌘E`) lets you choose another place.
+- **Delete** removes the recording after asking you.
+- Closing the window asks: **Save**, **Keep for Later** (CaptureDeck offers it again at the next launch) or **Delete**.
+- The **Export** card shows the **file size**: exact when nothing is edited (the file is copied as it is), and "about" when it has to be encoded again.
 
-- **Drag the yellow handles** to choose the part to keep.
-- **Click or drag** anywhere else on the timeline to move through the video.
-- Or **type** a Start or End time, such as `12.5` or `1:30.25`, and press `↩`.
+### Trim, cut and speed up
 
-| Key | What it does |
-| --- | --- |
-| `Space` | Play or pause the part you are keeping |
-| `I` / `O` | Set the start / end where the playhead is |
-| `←` `→` | Move one small step (1/30 second) |
-| `⇧` + `←` `→` | Move one second |
-| `⌘S` | Save |
+- **Drag the yellow handles** on the timeline, or press `I` and `O` at the playhead, to choose the part to keep.
+- **Split** at the playhead with `S`, **delete** a clip with `Delete`, and set a **speed** from 0.25× to 10×.
+- `Space` plays or pauses, `←` `→` move one frame (`⇧` one second), `⌘Z` undoes.
 
 ### Exact cut
 
-**Exact cut** is on to start with. It removes the trimmed footage completely from your MP4 or MOV file. This takes a little longer, because the part you keep is encoded again.
-
-> **Warning:** if you turn Exact cut off, saving is faster, but **hidden footage from outside your trim can stay inside the file** and may be recovered. Keep it on if you are trimming away anything private.
+Trimmed footage is always removed completely: anything you edit is encoded again, so nothing from outside your trim stays hidden in the file. An unedited recording is copied as it is, which is fast and loses nothing.
 
 ### Choose a format
 
@@ -638,30 +632,11 @@ Standard video compression is not mathematically lossless, even when it looks sh
 | **MOV** | QuickTime and Mac video editors |
 | **GIF** | Short, silent clips, 90 seconds or less |
 
-ProRes recordings can be saved as MOV or GIF.
+ProRes recordings can be saved as MOV or GIF. After saving, you can **Show in Finder** or **Copy File**, then paste it into a chat or email.
 
-### Edit it further in Studio
+### More in Studio
 
-For more than a trim, open the video in **Studio**: menu bar → **Studio (Video Editor)…**, or `⌃⇧V`. Choose **Open Video…**, drop a file on the window, or press **Try it with a sample** to explore first.
-
-- **Split** at the playhead (`S`), **delete** a clip (`Delete`) so later footage closes the gap, and set a **speed** from 0.25× to 10× for a clip or the whole video.
-- Drag the yellow handles, or use `I` and `O`, to trim. A hatched stretch on the timeline is something you cut out; click it to put it back.
-- `Space` plays, `←` and `→` step a frame, `⌘Z` undoes, `⌘E` exports. Export as **MP4**, **MOV** or **GIF**.
-- Your original file is never changed, and your edits are remembered for that video.
-
-A recording you have just made still opens in the review window; saved recordings can be opened in Studio from the menu.
-
-### Check the size, then save
-
-The window shows the **file size** of the file it has prepared, so you know it before saving. It updates when you trim or change format.
-
-- **Save** puts the file in your recordings folder, normally **Movies/CaptureDeck**.
-- **Save As…** lets you choose another place.
-- **Discard…** deletes the recording after asking you.
-
-After saving, you can **Show in Finder** or **Copy File**, then paste it into a chat or email.
-
-Prefer to skip this window? Turn off **Settings > Recording > Saving > Review before saving**. If there is a problem with a recording, the window still opens.
+Studio also opens any video: menu bar → **Studio (Video Editor)…**, or `⌃⇧V`. Choose **Open Video…**, drop a file on the window, or press **Try it with a sample** to explore first. Your original file is never changed, and your edits are remembered for that video.
 
 ---
 

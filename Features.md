@@ -318,15 +318,11 @@ A video editor in its own window, for any recording or video file. Open it from 
 | **Export** | **MP4**, **MOV** or **GIF**, at original quality or as a smaller file, with progress and a cancel. An unedited video is copied as it is. Sound keeps its pitch when sped up |
 | **Keys** | `Space` play, `←` `→` one frame (`⇧` one second), `S` split, `Delete` cut out, `⌘Z` undo, `⌘E` export, `⌘O` open |
 
-Recordings still open in the review window, as before. More Studio tools (backgrounds, pointer, zoom, camera, captions) are planned.
+A recording you have just made opens in Studio: trim, cut and speed it up, see the file size, then **Save** it into your recordings folder, **Save As…** somewhere else, or **Delete** it. Close the window and you can keep it for later. More Studio tools (backgrounds, pointer, zoom, camera, captions) are planned.
 
 ---
 
 ## Record your screen
-
-<p align="center">
-  <img src="docs/images/review.png" alt="Reviewing a recording: the video, one timeline with two trim handles, typed start and end times, format and file size" width="900">
-</p>
 
 | | |
 | --- | --- |

@@ -34,7 +34,7 @@ struct StudioView: View {
         .background(Color(Theme.windowBackground))
         .overlay { if dropTargeted { dropOverlay } }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
-            guard let provider = providers.first else { return false }
+            guard !document.isUnsavedRecording, let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
                 Task { @MainActor in document.load(url: url) }
@@ -62,11 +62,27 @@ struct StudioView: View {
                 .disabled(!document.canUndo).help("Undo (⌘Z)").accessibilityLabel("Undo")
             Button { document.redo() } label: { Image(systemName: "arrow.uturn.forward") }
                 .disabled(!document.canRedo).help("Redo (⇧⌘Z)").accessibilityLabel("Redo")
-            Button { export() } label: { Text("Export…").fontWeight(.semibold) }
-                .buttonStyle(.borderedProminent).tint(Color(Theme.accent)).disabled(!document.canExport).help("Save the edited video (⌘E)")
+            if document.isUnsavedRecording {
+                Button("Delete", role: .destructive) { confirmDiscard() }.help("Delete this recording")
+                Button { export() } label: { Text("Save As…") }.disabled(!document.canExport).help("Choose where to save (⌘E)")
+                Button { document.saveRecording() } label: { Text("Save").fontWeight(.semibold) }
+                    .buttonStyle(.borderedProminent).tint(Color(Theme.accent)).disabled(!document.canExport).help("Save into your recordings folder")
+            } else {
+                Button { export() } label: { Text("Export…").fontWeight(.semibold) }
+                    .buttonStyle(.borderedProminent).tint(Color(Theme.accent)).disabled(!document.canExport).help("Save the edited video (⌘E)")
+            }
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .background(Color(Theme.surface))
+    }
+
+    private func confirmDiscard() {
+        let alert = NSAlert()
+        alert.messageText = "Delete this recording?"
+        alert.informativeText = "It is not saved anywhere else, so this cannot be undone."
+        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { document.discardRecording() }
     }
 
     // MARK: Stage
@@ -243,6 +259,16 @@ struct StudioInspector: View {
                 }.labelsHidden()
             } else {
                 Text("GIFs are best for clips under a minute.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+            }
+            if let recording = document.recording {
+                Text(recording.summary).font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+                if let warning = recording.warning {
+                    Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let bytes = document.estimatedExportBytes {
+                Text((document.estimateIsExact ? "File size: " : "File size: about ") + FileSizeText.text(bytes))
+                    .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
             }
             if document.isLoaded {
                 Text("Result: \(Timecode.precise(document.editedDuration))" + (document.hasEdits ? " (from \(Timecode.precise(document.timeline.sourceDuration)))" : ""))

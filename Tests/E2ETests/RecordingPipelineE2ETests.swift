@@ -130,7 +130,7 @@ import Testing
                                  audioBitrate: 128_000, workFolder: workFolder, exactTrim: true)
     }
 
-    @Test func theReviewWindowTrimsExactlyAndSavesInEveryFormat() async throws {
+    @Test func savingWithoutAWindowTrimsExactlyAndSavesInEveryFormat() async throws {
         let (recorded, _, _) = try await record(.display(Screen.main), seconds: 4, audio: false)
         defer { try? FileManager.default.removeItem(at: recorded) }
         for format in ExportFormat.allCases {
@@ -194,6 +194,38 @@ import Testing
         let recordedLength = try await facts(recorded).duration
         let expected = 1.0 + (recordedLength - 2.0) / 2.0
         #expect(f.playable && abs(f.duration - expected) < 0.4, "recording was \(recordedLength) s; expected about \(expected) s, got \(f.duration) s")
+    }
+
+    @Test func aFreshRecordingTrimsAndSavesFromStudioThenLeavesNothingBehind() async throws {
+        let (recorded, _, _) = try await record(.display(Screen.main), seconds: 4, audio: false)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("e2e-save-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: recorded); try? FileManager.default.removeItem(at: folder) }
+        let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("e2e-studio-\(UUID().uuidString)"))
+        let recordedLength = try await facts(recorded).duration
+        let result = try await Task { @MainActor () -> (URL?, Int) in
+            var savedURL: URL?
+            var closed = 0
+            let document = StudioDocument(store: store)
+            document.closeWindow = { closed += 1 }
+            document.load(recording: StudioRecording(files: [recorded], working: recorded, name: "E2E recording", folder: folder, format: .mp4, gif: GIFOptions(),
+                                                     summary: "", warning: nil, onSaved: { url, _ in savedURL = url }))
+            for _ in 0..<600 where !document.isLoaded { try await Task.sleep(nanoseconds: 50_000_000) }
+            try #require(document.isLoaded, "Studio did not open the recording")
+            document.setTrim(start: 1)                                   // drop the first second
+            document.saveRecording()
+            for _ in 0..<1200 where savedURL == nil { try await Task.sleep(nanoseconds: 50_000_000) }
+            document.close()
+            return (savedURL, closed)
+        }.value
+        let url = try #require(result.0, "the recording was not saved")
+        #expect(url.deletingLastPathComponent().path == folder.path && url.lastPathComponent == "E2E recording.mp4" && result.1 == 1, "saved to \(url.path), folder \(folder.path), closed \(result.1)")
+        // A still screen stores few frames: the saved file must still start at its first frame, not run long behind a late first frame.
+        let track = try #require(try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first)
+        let segments = try await track.load(.segments)
+        #expect(segments.count == 1 && segments[0].timeMapping.source.start.seconds < 0.05, "the video starts late: \(segments.map { $0.timeMapping.source.start.seconds })")
+        let f = try await facts(url)
+        #expect(f.playable && abs(f.duration - (recordedLength - 1)) < 0.4, "recording was \(recordedLength) s, saved file is \(f.duration) s")
+        #expect(!FileManager.default.fileExists(atPath: recorded.path), "the recording should be deleted once saved")
     }
 
     @Test func aFinishedRecordingUploadsAsAStreamedFileAndTheServerHashMatches() async throws {

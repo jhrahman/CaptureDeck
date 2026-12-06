@@ -170,10 +170,6 @@ Recognition runs on your Mac using Apple's Vision framework. Thai, Arabic and Ma
 
 ## Screen recording
 
-<p align="center">
-  <img src="docs/images/review.png" alt="Reviewing a recording: the video, one timeline with two trim handles, typed start and end times, format and file size" width="860">
-</p>
-
 | | |
 | --- | --- |
 | **Source** | Full screen, a region, a window, or the same region as last time |

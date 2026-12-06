@@ -8,6 +8,7 @@ import Platform
 import RecordingEngine
 import RecordingUI
 import Settings
+import StudioUI
 
 /// What a recording captures, as the user chooses it.
 enum RecordingSourceKind: String, CaseIterable {
@@ -39,7 +40,6 @@ struct RecordingSettings {
     var highlights: HighlightOptions
     var controlsStyle: ControlsStyle
     var menuBarTime: Bool
-    var exactTrim: Bool
     var showReview: Bool
     var format: ExportFormat
     var folder: URL
@@ -73,7 +73,6 @@ struct RecordingSettings {
             opacity: store.double(SettingID.recControlsOpacity), showsFileSize: store.bool(SettingID.recControlsFileSize),
             confirmsDiscard: store.bool(SettingID.recConfirmDiscard))
         menuBarTime = store.bool(SettingID.recMenuBarTime)
-        exactTrim = store.bool(SettingID.recExactTrim)
         showReview = store.bool(SettingID.recReview)
         format = ExportFormat(rawValue: store.string(SettingID.recFormat)) ?? .mp4
         folder = URL(fileURLWithPath: (store.string(SettingID.recFolder) as NSString).expandingTildeInPath, isDirectory: true)
@@ -138,7 +137,6 @@ final class RecordingCoordinator {
     /// Why CaptureDeck stopped a recording by itself; shown with the result, so saving is never held up by a dialog.
     private var stopReason: String?
     private var runningSince: Date?
-    private var reviews: [ReviewWindowController] = []
     private var source: RecordingSource?
     private var countdown: CountdownHUD?
     private var cancelRequested = false
@@ -556,36 +554,49 @@ final class RecordingCoordinator {
     private func review(master: URL, duration: Double, summary: String, warning: String?, codec: VideoCodec,
                         settings: RecordingSettings, automatic: Bool) {
         let name = master.deletingPathExtension().lastPathComponent
+        guard automatic else { openStudio(master: master, name: name, summary: summary, warning: warning, settings: settings); return }
+        // Saving without a window: the file is made in the background, then moved into place.
         let model = ReviewModel(master: master, duration: duration, summary: summary, warning: warning, name: name, format: settings.format,
                                 formats: ExportFormat.available(for: codec), gifOptions: settings.gif, mixesAudio: settings.mixAudio,
                                 audioBitrate: settings.configuration.audioBitrate,
-                                workFolder: Self.workFolder.appendingPathComponent("Prepared/\(UUID().uuidString)"),
-                                exactTrim: settings.exactTrim)
-        guard automatic else { openReview(model, folder: settings.folder); return }
+                                workFolder: Self.workFolder.appendingPathComponent("Prepared/\(UUID().uuidString)"))
         Task {
             await model.waitUntilPrepared()
-            guard case .ready(let bytes) = model.size else { openReview(model, folder: settings.folder); return }
+            guard case .ready(let bytes) = model.size else {
+                model.discardPreparedFiles()
+                openStudio(master: master, name: name, summary: summary, warning: warning, settings: settings)
+                return
+            }
             let destination = model.freeDestination(in: settings.folder)
             do {
                 try model.save(to: destination)
                 announceSaved(destination, bytes: bytes)
             } catch {
-                openReview(model, folder: settings.folder)
+                model.discardPreparedFiles()
+                openStudio(master: master, name: name, summary: summary, warning: warning, settings: settings)
             }
         }
     }
 
-    private func openReview(_ model: ReviewModel, folder: URL) {
-        let window = ReviewWindowController(
-            model: model, saveFolder: folder,
-            onSaved: { [weak self] url, bytes in self?.announceSaved(url, bytes: bytes) },
-            onClosed: { [weak self] closed in
-                self?.reviews.removeAll { $0 === closed }
-                ActivationPolicyManager.shared.release(closed)
-            })
-        reviews.append(window)
-        ActivationPolicyManager.shared.retain(window)
-        window.show()
+    /// Opens a finished recording in Studio to trim and save. Studio owns its files from here: they go away when it is saved or deleted,
+    /// and stay (to be offered again at the next launch) when the user keeps it for later.
+    private func openStudio(master: URL, name: String, summary: String, warning: String?, settings: RecordingSettings) {
+        Task {
+            var working = master
+            var files = [master]
+            if settings.mixAudio {                                  // one sound track instead of two
+                let mixed = Self.workFolder.appendingPathComponent("Prepared/\(UUID().uuidString)/mixed.mov")
+                try? FileManager.default.createDirectory(at: mixed.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if let result = try? await RecordingExporter.mixingAudio(master, to: mixed, bitrate: settings.configuration.audioBitrate), result != master {
+                    working = result
+                    files.append(mixed.deletingLastPathComponent())
+                }
+            }
+            StudioController.shared.show(recording: StudioRecording(
+                files: files, working: working, name: name, folder: settings.folder, format: settings.format, gif: settings.gif,
+                summary: summary, warning: warning,
+                onSaved: { [weak self] url, bytes in self?.announceSaved(url, bytes: bytes) }))
+        }
     }
 
     private func announceSaved(_ url: URL, bytes: Int64) {
@@ -635,7 +646,7 @@ final class RecordingCoordinator {
                 let alert = NSAlert()
                 alert.messageText = "An unsaved recording was found"
                 alert.informativeText = "\(url.deletingPathExtension().lastPathComponent)\n\(RecordingControlsModel.clock(duration)) · \(FileSizeText.text(FileSizeText.size(of: url)))"
-                alert.addButton(withTitle: "Review")
+                alert.addButton(withTitle: "Open in Studio")
                 alert.addButton(withTitle: "Later")
                 alert.addButton(withTitle: "Delete").hasDestructiveAction = true
                 NSApp.activate(ignoringOtherApps: true)

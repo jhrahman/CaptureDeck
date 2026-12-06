@@ -11,6 +11,19 @@ public enum StudioQuality: String, CaseIterable, Sendable {
     public var title: String { self == .original ? "Original quality" : "Smaller file" }
 }
 
+extension StudioExporter {
+    /// About how big the exported file will be, without making it. An unedited video is copied, so its size is exact; an edited one is
+    /// re-encoded at a bitrate set by its size and frame rate, so this is an estimate. GIF size cannot be told ahead, so it is nil.
+    public static func estimatedBytes(sourceBytes: Int64, timeline: EditTimeline, format: ExportFormat, quality: StudioQuality,
+                                      width: Int, height: Int, frameRate: Double) -> Int64? {
+        guard format != .gif else { return nil }
+        if timeline.isUnedited { return sourceBytes }
+        let seconds = TimelineMapping(timeline: timeline).duration
+        let video = Double(StudioEncoder.bitrate(width: width, height: height, frameRate: frameRate, quality: quality))
+        return Int64((video + 128_000) / 8 * seconds)
+    }
+}
+
 /// Writes the edited video to a file. An unedited video is copied as it is, so it is fast and loses nothing.
 public enum StudioExporter {
     /// `progress` is told 0...1 a few times a second.

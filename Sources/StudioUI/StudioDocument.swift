@@ -28,6 +28,11 @@ final class StudioDocument: ObservableObject {
     @Published var exportQuality = StudioQuality.original
     /// Set while the edited video is being rebuilt after a timing change.
     @Published private(set) var isUpdating = false
+    /// Set when this window holds a fresh recording that is not saved yet.
+    private(set) var recording: StudioRecording?
+    private var editsForgotten = false
+    /// Asks the window to close (after a recording is saved or discarded).
+    var closeWindow: () -> Void = {}
 
     let player = AVPlayer()
     private(set) var sourceURL: URL?
@@ -67,6 +72,13 @@ final class StudioDocument: ObservableObject {
         loadTask = Task { await open(url: url, demo: false) }
     }
 
+    /// Opens a fresh recording. Studio owns its files until the recording is saved or discarded.
+    func load(recording: StudioRecording) {
+        self.recording = recording
+        exportFormat = recording.format
+        load(url: recording.working)
+    }
+
     /// Draws the built-in demo clip and opens it, so every control can be tried without a recording.
     func loadDemo() {
         loadTask?.cancel()
@@ -78,6 +90,7 @@ final class StudioDocument: ObservableObject {
 
     private func open(url: URL, demo: Bool) async {
         phase = .loading
+        editsForgotten = false
         resetPlayback()
         let asset = AVURLAsset(url: url)
         do {
@@ -352,12 +365,12 @@ final class StudioDocument: ObservableObject {
     // MARK: Saving the edits
 
     private func scheduleSave() {
-        guard !isDemo, let url = sourceURL else { return }
+        guard !isDemo, !editsForgotten, let url = sourceURL else { return }
         saver.schedule(timeline, for: url, store: store, after: 0.8)
     }
 
     private func persistNow() {
-        guard !isDemo, let url = sourceURL, isLoaded else { return }
+        guard !isDemo, !editsForgotten, let url = sourceURL, isLoaded else { return }
         saver.flush(timeline, for: url, store: store)
     }
 
@@ -381,7 +394,9 @@ final class StudioDocument: ObservableObject {
                 try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality) { value in
                     Task { @MainActor in if self?.isExporting == true { self?.exportState = .working(value) } }
                 }
-                self?.exportState = .done(destination, FileSizeText.size(of: destination))
+                let bytes = FileSizeText.size(of: destination)
+                self?.exportState = .done(destination, bytes)
+                self?.recordingWasSaved(destination, bytes: bytes)
             } catch is CancellationError {
                 self?.exportState = .idle
             } catch {
@@ -392,6 +407,54 @@ final class StudioDocument: ObservableObject {
 
     func cancelExport() { exportTask?.cancel() }
     func dismissExportResult() { if !isExporting { exportState = .idle } }
+
+    // MARK: A fresh recording
+
+    var isUnsavedRecording: Bool { recording != nil }
+
+    /// What the exported file will weigh, as the file itself (a copy) or an estimate (a re-encode); nil for GIF or before anything is open.
+    var estimatedExportBytes: Int64? {
+        guard isLoaded, let url = sourceURL else { return nil }
+        return StudioExporter.estimatedBytes(sourceBytes: FileSizeText.size(of: url), timeline: timeline, format: exportFormat, quality: exportQuality,
+                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate)
+    }
+
+    var estimateIsExact: Bool { timeline.isUnedited }
+
+    /// Saves a recording into its folder under its own name, without asking where.
+    func saveRecording() {
+        guard let recording, canExport else { return }
+        try? FileManager.default.createDirectory(at: recording.folder, withIntermediateDirectories: true)      // the first save may need the folder made
+        export(to: recording.freeDestination(format: exportFormat))
+    }
+
+    /// Deletes the recording and everything made from it.
+    func discardRecording() {
+        guard let recording else { return }
+        exportTask?.cancel()
+        removeFiles(of: recording)
+        self.recording = nil
+        closeWindow()
+    }
+
+    /// Keeps the files for the next launch to offer again; the window can close.
+    func keepRecordingForLater() { recording = nil }
+
+    private func recordingWasSaved(_ destination: URL, bytes: Int64) {
+        guard let recording else { return }
+        removeFiles(of: recording)
+        self.recording = nil
+        recording.onSaved(destination, bytes)
+        closeWindow()
+    }
+
+    private func removeFiles(of recording: StudioRecording) {
+        editsForgotten = true                                          // the file is gone, so its edits must not be written again
+        if let url = sourceURL { saver.cancelPending(); store.forget(for: url) }
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        for file in recording.files { try? FileManager.default.removeItem(at: file) }
+    }
 }
 
 /// Saves the edits in order. A save that is waiting is dropped the moment a newer one is asked for, and everything runs on one queue,
@@ -408,6 +471,9 @@ final class SaveGate: @unchecked Sendable {
             store.save(timeline, for: url)
         }
     }
+
+    /// Drops any save that is still waiting.
+    func cancelPending() { lock.withLock { generation += 1 } }
 
     /// Saves now, and cancels anything still waiting.
     func flush(_ timeline: EditTimeline, for url: URL, store: StudioProjectStore) {
