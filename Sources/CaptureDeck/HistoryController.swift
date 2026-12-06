@@ -176,6 +176,45 @@ final class HistoryController: ObservableObject {
         }
     }
 
+    /// Floats the finished picture above every window.
+    func pin(_ entry: HistoryEntry) {
+        Task { if let image = await finishedImage(entry) { PinBoard.pin(image) } }
+    }
+
+    /// Reads the words in the picture and puts them on the clipboard. Reading takes a moment, so it runs off the main thread.
+    func copyText(_ entry: HistoryEntry, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        Task {
+            guard let image = await finishedImage(entry) else { done(false); return }
+            let text = await Task.detached { TextLayout.text(from: TextDetector.words(in: image.cgImage)) }.value
+            let found = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if found { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
+            done(found)
+        }
+    }
+
+    /// The saved files themselves, ready to paste into a chat, an email or a folder.
+    func copyFiles(_ entries: [HistoryEntry]) {
+        let urls = entries.compactMap { dragFile(for: $0) }
+        guard !urls.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects(urls.map { $0 as NSURL })
+    }
+
+    func copyPath(_ entry: HistoryEntry) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(store.imageURL(entry.id).path, forType: .string)
+    }
+
+    func openWithDefaultApp(_ entry: HistoryEntry) { NSWorkspace.shared.open(store.imageURL(entry.id)) }
+
+    /// A second copy of the capture in the history, to edit without touching the first.
+    func duplicate(_ entry: HistoryEntry) {
+        Task {
+            guard let image = await finishedImage(entry) else { return }
+            _ = record(image)
+        }
+    }
+
     func reveal(_ entry: HistoryEntry) { NSWorkspace.shared.activateFileViewerSelecting([store.imageURL(entry.id)]) }
 
     func delete(_ entries: [HistoryEntry]) {

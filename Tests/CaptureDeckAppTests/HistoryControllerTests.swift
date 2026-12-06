@@ -194,4 +194,37 @@ struct HistoryControllerTests {
         host.cacheDisplay(in: host.bounds, to: rep)
         #expect(rep.pixelsWide > 0)
     }
+
+    /// A picture of big black words on white, so the text can be read back.
+    private func textImage() -> CapturedImage {
+        let w = 900, h = 260
+        let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(gray: 1, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        NSAttributedString(string: "HELLO WORLD", attributes: [.font: NSFont.boldSystemFont(ofSize: 110), .foregroundColor: NSColor.black]).draw(at: CGPoint(x: 30, y: 60))
+        NSGraphicsContext.restoreGraphicsState()
+        return CapturedImage(cgImage: context.makeImage()!, scale: 1)
+    }
+
+    @Test func rightClickActionsCopyPathsFilesAndTextAndMakeACopy() async throws {
+        let r = rig(); defer { r.cleanup() }
+        let id = try #require(r.controller.record(textImage()))
+        #expect(await waitUntil { await r.store.count() == 1 })
+        let entry = try #require(await r.store.search("").first { $0.id == id })
+
+        r.controller.copyPath(entry)
+        #expect(NSPasteboard.general.string(forType: .string) == r.store.imageURL(id).path)
+        r.controller.copyFiles([entry])
+        #expect((NSPasteboard.general.readObjects(forClasses: [NSURL.self]) as? [URL])?.first?.lastPathComponent == r.store.imageURL(id).lastPathComponent)
+
+        var found: Bool?
+        r.controller.copyText(entry) { found = $0 }
+        #expect(await waitUntil(20) { found != nil })
+        #expect(found == true && NSPasteboard.general.string(forType: .string)?.uppercased().contains("HELLO") == true)
+
+        r.controller.duplicate(entry)
+        #expect(await waitUntil { await r.store.count() == 2 })
+    }
 }

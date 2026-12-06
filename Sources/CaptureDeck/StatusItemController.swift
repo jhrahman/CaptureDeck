@@ -66,7 +66,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.updateIcon() } }
         recording.onMenuBarTime = { [weak self] time in self?.showRecordingTime(time) }
         subscription = store.changes
-            .filter { $0.hasPrefix("hotkey.") || $0 == SettingID.appearance || $0 == SettingID.recSource || $0 == SettingID.historyEnabled }
+            .filter { $0.hasPrefix("hotkey.") || $0 == SettingID.appearance || $0 == SettingID.recSource || $0 == SettingID.historyEnabled || $0 == SettingID.captureSound }
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.rebuildMenu() } }
     }
 
@@ -147,6 +147,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         applyShortcut(store.shortcut(SettingID.togglePanelHotkey), to: toggle)
         toggleItem = toggle
         menu.addItem(toggle)
+
+        let soundItem = NSMenuItem(title: "Capture Sound", action: #selector(toggleCaptureSound(_:)), keyEquivalent: "")
+        soundItem.target = self
+        soundItem.state = store.bool(SettingID.captureSound) ? .on : .off
+        menu.addItem(soundItem)
 
         let appearanceItem = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: "")
         let submenu = NSMenu()
@@ -328,6 +333,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func openStudio() { StudioController.shared.show() }
     @objc private func openVideoInStudio() { StudioController.shared.showOpenPanel() }
     @objc private func openImageInEditor() { editor.openDocument(nil) }
+    @objc private func toggleCaptureSound(_ item: NSMenuItem) {
+        store.set(!store.bool(SettingID.captureSound), for: SettingID.captureSound)
+        item.state = store.bool(SettingID.captureSound) ? .on : .off
+    }
     @objc private func editClipboardImage() { editor.pasteAsNewTab(nil) }
     @objc private func pinClipboardImage() { if !PinBoard.pinClipboard() { NSSound.beep() } }
     @objc private func showOpenEditors() { editor.showEditors() }

@@ -169,8 +169,15 @@ struct HistoryView: View {
         let targets = model.selection.contains(entry.id) ? model.selectedEntries : [entry]
         Button("Open in Editor") { controller.open(entry) }
         Button("Copy Image") { controller.copy(entry) }
+        Button(targets.count > 1 ? "Copy \(targets.count) Files" : "Copy File") { controller.copyFiles(targets) }
+        Button("Copy Text from Picture") { controller.copyText(entry) }
+        Button("Pin to Screen") { controller.pin(entry) }
+        Divider()
         Button("Save As…") { controller.saveAs(entry) }
+        Button("Duplicate") { controller.duplicate(entry) }
+        Button("Open with Default App") { controller.openWithDefaultApp(entry) }
         Button("Show in Finder") { controller.reveal(entry) }
+        Button("Copy File Path") { controller.copyPath(entry) }
         if controller.canUpload { Button(targets.count > 1 ? "Upload \(targets.count) Captures" : "Upload") { controller.upload(targets) } }
         Divider()
         Button(targets.count > 1 ? "Delete \(targets.count) Captures" : "Delete", role: .destructive) { controller.delete(targets) }
