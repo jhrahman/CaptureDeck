@@ -133,8 +133,9 @@ final class CaptureCoordinator {
             if settings.autoCopyToClipboard {
                 do { try clipboard.copy(image) } catch { copyError = error }
             }
-            if settings.autoSave { save(image, settings: settings) }
-            lastNaming = cloud?.context(for: image.source) ?? NamingContext()
+            let naming = cloud?.context(for: image.source) ?? NamingContext()
+            if settings.autoSave { save(image, settings: settings, naming: naming) }
+            lastNaming = naming
             // From here on the picture carries its history entry, so edits made in the editor are saved back to it.
             let image = recordHistory?(image).map { image.withHistoryID($0) } ?? image
             if settings.openEditor { openInEditor?(image.withSource(nil)) }
@@ -146,10 +147,10 @@ final class CaptureCoordinator {
     }
 
     /// Encoding a large capture takes a moment, so it runs off the main thread.
-    private func save(_ image: CapturedImage, settings: CaptureSettings) {
+    private func save(_ image: CapturedImage, settings: CaptureSettings, naming: NamingContext = NamingContext()) {
         Task.detached {
             do {
-                try FileSaver().save(image, to: settings.saveFolder, template: settings.fileTemplate, format: settings.format, jpegQuality: settings.jpegQuality)
+                try FileSaver().save(image, to: settings.saveFolder, template: settings.fileTemplate, format: settings.format, jpegQuality: settings.jpegQuality, context: naming)
             } catch {
                 await self.showSaveError(error, folder: settings.saveFolder)
             }

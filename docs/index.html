@@ -27,7 +27,7 @@
 :root{--bg:#081318;--surface:#0E1D24;--surface2:#0A1419;--chrome:#0B181E;--border:#1B3039;--text:#E8F3F7;--muted:#9DB6C0;--muted2:#8AA5B0;--accent:#4CC0E4;--brand:#1D87A9;--onbrand:#021014;--glow:rgba(29,135,169,0.28)}
 :root[data-theme="light"]{--bg:#F5FAFC;--surface:#FFFFFF;--surface2:#EAF3F7;--chrome:#F0F6F9;--border:#CFE0E7;--text:#0B1F27;--muted:#3F5963;--muted2:#4F6872;--accent:#14698A;--brand:#1D87A9;--onbrand:#021014;--glow:rgba(29,135,169,0.22)}
 body{margin:0;background:var(--bg)}
-.page{background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;line-height:1.55;overflow:hidden;transition:background .3s}
+.page{background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;line-height:1.55;overflow-x:clip}
 .ico-light{display:none}.ico-dark{display:inline-flex}
 :root[data-theme="light"] .ico-light{display:inline-flex}:root[data-theme="light"] .ico-dark{display:none}
 .tab{cursor:pointer;font-size:16px;font-weight:600;padding:12px 22px;min-height:44px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
@@ -43,6 +43,39 @@ body{margin:0;background:var(--bg)}
 .dl-sm{min-height:56px;padding:14px 28px;gap:12px;border-radius:14px}
 .dl-sm .dl-title{font-size:18px}
 @media(max-width:480px){.dl-title{font-size:18px}.dl{padding:14px 20px;gap:12px}}
+
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+.topbar{position:sticky;top:0;z-index:60;background:color-mix(in srgb,var(--bg) 78%,transparent);-webkit-backdrop-filter:saturate(160%) blur(14px);backdrop-filter:saturate(160%) blur(14px);border-bottom:1px solid transparent;transition:border-color .25s,box-shadow .25s}
+.topbar.scrolled{border-bottom-color:var(--border);box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.nav a:not(.btn){position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;font-weight:500;transition:color .2s,background-color .2s}
+.nav a:not(.btn):hover{color:var(--text);background:var(--surface)}
+.nav a:not(.btn)::after{content:"";position:absolute;left:14px;right:14px;bottom:6px;height:2px;border-radius:2px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.nav a[aria-current="true"]{color:var(--text)}
+.nav a[aria-current="true"]::after{transform:scaleX(1)}
+.nav .btn{display:inline-flex;align-items:center;min-height:44px}
+.btn,.ghost,.tab,#themeToggle,.dl{transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .2s,background-color .2s,border-color .2s,color .2s,filter .2s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 8px 24px var(--glow)}
+.btn:active,.ghost:active,.tab:active,#themeToggle:active{transform:scale(.97)}
+.ghost:hover{background:var(--surface);transform:translateY(-1px)}
+.tab:hover:not([aria-pressed="true"]){border-color:var(--accent);background:var(--surface2);transform:translateY(-1px)}
+#themeToggle:hover{border-color:var(--accent);transform:rotate(14deg)}
+#features>div:last-child>div{transition:transform .25s cubic-bezier(.2,.8,.2,1),border-color .25s,box-shadow .25s}
+#features>div:last-child>div:hover{transform:translateY(-6px);border-color:var(--brand);box-shadow:0 20px 50px var(--glow)}
+.filmbtn{transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
+.filmimg{transition:transform .8s cubic-bezier(.2,.8,.2,1)}
+.playdot{transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s}
+.filmbtn:hover{transform:translateY(-3px)}
+.filmbtn:hover .filmimg{transform:scale(1.04)}
+.filmbtn:hover .playdot{transform:scale(1.1);box-shadow:0 0 0 12px rgba(29,135,169,.25)}
+#tabDesc,#tabTools,#tabTitle{transition:opacity .18s ease,transform .18s ease}
+.tab-swap #tabDesc,.tab-swap #tabTools,.tab-swap #tabTitle{opacity:0;transform:translateY(6px)}
+#tabTools span{transition:border-color .2s,transform .2s}
+#tabTools span:hover{border-color:var(--accent)!important;transform:translateY(-2px)}
+.theming,.theming *{transition:background-color .35s,border-color .35s,color .35s,fill .35s,stroke .35s!important}
+.js .rv{opacity:0;transform:translateY(24px);transition:opacity .7s cubic-bezier(.2,.8,.2,1),transform .7s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d,0s)}
+.js .rv.in{opacity:1;transform:none}
+@media(max-width:700px){.nav a:not(.btn){display:none}.nav{gap:12px!important}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}.js .rv{opacity:1;transform:none}}
 [hidden]{display:none!important}
 a{text-decoration:none;color:inherit}
 .nav a:hover{color:var(--text)}
@@ -56,10 +89,11 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-off
 </style>
 </head>
 <body>
+<script>document.documentElement.classList.add("js")</script>
 <div class="page">
 
 <!-- NAV -->
-<header style="max-width:1200px;margin:0 auto;padding:24px 32px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px">
+<div class="topbar" id="topbar"><header style="max-width:1200px;margin:0 auto;padding:12px 32px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px">
 <a href="#top" style="display:flex;align-items:center;gap:12px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:20px;color:var(--text)">
 <img src="images/logo.svg" width="36" height="36" alt="" style="display:block;border-radius:9px">
 CaptureDeck</a>
@@ -71,7 +105,7 @@ CaptureDeck</a>
 </button>
 <a class="btn" href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg" style="background:var(--brand);color:var(--onbrand);font-weight:600;padding:12px 20px;border-radius:10px;min-height:20px">Download for Mac</a>
 </nav>
-</header>
+</header></div>
 
 <!-- HERO -->
 <section id="top" style="max-width:1200px;margin:0 auto;padding:56px 32px 24px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:28px">
@@ -86,10 +120,10 @@ CaptureDeck</a>
 
 <!-- FILM -->
 <div id="film" style="width:100%;max-width:1040px;margin-top:40px">
-<button id="openTheater" aria-label="Play the CaptureDeck brand film in theater mode" style="cursor:pointer;position:relative;display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:16/9;min-height:220px;padding:0;border:1px solid var(--border);border-radius:22px;overflow:hidden;background:var(--surface);color:var(--text);box-shadow:0 40px 120px var(--glow)">
-<img src="tvc/poster.jpg" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><div style="position:absolute;inset:0;background:rgba(2,16,20,.35)"></div>
+<button id="openTheater" class="filmbtn" aria-label="Play the CaptureDeck brand film in theater mode" style="cursor:pointer;position:relative;display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:16/9;min-height:220px;padding:0;border:1px solid var(--border);border-radius:22px;overflow:hidden;background:var(--surface);color:var(--text);box-shadow:0 40px 120px var(--glow)">
+<img class="filmimg" src="tvc/poster.jpg" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><div style="position:absolute;inset:0;background:rgba(2,16,20,.35)"></div>
 <div style="position:relative;display:flex;flex-direction:column;align-items:center;gap:20px">
-<div style="width:96px;height:96px;border-radius:50%;background:var(--brand);display:flex;align-items:center;justify-content:center"><svg width="38" height="38" viewBox="0 0 24 24" style="fill:var(--onbrand)" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></div>
+<div class="playdot" style="width:96px;height:96px;border-radius:50%;background:var(--brand);display:flex;align-items:center;justify-content:center"><svg width="38" height="38" viewBox="0 0 24 24" style="fill:var(--onbrand)" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></div>
 <div style="font-size:15px;font-weight:600;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.6)">Watch the brand film</div>
 </div>
 </button>

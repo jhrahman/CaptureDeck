@@ -2,6 +2,7 @@
   var root = document.documentElement;
   var toggle = document.getElementById('themeToggle');
   function setTheme(t) {
+    if (root.hasAttribute('data-theme')) { root.classList.add('theming'); setTimeout(function () { root.classList.remove('theming'); }, 400); }
     root.setAttribute('data-theme', t);
     toggle.setAttribute('aria-label', t === 'light' ? 'Switch to dark mode' : 'Switch to light mode');
     try { localStorage.setItem('cd-theme', t); } catch (e) {}
@@ -18,7 +19,8 @@
     beautify: ['Beautify', 'Turn a plain capture into something worth sharing.', ['One-click looks', 'Backgrounds', 'Padding', 'Rounded corners', 'Shadow', 'Window frames', 'Social, square and slide sizes']]
   };
   var tabBtns = document.querySelectorAll('.tab');
-  function showTab(id) {
+  var swapTimer;
+  function fillTab(id) {
     var t = TABS[id];
     document.getElementById('tabTitle').textContent = t[0];
     document.getElementById('tabDesc').textContent = t[1];
@@ -30,10 +32,16 @@
       s.style.cssText = 'border:1px solid var(--border);background:var(--surface2);border-radius:10px;padding:10px 16px;font-size:15px;font-weight:500';
       box.appendChild(s);
     });
+  }
+  function showTab(id, instant) {
     tabBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tab === id)); });
+    clearTimeout(swapTimer);
+    if (instant) { fillTab(id); return; }
+    document.body.classList.add('tab-swap');
+    swapTimer = setTimeout(function () { fillTab(id); document.body.classList.remove('tab-swap'); }, 160);
   }
   tabBtns.forEach(function (b) { b.addEventListener('click', function () { showTab(b.dataset.tab); }); });
-  showTab('annotate');
+  showTab('annotate', true);
 
   var theater = document.getElementById('theater');
   var video = document.getElementById('tvc');
@@ -61,4 +69,41 @@
       .then(function (j) { if (j && j.tag_name) sub.textContent = 'Version ' + j.tag_name.replace(/^v/, '') + ' · macOS 13 or later'; })
       .catch(function () {});
   }
+
+  // Sticky bar: border and shadow appear once the page scrolls.
+  var bar = document.getElementById('topbar');
+  function onScroll() { bar.classList.toggle('scrolled', window.scrollY > 8); }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  // "#top" scrolls to the very top and keeps the URL tidy.
+  document.querySelectorAll('a[href="#top"]').forEach(function (a) {
+    a.addEventListener('click', function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); history.replaceState(null, '', location.pathname); });
+  });
+
+  // Reveal sections as they enter the viewport.
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var targets = document.querySelectorAll('#features > *, #features > div:last-child > div, #editor > *, section:not(#top):not(#features):not(#editor) > *, #open > div > div, #film');
+  targets.forEach(function (el, i) { el.classList.add('rv'); });
+  document.querySelectorAll('#features > div:last-child > div, #open > div > div').forEach(function (el, i) { el.style.setProperty('--d', (i % 3) * 0.1 + 's'); });
+  if (!('IntersectionObserver' in window) || reduce) {
+    targets.forEach(function (el) { el.classList.add('in'); });
+  } else {
+    var revealIO = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); revealIO.unobserve(e.target); (function (el) { setTimeout(function () { el.classList.remove('rv', 'in'); el.style.removeProperty('--d'); }, 1000); })(e.target); } });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    targets.forEach(function (el) { revealIO.observe(el); });
+  }
+
+  // Highlight the nav link of the section in view.
+  var links = {};
+  document.querySelectorAll('.nav a[href^="#"]').forEach(function (l) { links[l.getAttribute('href').slice(1)] = l; });
+  var ids = Object.keys(links).filter(function (id) { return id !== 'top' && document.getElementById(id); });
+  function spy() {
+    var y = window.scrollY + 140, cur = null;
+    ids.forEach(function (id) { if (document.getElementById(id).getBoundingClientRect().top + window.scrollY <= y) cur = id; });
+    Object.keys(links).forEach(function (id) { if (id === cur) links[id].setAttribute('aria-current', 'true'); else links[id].removeAttribute('aria-current'); });
+  }
+  window.addEventListener('scroll', spy, { passive: true });
+  spy();
 })();

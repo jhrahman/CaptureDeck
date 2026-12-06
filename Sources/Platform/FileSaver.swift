@@ -102,7 +102,8 @@ public struct FileSaver: Sendable {
         template: String,
         format: ImageFileFormat,
         jpegQuality: Double = 0.9,
-        date: Date = Date()
+        date: Date = Date(),
+        context: NamingContext = NamingContext()
     ) throws -> URL {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -110,7 +111,14 @@ public struct FileSaver: Sendable {
             throw FileSaveError.cannotCreateFolder
         }
         let data = try ImageEncoding.data(for: image, format: format, jpegQuality: jpegQuality)
-        let url = availableURL(in: folder, template: template, ext: format.fileExtension, date: date)
+        var context = context
+        context.format = format.fileExtension
+        let url = availableURL(in: folder, template: template, ext: format.fileExtension, date: date, context: context)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)      // a template can name subfolders
+        } catch {
+            throw FileSaveError.cannotCreateFolder
+        }
         do {
             try data.write(to: url, options: .withoutOverwriting)
         } catch {
@@ -136,15 +144,17 @@ public struct FileSaver: Sendable {
 
     /// With `#` in the template the sequence counts up to the first free name;
     /// otherwise " 2", " 3", ... is appended on a clash.
-    func availableURL(in folder: URL, template: String, ext: String, date: Date) -> URL {
+    func availableURL(in folder: URL, template: String, ext: String, date: Date, context: NamingContext = NamingContext()) -> URL {
         let fm = FileManager.default
         func url(_ name: String) -> URL { folder.appendingPathComponent(name).appendingPathExtension(ext) }
+        // `/` in a template makes subfolders; every part is cleaned, and none can climb out of the save folder.
+        func name(_ n: Int) -> String { FilenameTemplate.renderPath(template, date: date, sequence: n, context: context) }
         if FilenameTemplate.hasSequence(template) {
             var n = 1
-            while fm.fileExists(atPath: url(FilenameTemplate.render(template, date: date, sequence: n)).path) { n += 1 }
-            return url(FilenameTemplate.render(template, date: date, sequence: n))
+            while fm.fileExists(atPath: url(name(n)).path) { n += 1 }
+            return url(name(n))
         }
-        let base = FilenameTemplate.render(template, date: date)
+        let base = name(1)
         var candidate = url(base)
         var n = 2
         while fm.fileExists(atPath: candidate.path) {

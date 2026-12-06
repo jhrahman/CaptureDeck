@@ -436,7 +436,7 @@ enum AppSettings {
                   help: "Where automatic saving puts files, and where the editor's Save dialog opens.",
                   defaultValue: .string(defaultSaveFolder), control: .folder, order: 0),
             .init(id: SettingID.fileTemplate, section: .output, group: "Save location", title: "File name",
-                  help: "Names new captures (the editor title and Save dialog too). $Y year, $M month, $D day, $h hour, $m minute, $s second; #### = a counter (0001, 0002…).",
+                  help: "Names new captures (the editor title and Save dialog too). Date: $Y year, $M month, $D day, $h hour, $m minute, $s second. Also {app}, {window}, {kind}, {random} and {uuid}. #### = a counter (0001, 0002…). A / makes a folder, e.g. {yyyy}/{MM}/{app} $h.$m.$s.",
                   defaultValue: .string(FilenameTemplate.defaultTemplate), control: .text(placeholder: FilenameTemplate.defaultTemplate),
                   order: 1),
             .init(id: SettingID.format, section: .output, group: "Format", title: "Image format",

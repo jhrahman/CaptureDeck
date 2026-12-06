@@ -51,6 +51,21 @@ struct FileSaverTests {
         #expect((props?[kCGImagePropertyDPIWidth] as? Double) == 144)
     }
 
+    @Test func theNameCanUseTheAppAndWindowAndMakeSubfoldersThatCannotClimbOut() throws {
+        let folder = tempFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let context = NamingContext(app: "Safari", window: "Docs: Intro/Setup", kind: "screenshot")
+        let url = try FileSaver().save(image(), to: folder, template: "{app}/{kind}/{window} ##", format: .png, date: date, context: context)
+        #expect(url.path.hasPrefix(folder.path))
+        #expect(url.deletingLastPathComponent().lastPathComponent == "screenshot" && url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent == "Safari")
+        #expect(url.lastPathComponent == "Docs- Intro-Setup 01.png")
+        let second = try FileSaver().save(image(), to: folder, template: "{app}/{kind}/{window} ##", format: .png, date: date, context: context)
+        #expect(second.lastPathComponent == "Docs- Intro-Setup 02.png" && second.deletingLastPathComponent() == url.deletingLastPathComponent())
+        let escape = try FileSaver().save(image(), to: folder, template: "../../outside/{app}", format: .png, date: date, context: context)
+        #expect(escape.path.hasPrefix(folder.path) && escape.lastPathComponent == "Safari.png")
+        let none = try FileSaver().save(image(), to: folder, template: "{app} {window}", format: .png, date: date)           // nothing known: a neutral word, never empty
+        #expect(!none.lastPathComponent.hasPrefix(".") && none.deletingPathExtension().lastPathComponent.count > 2)
+    }
+
     @Test func neverOverwritesAndNumbersClashes() throws {
         let folder = tempFolder(); defer { try? FileManager.default.removeItem(at: folder) }
         let saver = FileSaver()
