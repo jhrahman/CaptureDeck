@@ -27,6 +27,7 @@ final class StudioDocument: ObservableObject {
     @Published private(set) var exportState = ExportState.idle
     @Published var exportFormat = ExportFormat.mp4
     @Published var exportQuality = StudioQuality.original
+    @Published var exportScale = StudioScale.original
     /// Frame rate and width for a GIF. A recording starts with the values chosen in Settings.
     @Published var gifOptions = GIFOptions()
     /// The background, padding, corners, shadow and window bar around the video; nil shows the video as it is.
@@ -584,11 +585,11 @@ final class StudioDocument: ObservableObject {
 
     func export(to destination: URL) {
         guard let asset, canExport else { return }
-        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio
+        let timeline = self.timeline, format = exportFormat, quality = exportQuality, scale = exportScale, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio
         exportState = .working(0)
         exportTask = Task { [weak self] in
             do {
-                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound) { value in
+                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound, scale: scale) { value in
                     Task { @MainActor in if self?.isExporting == true { self?.exportState = .working(value) } }
                 }
                 let bytes = FileSizeText.size(of: destination)
@@ -614,10 +615,10 @@ final class StudioDocument: ObservableObject {
     var estimatedExportBytes: Int64? {
         guard isLoaded, let url = sourceURL else { return nil }
         return StudioExporter.estimatedBytes(sourceBytes: FileSizeText.size(of: url), timeline: timeline, format: exportFormat, quality: exportQuality,
-                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio)
+                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio, scale: exportScale)
     }
 
-    var estimateIsExact: Bool { timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels) && audio.isDefault }
+    var estimateIsExact: Bool { timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels) && audio.isDefault && exportScale == .original }
 
     /// The videos opened or saved lately, for the empty window.
     func recentVideos() -> [RecentVideos.Item] { recents.items() }

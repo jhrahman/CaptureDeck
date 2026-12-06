@@ -23,7 +23,7 @@ final class StudioEncoder: @unchecked Sendable {
         return Int(min(max(Double(width * height) * frameRate * perPixel, 1_000_000), 40_000_000))
     }
 
-    init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, videoComposition framed: AVVideoComposition? = nil, audioMix: AVAudioMix? = nil,
+    init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, scale: StudioScale = .original, videoComposition framed: AVVideoComposition? = nil, audioMix: AVAudioMix? = nil,
          progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let videoTrack = try await composition.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
         let audioTracks = try await composition.loadTracks(withMediaType: .audio)
@@ -65,9 +65,10 @@ final class StudioEncoder: @unchecked Sendable {
         try? FileManager.default.removeItem(at: url)
         writer = try AVAssetWriter(outputURL: url, fileType: container.fileType)
         writer.shouldOptimizeForNetworkUse = true
-        let width = Int(size.width) & ~1, height = Int(size.height) & ~1          // video sizes must be even
+        let saved = scale.apply(to: size)
+        let width = Int(saved.width), height = Int(saved.height)          // video sizes must be even
         videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height, AVVideoScalingModeKey: AVVideoScalingModeResizeAspect,
             AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                                         AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: Self.bitrate(width: width, height: height, frameRate: rate, quality: quality),

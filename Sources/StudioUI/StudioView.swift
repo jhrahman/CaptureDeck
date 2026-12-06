@@ -478,6 +478,9 @@ struct StudioInspector: View {
                 Picker("Quality", selection: $document.exportQuality) {
                     ForEach(StudioQuality.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.labelsHidden()
+                Picker("Size", selection: $document.exportScale) {
+                    ForEach(StudioScale.allCases, id: \.self) { Text($0.title).tag($0) }
+                }.labelsHidden()
             } else {
                 HStack {
                     Picker("Frame rate", selection: $document.gifOptions.frameRate) {
@@ -511,7 +514,11 @@ struct StudioInspector: View {
                 Button("Cancel") { document.cancelExport() }
             case .done(let url, let bytes):
                 Label("Saved, \(FileSizeText.text(bytes))", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 12))
-                HStack { Button("Show in Finder") { reveal(url) }; Button("Done") { document.dismissExportResult() } }
+                HStack {
+                    Button("Show in Finder") { reveal(url) }
+                    Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.writeObjects([url as NSURL]) }.help("Copy the file, to paste into a chat, an email or a folder")
+                    Button("Done") { document.dismissExportResult() }
+                }
                 if let uploader = StudioController.uploader, uploader.isEnabled() {
                     HStack {
                         Button { uploader.upload(url) { uploadStatus = $0 } } label: { Label("Upload", systemImage: "icloud.and.arrow.up") }
