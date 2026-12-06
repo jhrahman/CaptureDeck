@@ -87,12 +87,13 @@ Four tabs keep every tool in view: **Annotate**, **Redact**, **Image** and **Bea
 | --- | --- |
 | **Shapes** | Rectangle, rounded rectangle, ellipse, with `⇧` for squares and circles |
 | **Lines** | Line, arrow, double arrow, with six end styles, dashes and `⇧` to snap. **Curved arrow** (New, `⇧A`): drag once to draw an already-bent arrow, then drag its middle point to shape it. Double-click any line or arrow to add more points, and double-click a point to remove it |
-| **Mark up** | Pencil (smoothed), highlighter, paint bucket |
+| **Mark up** | Pencil (smoothed), highlighter, paint bucket. **Smart Marker** (New, `⇧H`): drag across words and they are highlighted neatly, one bar per line, hugging the letters |
 | **Text** | Text, speech bubble, oval bubble, with any installed font, sizes and alignment. **Text styling** (New): underline, strikethrough, a letter outline in any color, a shadow, and extra space between lines and letters |
 | **Numbering** | Step numbers 1, 2, 3 and letters A, B, C that renumber when you delete one |
 | **Focus** | Spotlight dims everything but an area. Magnifier adds a zoom lens |
 | **Stamp** (New) | A check, a flag, any of 300+ searchable emoji in 10 categories, or your own images. Recent and quick rows, skin tones, and drag, paste or add your own pictures. Click to place, drag to size |
 | **Measure** (New) | A ruler that reads distances in px, pt, mm, cm, in, ft or m |
+| **Looks for lines and shapes** (New) | A **hand-drawn** look for lines and arrows (a slight bend and a second pass, always the same for the same arrow), and an **outline band** around lines, arrows, rectangles and ellipses so they stay visible on any background |
 
 <p align="center">
   <img src="docs/images/measure.png" alt="The Measure tool: rulers reading 90.0 mm and 186 mm, stamps, a turned rectangle, and the unit buttons in the options bar" width="900">
@@ -256,7 +257,7 @@ Every screenshot is kept, so you can find it again, search it and keep editing i
 | **Where** | **Capture History…** in the menu bar menu (`⌃⇧H`), or **Recent Captures** for the latest few |
 | **Find** | A grid of thumbnails with search by name, and by the text inside the picture if you turn that on |
 | **Edit again** | Close an editor and your annotations are saved with the capture. Open it from the history and they are all still objects you can change |
-| **Use** | Open in editor, Copy, Save As, Show in Finder, Delete, or drag the picture into another app |
+| **Use** | Right-click for Open in Editor, Copy Image, Copy File, **Copy Text from Picture**, **Pin to Screen**, Save As, **Duplicate**, Open with Default App, Show in Finder, **Copy File Path**, Upload and Delete. Or drag the picture into another app |
 | **Limits** | Most captures, how many days, and how much disk space. The oldest go first, and the newest capture is always kept |
 | **Hidden details** | If you blurred, covered or erased something, only the finished picture is kept, so what you hid cannot be brought back. You can change this |
 | **Control** | Settings → History: turn it off, keep edits or not, the limits, the menu list, the shortcut. **Clear history** is in the history window |
@@ -325,6 +326,7 @@ A video editor in its own window, for any recording or video file. Open it from 
 | **Captions** | **Make captions** writes down what is said, on this Mac, or open an `.srt` file. Edit any line, draw them on the picture or not, and save an `.srt` that matches the edited video (cut parts left out, speed changes followed) |
 | **Sound** | Add a music or voice-over file, and set how loud it is and how loud the video's own sound is |
 | **Size** | Save at the original size, or no taller than 1080p, 720p or 480p |
+| **Timeline** (New) | **Zoom** in and out (pinch or the buttons) and drag the ruler to move along, a **waveform** of the sound, guides that snap to cuts, splits and zooms, rows for zooms, labels and captions, flags for markers, and **Freeze** (`F`) to hold a picture for two seconds |
 | **After exporting** | Show in Finder, **Copy** the file (to paste into a chat or email), or **Upload** to your cloud destination |
 
 A recording you have just made opens in Studio: trim, cut and speed it up, see the file size, then **Save** it into your recordings folder, **Save As…** somewhere else, or **Delete** it. Close the window and you can keep it for later. Studio opens with Edit in Studio before saving on (the default); turn it off to save straight to the folder.
@@ -342,6 +344,7 @@ A recording you have just made opens in Studio: trim, cut and speed it up, see t
 | **Trim** | A single timeline, or type exact times. **Exact cut** removes trimmed footage completely |
 | **Export** | MP4, MOV or GIF, with the file size shown before you save |
 | **Recovery** | If the app closes unexpectedly, your recording is offered back |
+| **While recording** (New) | `⌃⇧M` adds a **marker**, `⌃⇧Z` flags **zoom here**, `⌃⇧D` turns the pointer into a **pen** (drawings fade after a few seconds), `⌃⇧S` takes a **screenshot** without stopping. Markers show as flags on Studio's timeline (`[` and `]` jump between them), each zoom flag becomes a zoom you can still change, and each drawing becomes one you can move, resize or remove. Needs Edit in Studio before saving |
 
 <p align="center">
   <img src="docs/images/recording-controls.png" alt="Floating recording controls" width="280">&nbsp;&nbsp;&nbsp;

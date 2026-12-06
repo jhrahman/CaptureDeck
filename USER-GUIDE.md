@@ -261,6 +261,11 @@ With an area selected, the options bar offers **Crop**, **Copy**, **Copy Text**,
 | Double Arrow | `D` | Highlighter | `H` |
 | Pencil | `P` | Spotlight (dims everything else) | `G` |
 | | | Magnifier (enlarges a spot) | `M` |
+| Smart Marker (highlights text neatly) | `⇧H` | | |
+
+**Smart Marker (`⇧H`).** Drag across words and each line gets one neat highlight that fits the letters, instead of a wobbly hand-drawn bar. Press **Mark All Text** to highlight everything. It reads the text on your Mac, so give it a moment on a big picture.
+
+**Hand-drawn and outlined lines.** Select a line, arrow or shape and use the **scribble** button for a hand-drawn look, or **Outline** to add a band of a contrasting color around it.
 
 **Tips**
 
@@ -635,6 +640,19 @@ Trimmed footage is always removed completely: anything you edit is encoded again
 | **GIF** | Short, silent clips, 90 seconds or less |
 
 ProRes recordings can be saved as MOV or GIF. After saving, you can **Show in Finder** or **Copy File**, then paste it into a chat or email.
+
+### Live tools while recording
+
+With **Edit in Studio before saving** on, these keys work while a recording runs (change them in **Settings > Hotkeys > While recording**):
+
+- `⌃⇧M` **adds a marker.** It shows as a flag on Studio's ruler; press `[` or `]` to jump between markers.
+- `⌃⇧Z` **zoom here.** Studio turns each one into a zoom around the pointer, which you can still change, move or remove.
+- `⌃⇧D` **draw on screen.** The pointer becomes a pen; drag to draw, and what you draw fades after a few seconds. Press `⌃⇧D` or `Esc` to stop drawing. Drawings are kept apart from the picture, so Studio can show, resize or remove them.
+- `⌃⇧S` **takes a screenshot** without stopping the recording.
+
+### The timeline
+
+Pinch, or use the magnifier buttons at the right of the ruler, to zoom in; drag along the ruler to move. Dragging the playhead or the trim handles snaps to nearby cuts, splits and zooms (a thin line shows what it caught). The loudness of the sound is drawn along the bottom of the video. Rows underneath show zooms, labels and captions. **Freeze** (`F`) holds the picture at the playhead for two seconds, silently; click the snowflake chip to jump to it, and press `F` again to remove it.
 
 ### Make it look good
 
