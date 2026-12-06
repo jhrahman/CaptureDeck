@@ -52,4 +52,13 @@
   opener.addEventListener('click', openTheater);
   theater.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', closeTheater); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !theater.hidden) closeTheater(); });
+
+  // Show the real latest version on the button; the link itself always points at releases/latest.
+  var sub = document.getElementById('dlSub');
+  if (sub && window.fetch) {
+    fetch('https://api.github.com/repos/jhrahman/CaptureDeck/releases/latest')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && j.tag_name) sub.textContent = 'Version ' + j.tag_name.replace(/^v/, '') + ' · macOS 13 or later'; })
+      .catch(function () {});
+  }
 })();
