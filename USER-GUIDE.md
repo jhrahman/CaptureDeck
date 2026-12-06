@@ -113,7 +113,10 @@ You can change any shortcut in **Settings > Hotkeys**.
 | `Tab` | Switch to the opposite corner |
 | `↩` | Accept the box |
 | `⌘Z` | Start the selection again |
+| `R` | Bring back the last region you captured (then press `↩`, or adjust it first) |
 | `Esc` | Cancel |
+
+**Adjust the selection first (optional).** Turn on **Settings > Capture > Adjust the selection before capturing** and the box stays open after you drag it: drag a corner or side to resize, drag inside to move it, or type an exact size in pixels in the two boxes below it (`Tab` jumps to them). Edges stick to window and screen edges when they come close. Press `↩` or double-click to capture. With the setting off, the capture is taken the moment you let go, as before.
 
 **Fixed Size**
 
@@ -473,6 +476,8 @@ While using a drawing tool, you can also hold `⌥` and click the picture to bor
 - To save every screenshot automatically, turn on **Settings > Capture > Save the image to a file automatically**.
 - Choose the folder, format and file names in **Settings > Output**.
 - A file you opened from your disk is not overwritten unless you turn that on in **Settings > Editor**.
+
+**Capture sound.** The menu bar menu has a **Capture Sound** checkbox for turning the shutter sound on and off without opening Settings.
 
 ### Name your files your way
 
