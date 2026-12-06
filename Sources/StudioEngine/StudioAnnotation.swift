@@ -31,7 +31,8 @@ public struct StudioAnnotation: Codable, Equatable, Sendable, Identifiable {
     /// 0 outside the span, easing up to 1 at its start and back down at its end.
     public func opacity(at time: Double) -> Double {
         guard span.contains(time) else { return 0 }
-        return max(0, min(1, (time - span.start) / Self.fade, (span.end - time) / Self.fade))
+        let fade = min(Self.fade, span.duration / 4)
+        return max(0, min(1, (time - span.start) / fade, (span.end - time) / fade))
     }
 }
 

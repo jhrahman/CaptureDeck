@@ -20,6 +20,11 @@ public struct StudioProject: Codable, Equatable, Sendable {
     public var webcam: WebcamStyle?
     /// Labels and boxes; nil when there are none.
     public var annotations: [StudioAnnotation]?
+    /// Caption lines (kept even when they are not drawn on the picture), and whether they are drawn; nil means drawn.
+    public var captions: [Caption]?
+    public var showsCaptions: Bool?
+    /// Added music and loudness; nil when the sound is untouched.
+    public var audio: StudioAudio?
 }
 
 public struct StudioProjectStore: Sendable {
@@ -64,14 +69,15 @@ public struct StudioProjectStore: Sendable {
     }
 
     /// Saves the edits, or forgets them when there are none. Safe to call from any thread.
-    public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], for source: URL) {
+    public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), for source: URL) {
         let file = url(for: source)
         let framing = framing.flatMap { $0.isPlain ? nil : $0 }
         let pointer = pointer.flatMap { $0 == PointerStyle() ? nil : $0 }
         let zoom = zoom.flatMap { $0.isEmpty ? nil : $0 }
         let webcam = webcam.flatMap { $0 == WebcamStyle() ? nil : $0 }
-        if timeline.isUnedited && timeline.splits.isEmpty && framing == nil && pointer == nil && zoom == nil && webcam == nil && annotations.isEmpty { try? FileManager.default.removeItem(at: file); return }
-        let project = StudioProject(sourcePath: source.standardizedFileURL.path, sourceDuration: timeline.sourceDuration, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations.isEmpty ? nil : annotations)
+        if timeline.isUnedited && timeline.splits.isEmpty && framing == nil && pointer == nil && zoom == nil && webcam == nil && annotations.isEmpty && captions.isEmpty && audio.isDefault { try? FileManager.default.removeItem(at: file); return }
+        let project = StudioProject(sourcePath: source.standardizedFileURL.path, sourceDuration: timeline.sourceDuration, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations.isEmpty ? nil : annotations,
+                                   captions: captions.isEmpty ? nil : captions, showsCaptions: showsCaptions ? nil : false, audio: audio.isDefault ? nil : audio)
         guard let data = try? JSONEncoder().encode(project) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)

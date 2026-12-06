@@ -141,3 +141,64 @@ struct StudioAnnotationDocumentTests {
         #expect(again.annotations.isEmpty && !again.hasEdits)
     }
 }
+
+@MainActor
+struct StudioCaptionDocumentTests {
+    @Test func captionsFromAFileAreEditedDrawnSavedAsSRTAndKeptWithTheVideo() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("studiocap-\(UUID().uuidString)")
+        let store = StudioProjectStore(directory: base)
+        let document = try await openDocument(store: store)
+        let file = base.appendingPathComponent("in.srt")
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        try "1\n00:00:01,000 --> 00:00:03,000\nHello\n\n2\n00:00:04,000 --> 00:00:05,000\nWorld\n".write(to: file, atomically: true, encoding: .utf8)
+        document.importSRT(from: file)
+        #expect(document.captions.count == 2 && document.hasEdits && !document.estimateIsExact)
+        #expect(await waitUntil { document.player.currentItem?.videoComposition != nil && !document.isUpdating })
+
+        document.setCaptionText("Hello there", for: document.captions[0].id)
+        let out = base.appendingPathComponent("out.srt")
+        document.exportSRT(to: out)
+        #expect(try String(contentsOf: out, encoding: .utf8).contains("Hello there"))
+
+        document.setShowsCaptions(false)                                       // not drawn, but still there for the SRT
+        #expect(document.captions.count == 2 && !document.hasEdits)
+        #expect(await waitUntil { document.player.currentItem?.videoComposition == nil && !document.isUpdating })
+        document.setShowsCaptions(true)
+        document.close()
+        let again = StudioDocument(store: store)
+        again.load(url: try #require(document.sourceURL))
+        #expect(await waitUntil { again.isLoaded })
+        #expect(again.captions == document.captions)
+        again.removeCaption(again.captions[0].id)
+        #expect(again.captions.count == 1)
+        again.resetAllEdits()
+        #expect(again.captions.isEmpty)
+        again.importSRT(from: base.appendingPathComponent("missing.srt"))
+        #expect(again.captionMessage != nil)
+    }
+}
+
+@MainActor
+struct StudioAudioDocumentTests {
+    @Test func musicAndLoudnessAreChosenKeptWithTheVideoAndReset() async throws {
+        let tone = FileManager.default.temporaryDirectory.appendingPathComponent("tone-\(UUID().uuidString).wav")
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44_100, channels: 1, interleaved: false)!
+        let file = try AVAudioFile(forWriting: tone, settings: format.settings)
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100)!
+        buffer.frameLength = buffer.frameCapacity
+        try file.write(from: buffer)
+        let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studioaudio-\(UUID().uuidString)"))
+        let document = try await openDocument(store: store)
+        #expect(document.audio.isDefault && document.estimateIsExact)
+        document.setMusic(tone); document.setMusicVolume(0.5); document.setOriginalVolume(0.8)
+        #expect(document.audio == StudioAudio(musicPath: tone.path, musicVolume: 0.5, originalVolume: 0.8) && document.hasEdits && !document.estimateIsExact)
+        #expect(await waitUntil { document.player.currentItem?.audioMix != nil && !document.isUpdating })
+        document.close()
+        let again = StudioDocument(store: store)
+        again.load(url: try #require(document.sourceURL))
+        #expect(await waitUntil { again.isLoaded })
+        #expect(again.audio == document.audio)
+        again.resetAllEdits()
+        #expect(again.audio.isDefault && !again.hasEdits)
+    }
+}

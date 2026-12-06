@@ -230,8 +230,9 @@ struct StudioInspector: View {
                 if document.hasWebcam { webcamSection }
                 zoomSection
                 labelsSection
+                captionsSection
+                audioSection
                 exportSection
-                comingSection
             }
             .padding(14)
         }
@@ -343,6 +344,81 @@ struct StudioInspector: View {
         .disabled(!document.isLoaded)
     }
 
+    // Sound
+
+    private var audioSection: some View {
+        card("Sound", symbol: "waveform") {
+            HStack {
+                Text("Video").font(.system(size: 12)).frame(width: 48, alignment: .leading)
+                VolumeSlider(value: document.audio.originalVolume) { document.setOriginalVolume($0) }
+            }
+            if let music = document.audio.musicURL {
+                HStack {
+                    Text("Music").font(.system(size: 12)).frame(width: 48, alignment: .leading)
+                    VolumeSlider(value: document.audio.musicVolume) { document.setMusicVolume($0) }
+                    Button { document.setMusic(nil) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(Color(Theme.textSecondary)).help("Remove the music")
+                }
+                Text(music.lastPathComponent).font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).lineLimit(1).truncationMode(.middle)
+            } else {
+                Button { chooseMusic() } label: { Label("Add music or voice-over…", systemImage: "music.note") }
+            }
+            Text("Music starts with the video and stops when either ends.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+        }
+        .disabled(!document.isLoaded)
+    }
+
+    private func chooseMusic() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        panel.message = "Choose a music or voice-over file"
+        if panel.runModal() == .OK, let url = panel.url { document.setMusic(url) }
+    }
+
+    // Captions
+
+    private var captionsSection: some View {
+        card("Captions", symbol: "captions.bubble") {
+            HStack {
+                Button { document.generateCaptions() } label: { Label(document.isTranscribing ? "Listening…" : "Make captions", systemImage: "waveform") }
+                    .disabled(document.isTranscribing).help("Writes down what is said, on this Mac")
+                Button("Open .srt…") { openSRT() }
+            }
+            if document.isTranscribing { ProgressView().controlSize(.small) }
+            if let message = document.captionMessage { Text(message).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+            if !document.captions.isEmpty {
+                Toggle("Show on the video", isOn: Binding(get: { document.showsCaptions }, set: { document.setShowsCaptions($0) }))
+                ForEach(document.captions) { caption in
+                    HStack(spacing: 6) {
+                        Button(Timecode.precise(caption.span.start)) { document.seek(toSource: caption.span.start) }.buttonStyle(.link).font(.system(size: 10, design: .monospaced))
+                        CaptionField(text: caption.text) { document.setCaptionText($0, for: caption.id) }
+                        Button { document.removeCaption(caption.id) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
+                            .foregroundStyle(Color(Theme.textSecondary))
+                    }
+                }
+                HStack {
+                    Button("Save .srt…") { saveSRT() }
+                    Button("Remove all") { document.clearCaptions() }
+                }
+            }
+            Text(document.captions.isEmpty ? "Captions are made on this Mac. The first time, macOS asks to allow speech recognition." : "The .srt file matches the edited video: cut parts are left out.")
+                .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+        }
+        .disabled(!document.isLoaded)
+    }
+
+    private func saveSRT() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "srt") ?? .plainText]
+        panel.nameFieldStringValue = document.suggestedFileName + ".srt"
+        if panel.runModal() == .OK, let url = panel.url { document.exportSRT(to: url) }
+    }
+
+    private func openSRT() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "srt") ?? .plainText]
+        if panel.runModal() == .OK, let url = panel.url { document.importSRT(from: url) }
+    }
+
     // Labels
 
     private var labelsSection: some View {
@@ -448,27 +524,6 @@ struct StudioInspector: View {
             }
         }
     }
-
-    // Not built yet: said plainly, not faked.
-
-    private var comingSection: some View {
-        card("Coming to Studio", symbol: "sparkles") {
-            ForEach(coming, id: \.0) { item in
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: item.1).frame(width: 18).foregroundStyle(Color(Theme.textSecondary))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(item.0).font(.system(size: 12, weight: .medium))
-                        Text(item.2).font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).fixedSize(horizontal: false, vertical: true)
-                    }
-                }.opacity(0.75)
-            }
-        }
-    }
-
-    private let coming: [(String, String, String)] = [
-        ("Captions", "captions.bubble", "On-device captions and an SRT file"),
-        ("Audio", "waveform", "Add music or voice-over, and set each track's volume"),
-    ]
 }
 
 
@@ -597,5 +652,30 @@ private struct AnnotationRow: View {
             Text(title).font(.system(size: 11)).frame(width: 46, alignment: .leading)
             Slider(value: value, in: range) { editing in if !editing { save(commit) } }
         }
+    }
+}
+
+
+private struct CaptionField: View {
+    let text: String
+    let commit: (String) -> Void
+    @State private var draft = ""
+    var body: some View {
+        TextField("", text: $draft).textFieldStyle(.roundedBorder).font(.system(size: 11))
+            .onAppear { draft = text }.onChange(of: text) { draft = $0 }.onSubmit { commit(draft) }
+    }
+}
+
+
+private struct VolumeSlider: View {
+    let value: Double
+    let commit: (Double) -> Void
+    @State private var draft = 1.0
+    var body: some View {
+        HStack {
+            Slider(value: $draft, in: 0...2) { editing in if !editing { commit(draft) } }
+            Text("\(Int((draft * 100).rounded()))%").font(.system(size: 11, design: .monospaced)).frame(width: 40, alignment: .trailing)
+        }
+        .onAppear { draft = value }.onChange(of: value) { draft = $0 }
     }
 }

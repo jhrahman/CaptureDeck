@@ -23,7 +23,7 @@ final class StudioEncoder: @unchecked Sendable {
         return Int(min(max(Double(width * height) * frameRate * perPixel, 1_000_000), 40_000_000))
     }
 
-    init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, videoComposition framed: AVVideoComposition? = nil,
+    init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, videoComposition framed: AVVideoComposition? = nil, audioMix: AVAudioMix? = nil,
          progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let videoTrack = try await composition.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
         let audioTracks = try await composition.loadTracks(withMediaType: .audio)
@@ -56,6 +56,7 @@ final class StudioEncoder: @unchecked Sendable {
                 AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
             ])
             audio.audioTimePitchAlgorithm = .spectral                // sped-up speech keeps its pitch
+            audio.audioMix = audioMix
             guard reader.canAdd(audio) else { throw StudioError.failed("The sound could not be read.") }
             reader.add(audio)
             audioOutput = audio

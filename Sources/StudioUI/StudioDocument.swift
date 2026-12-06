@@ -40,6 +40,14 @@ final class StudioDocument: ObservableObject {
     @Published var zoomScale = 2.0
     /// Labels and boxes shown over the picture for a while.
     @Published private(set) var annotations: [StudioAnnotation] = []
+    /// What is said, as lines of text. Drawn on the picture while `showsCaptions` is on; always available as an SRT file.
+    @Published private(set) var captions: [Caption] = []
+    @Published private(set) var showsCaptions = true
+    @Published private(set) var captionMessage: String?
+    /// Music added to the video, and how loud each sound is.
+    @Published private(set) var audio = StudioAudio()
+    @Published private(set) var isTranscribing = false
+    private var transcription: Task<Void, Never>?
     /// The camera recorded along with the screen, and how it looks over it.
     @Published private(set) var webcamStyle = WebcamStyle()
     private(set) var webcamFile: URL?
@@ -85,7 +93,9 @@ final class StudioDocument: ObservableObject {
     // MARK: Loading
 
     var isLoaded: Bool { phase == .ready }
-    var hasEdits: Bool { !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil || !zoomTrack.isEmpty || (hasWebcam && webcamStyle != WebcamStyle()) || !annotations.isEmpty || (pointerTrack != nil && pointerStyle != PointerStyle()) }
+    var hasEdits: Bool { !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil || !zoomTrack.isEmpty || (hasWebcam && webcamStyle != WebcamStyle()) || !shownLabels.isEmpty || !audio.isDefault || (pointerTrack != nil && pointerStyle != PointerStyle()) }
+    /// Everything drawn as text over the picture: the labels, and the captions when they are on.
+    var shownLabels: [StudioAnnotation] { annotations + (showsCaptions ? CaptionFiles.labels(captions) : []) }
     var hasWebcam: Bool { webcamFile != nil }
     var webcamSetup: WebcamSetup? { webcamFile.map { WebcamSetup(url: $0, offset: webcamOffset, style: webcamStyle) } }
     var pointerSetup: PointerSetup? { pointerTrack.map { PointerSetup(track: $0, style: pointerStyle) } }
@@ -138,6 +148,10 @@ final class StudioDocument: ObservableObject {
             zoomTrack = saved?.zoom ?? ZoomTrack()
             webcamStyle = saved?.webcam ?? WebcamStyle()
             annotations = saved?.annotations ?? []
+            captions = saved?.captions ?? []
+            showsCaptions = saved?.showsCaptions ?? true
+            audio = saved?.audio ?? StudioAudio()
+            captionMessage = nil
             webcamFile = recording?.camera
             webcamOffset = recording?.camera.flatMap { WebcamInfo.read(forCamera: $0)?.offset } ?? 0
             zoomMessage = nil
@@ -174,7 +188,7 @@ final class StudioDocument: ObservableObject {
 
     /// Lets go of everything: called when the window closes.
     func close() {
-        loadTask?.cancel(); rebuild?.cancel(); thumbnailTask?.cancel(); exportTask?.cancel()
+        transcription?.cancel(); loadTask?.cancel(); rebuild?.cancel(); thumbnailTask?.cancel(); exportTask?.cancel()
         player.pause()
         player.replaceCurrentItem(with: nil)
         if let endObserver { NotificationCenter.default.removeObserver(endObserver); self.endObserver = nil }
@@ -336,6 +350,8 @@ final class StudioDocument: ObservableObject {
         setZoomTrack(ZoomTrack())
         setWebcamStyle(WebcamStyle())
         setAnnotations([])
+        setCaptions([])
+        setAudio(StudioAudio())
     }
 
     private func setAnnotations(_ list: [StudioAnnotation]) {
@@ -343,6 +359,61 @@ final class StudioDocument: ObservableObject {
         annotations = list
         scheduleSave()
         Task { await updatePlayer(resumePlaying: isPlaying) }
+    }
+
+    private func setAudio(_ next: StudioAudio) {
+        guard next != audio else { return }
+        audio = next
+        scheduleSave()
+        Task { await updatePlayer(resumePlaying: isPlaying) }
+    }
+
+    func setMusic(_ url: URL?) { var next = audio; next.musicPath = url?.path; setAudio(next) }
+    func setMusicVolume(_ value: Double) { var next = audio; next.musicVolume = min(max(value, 0), 2); setAudio(next) }
+    func setOriginalVolume(_ value: Double) { var next = audio; next.originalVolume = min(max(value, 0), 2); setAudio(next) }
+
+    private func setCaptions(_ list: [Caption], shown: Bool? = nil) {
+        let shown = shown ?? showsCaptions
+        guard list != captions || shown != showsCaptions else { return }
+        captions = list; showsCaptions = shown
+        scheduleSave()
+        Task { await updatePlayer(resumePlaying: isPlaying) }
+    }
+
+    func setShowsCaptions(_ on: Bool) { setCaptions(captions, shown: on) }
+    func setCaptionText(_ text: String, for id: UUID) {
+        setCaptions(captions.map { var c = $0; if c.id == id { c.text = text }; return c })
+    }
+    func removeCaption(_ id: UUID) { setCaptions(captions.filter { $0.id != id }) }
+    func clearCaptions() { captionMessage = nil; setCaptions([]) }
+
+    /// Writes the captions of the edited video as an SRT file.
+    func exportSRT(to url: URL) {
+        do { try CaptionFiles.srt(captions, mapping: mapping).write(to: url, atomically: true, encoding: .utf8) }
+        catch { captionMessage = "The captions could not be saved: \(error.localizedDescription)" }
+    }
+
+    func importSRT(from url: URL) {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { captionMessage = "That file could not be read."; return }
+        let lines = CaptionFiles.parse(srt: text)
+        captionMessage = lines.isEmpty ? "No captions were found in that file." : nil
+        if !lines.isEmpty { setCaptions(lines) }
+    }
+
+    /// Listens to the video's sound, on this Mac, and writes it down.
+    func generateCaptions() {
+        guard let url = sourceURL, isLoaded, !isTranscribing else { return }
+        isTranscribing = true; captionMessage = nil
+        transcription = Task { [weak self] in
+            do {
+                let lines = try await CaptionTranscriber.transcribe(url)
+                self?.setCaptions(lines)
+            } catch is CancellationError {
+            } catch {
+                self?.captionMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+            self?.isTranscribing = false
+        }
     }
 
     /// A label or box that shows for a few seconds from the playhead.
@@ -425,18 +496,19 @@ final class StudioDocument: ObservableObject {
     private func updatePlayer(resumePlaying: Bool) async -> Bool {
         rebuild?.cancel()
         guard let asset else { return false }
-        let timeline = self.timeline, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.annotations
+        let timeline = self.timeline, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio
         let anchor = playhead
         let task = Task { [weak self] () -> Bool in
             self?.isUpdating = true
             defer { self?.isUpdating = false }
             do {
-                let playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes)
+                let playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound)
                 try Task.checkCancellation()
                 guard let self else { return false }
                 let item = AVPlayerItem(asset: playable.composition)
                 item.audioTimePitchAlgorithm = .spectral
                 item.videoComposition = playable.videoComposition
+                item.audioMix = playable.audioMix
                 self.player.replaceCurrentItem(with: item)
                 if let endObserver = self.endObserver { NotificationCenter.default.removeObserver(endObserver) }
                 self.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
@@ -491,12 +563,12 @@ final class StudioDocument: ObservableObject {
 
     private func scheduleSave() {
         guard !isDemo, !editsForgotten, let url = sourceURL else { return }
-        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, for: url, store: store, after: 0.8)
+        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, for: url, store: store, after: 0.8)
     }
 
     private func persistNow() {
         guard !isDemo, !editsForgotten, let url = sourceURL, isLoaded else { return }
-        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, for: url, store: store)
+        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, for: url, store: store)
     }
 
     // MARK: Export
@@ -512,11 +584,11 @@ final class StudioDocument: ObservableObject {
 
     func export(to destination: URL) {
         guard let asset, canExport else { return }
-        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.annotations
+        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio
         exportState = .working(0)
         exportTask = Task { [weak self] in
             do {
-                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes) { value in
+                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound) { value in
                     Task { @MainActor in if self?.isExporting == true { self?.exportState = .working(value) } }
                 }
                 let bytes = FileSizeText.size(of: destination)
@@ -542,10 +614,10 @@ final class StudioDocument: ObservableObject {
     var estimatedExportBytes: Int64? {
         guard isLoaded, let url = sourceURL else { return nil }
         return StudioExporter.estimatedBytes(sourceBytes: FileSizeText.size(of: url), timeline: timeline, format: exportFormat, quality: exportQuality,
-                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: annotations)
+                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio)
     }
 
-    var estimateIsExact: Bool { timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: annotations) }
+    var estimateIsExact: Bool { timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels) && audio.isDefault }
 
     /// The videos opened or saved lately, for the empty window.
     func recentVideos() -> [RecentVideos.Item] { recents.items() }
@@ -594,11 +666,11 @@ final class SaveGate: @unchecked Sendable {
     private let lock = NSLock()
     private var generation = 0
 
-    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
+    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
         let mine = lock.withLock { generation += 1; return generation }
         queue.asyncAfter(deadline: .now() + delay) { [self] in
             guard lock.withLock({ generation }) == mine else { return }
-            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, for: url)
+            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, for: url)
         }
     }
 
@@ -606,8 +678,8 @@ final class SaveGate: @unchecked Sendable {
     func cancelPending() { lock.withLock { generation += 1 } }
 
     /// Saves now, and cancels anything still waiting.
-    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], for url: URL, store: StudioProjectStore) {
+    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), for url: URL, store: StudioProjectStore) {
         lock.withLock { generation += 1 }
-        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, for: url) }
+        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, for: url) }
     }
 }
