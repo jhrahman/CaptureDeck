@@ -105,6 +105,7 @@ enum SettingID {
     static let recordMarkHotkey = "hotkey.record.mark"
     static let recordZoomHotkey = "hotkey.record.zoom"
     static let recordSnapshotHotkey = "hotkey.record.snapshot"
+    static let recordDrawHotkey = "hotkey.record.draw"
     static func recordSourceHotkey(_ source: String) -> String { "hotkey.record.\(source)" }
     static let panelShowsRecord = "panel.showRecordButton"
 
@@ -492,6 +493,9 @@ enum AppSettings {
             .init(id: SettingID.recordZoomHotkey, section: .hotkeys, group: "While recording", title: "Zoom here",
                   help: "Marks a moment to magnify around the pointer. Studio turns each one into a zoom you can still change or remove.",
                   defaultValue: .shortcut(KeyShortcut(keyCode: 0x06, modifiers: [.control, .shift], keyLabel: "Z")), control: .shortcut, order: 1),
+            .init(id: SettingID.recordDrawHotkey, section: .hotkeys, group: "While recording", title: "Draw on screen",
+                  help: "Turns the pointer into a pen. What you draw fades after a few seconds and is saved with the recording, so Studio can show it, change it or take it out. Needs Edit in Studio before saving.",
+                  defaultValue: .shortcut(KeyShortcut(keyCode: 0x02, modifiers: [.control, .shift], keyLabel: "D")), control: .shortcut, order: 3),
             .init(id: SettingID.recordSnapshotHotkey, section: .hotkeys, group: "While recording", title: "Take a screenshot",
                   help: "A full-screen screenshot without stopping the recording. It goes where your screenshots go.",
                   defaultValue: .shortcut(KeyShortcut(keyCode: 0x01, modifiers: [.control, .shift], keyLabel: "S")), control: .shortcut, order: 2),

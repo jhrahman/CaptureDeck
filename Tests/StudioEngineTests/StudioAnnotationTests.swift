@@ -45,3 +45,33 @@ struct StudioAnnotationTests {
         #expect(StudioFraming.changesFrames(framing: nil, pointer: nil, annotations: list) && !StudioFraming.changesFrames(framing: nil, pointer: nil))
     }
 }
+
+struct StudioDrawingTests {
+    @Test func aLineDrawnWhileRecordingShowsWhereItWasDrawnDuringItsTimeOnly() async throws {
+        let source = try await Fixture.shared.clip()
+        func export(_ notes: [StudioAnnotation]) async throws -> AVURLAsset {
+            let out = temporaryURL("mp4")
+            var timeline = EditTimeline(sourceDuration: 6); timeline.cut(TimeSpan(5.9, 6))
+            try await StudioExporter.export(asset: AVURLAsset(url: source), sourceURL: source, timeline: timeline, to: out, format: .mp4, quality: .original, annotations: notes) { _ in }
+            return AVURLAsset(url: out)
+        }
+        let none = try await export([])
+        let drawn = try await export([StudioAnnotation(kind: .stroke, span: TimeSpan(1, 4), text: "", size: 0.012, path: [0.6, 0.6, 0.8, 0.6, 0.9, 0.85])])
+        defer { for a in [none, drawn] { try? FileManager.default.removeItem(at: a.url) } }
+        let region = CGRect(x: 0.58, y: 0.55, width: 0.34, height: 0.35)
+        #expect(try await rectDifference(none, drawn, at: 2.5, rect: region) > 3)
+        let before = try await rectDifference(none, drawn, at: 0.4, rect: region), after = try await rectDifference(none, drawn, at: 5, rect: region)
+        #expect(before < 1 && after < 1)
+        #expect(try await rectDifference(none, drawn, at: 2.5, rect: CGRect(x: 0.02, y: 0.02, width: 0.2, height: 0.2)) < 1)
+    }
+
+    @Test func aDrawingNeedsAPathAndOldFilesWithoutOneStillLoad() throws {
+        let scene = StudioAnnotationScene([StudioAnnotation(kind: .stroke, span: TimeSpan(0, 2), text: "", path: [0.1, 0.1])], video: CGSize(width: 960, height: 540))
+        #expect(scene.isEmpty)
+        let old = #"{"id":"6E3D0B0D-0000-4000-8000-000000000001","kind":"text","span":{"start":1,"end":2},"x":0.5,"y":0.5,"text":"Hi","size":0.05}"#
+        let item = try JSONDecoder().decode(StudioAnnotation.self, from: Data(old.utf8))
+        #expect(item.path == nil && item.text == "Hi")
+        let drawing = StudioAnnotation(kind: .stroke, span: TimeSpan(1, 3), text: "", path: [0.1, 0.2, 0.3, 0.4])
+        #expect(try JSONDecoder().decode(StudioAnnotation.self, from: try JSONEncoder().encode(drawing)) == drawing)
+    }
+}

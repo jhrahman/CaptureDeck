@@ -6,8 +6,8 @@ import Foundation
 /// picture from its top left, so they stay put when the picture is resized or framed.
 public struct StudioAnnotation: Codable, Equatable, Sendable, Identifiable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
-        case text, box
-        public var title: String { self == .text ? "Text" : "Box" }
+        case text, box, stroke
+        public var title: String { self == .text ? "Text" : (self == .box ? "Box" : "Drawing") }
     }
 
     public var id = UUID()
@@ -18,14 +18,17 @@ public struct StudioAnnotation: Codable, Equatable, Sendable, Identifiable {
     public var text: String
     /// Text: letter height as a fraction of the picture's height. Box: its width as a fraction of the picture's width.
     public var size: Double
+    /// A drawing: x, y, x, y… as fractions of the picture from its top left. Nil for text and boxes (and for files made before drawings).
+    public var path: [Double]?
 
     public static let fade = 0.25
 
-    public init(kind: Kind, span: TimeSpan, x: Double = 0.5, y: Double = 0.5, text: String = "Text", size: Double? = nil) {
+    public init(kind: Kind, span: TimeSpan, x: Double = 0.5, y: Double = 0.5, text: String = "Text", size: Double? = nil, path: [Double]? = nil) {
+        self.path = path
         self.kind = kind; self.span = span
         self.x = min(max(x, 0), 1); self.y = min(max(y, 0), 1)
         self.text = text
-        self.size = min(max(size ?? (kind == .text ? 0.05 : 0.25), 0.02), 0.9)
+        self.size = min(max(size ?? (kind == .text ? 0.05 : (kind == .stroke ? 0.006 : 0.25)), 0.002), 0.9)
     }
 
     /// 0 outside the span, easing up to 1 at its start and back down at its end.
@@ -65,6 +68,18 @@ final class StudioAnnotationScene: @unchecked Sendable {
     private static func render(_ item: StudioAnnotation, video: CGSize) -> CIImage? {
         let centre = CGPoint(x: item.x * video.width, y: (1 - item.y) * video.height)       // y up
         switch item.kind {
+        case .stroke:
+            // A line drawn while recording: its path is in picture fractions; `size` is the pen's width as a fraction of the picture's width.
+            guard let path = item.path, path.count >= 4 else { return nil }
+            let points = stride(from: 0, to: path.count - 1, by: 2).map { CGPoint(x: path[$0] * video.width, y: (1 - path[$0 + 1]) * video.height) }
+            let width = max(3, item.size * video.width)
+            let box = points.dropFirst().reduce(CGRect(origin: points[0], size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }.insetBy(dx: -width * 2, dy: -width * 2)
+            guard box.width < 16_000, box.height < 16_000 else { return nil }
+            return bitmap(box.size) { c in
+                c.translateBy(x: -box.minX, y: -box.minY)
+                c.setStrokeColor(CGColor(red: 1, green: 0.23, blue: 0.19, alpha: 1)); c.setLineWidth(width); c.setLineCap(.round); c.setLineJoin(.round)
+                c.addLines(between: points); c.strokePath()
+            }.map { $0.transformed(by: CGAffineTransform(translationX: box.minX, y: box.minY)) }
         case .box:
             let width = max(8, item.size * video.width), height = width * 0.6
             let stroke = max(3, video.width * 0.004)

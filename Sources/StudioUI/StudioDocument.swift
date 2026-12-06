@@ -164,6 +164,10 @@ final class StudioDocument: ObservableObject {
             zoomMessage = nil
             pointerTrack = nil
             if let file = recording?.pointer { pointerTrack = await Task.detached { PointerTrack.read(from: file) }.value }
+            // Lines drawn on the screen while recording become drawings that fade a few seconds after they were made.
+            if saved?.annotations == nil, let track = pointerTrack, !track.strokes.isEmpty {
+                annotations = track.strokes.map { StudioAnnotation(kind: .stroke, span: TimeSpan($0.start, min(length, $0.end + 4)), text: "", path: $0.points) }
+            }
             // Moments flagged with "zoom here" while recording become zooms, unless the zooms were already edited and saved.
             if saved?.zoom == nil, let track = pointerTrack, track.marks.contains(where: { $0.kind == .zoom }) {
                 zoomTrack = ZoomTrack.fromMarks(track, scale: zoomScale, sourceDuration: length)

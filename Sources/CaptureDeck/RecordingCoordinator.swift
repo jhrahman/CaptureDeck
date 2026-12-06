@@ -135,6 +135,7 @@ final class RecordingCoordinator {
     private var controls: RecordingControlsModel?
     private var controlsPanel: RecordingControlsPanel?
     private var overlay: InputHighlightOverlay?
+    private var drawOverlay: LiveDrawOverlay?
     private var outline: RegionOutline?
     private var ticker: Task<Void, Never>?
     private var activity: NSObjectProtocol?
@@ -228,6 +229,12 @@ final class RecordingCoordinator {
         guard let recorder, state == .recording, recorder.canMark else { NSSound.beep(); return }
         recorder.mark(kind)
         NSSound(named: NSSound.Name("Pop"))?.play()
+    }
+
+    /// The "Draw on screen" hotkey: turns the pen on or off while recording.
+    func toggleDrawing() {
+        guard state == .recording, let drawOverlay else { NSSound.beep(); return }
+        drawOverlay.toggle()
     }
 
     var isRecordingNow: Bool { state == .recording || state == .paused }
@@ -386,6 +393,13 @@ final class RecordingCoordinator {
             outline = line
             excluded.append(line.windowID)
         }
+        if settings.configuration.recordsPointerData, let screen {             // a pen for the screen, kept out of the picture and saved for Studio
+            let pen = LiveDrawOverlay(screen: screen)
+            pen.clock = { [weak self] in self?.recorder?.recordedTime() }
+            pen.onStroke = { [weak self] points, start, end in self?.recorder?.addStroke(globalPoints: points, start: start, end: end) }
+            drawOverlay = pen
+            excluded.append(pen.windowID)
+        }
         if !settings.highlights.isEmpty, let screen {
             if settings.highlights.keystrokes != .off, !AccessibilityPermission.isGranted { AccessibilityPermission.requestPrompt() }
             let highlight = makeOverlay(on: screen, for: source, options: settings.highlights)
@@ -537,6 +551,8 @@ final class RecordingCoordinator {
         ticker = nil
         overlay?.stop()
         overlay = nil
+        drawOverlay?.close()
+        drawOverlay = nil
         outline?.close()
         outline = nil
         controlsPanel?.close()

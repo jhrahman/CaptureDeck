@@ -165,6 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.bind(settingID: SettingID.recordHotkey) { [recording] in recording?.toggle() }
         hotkeys.bind(settingID: SettingID.recordPauseHotkey) { [recording] in recording?.togglePause() }
         hotkeys.bind(settingID: SettingID.recordMarkHotkey) { [recording] in recording?.mark(.marker) }
+        hotkeys.bind(settingID: SettingID.recordDrawHotkey) { [recording] in recording?.toggleDrawing() }
         hotkeys.bind(settingID: SettingID.recordZoomHotkey) { [recording] in recording?.mark(.zoom) }
         hotkeys.bind(settingID: SettingID.recordSnapshotHotkey) { [recording, coordinator] in
             if recording?.isRecordingNow == true { coordinator?.run(modeID: "fullScreen") } else { NSSound.beep() }

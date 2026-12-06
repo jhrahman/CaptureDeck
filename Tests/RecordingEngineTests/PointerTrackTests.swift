@@ -68,3 +68,24 @@ struct RecordingMarksTests {
 }
 
 private final class MarkClock: @unchecked Sendable { var now = 0.0 }
+
+struct RecordingStrokesTests {
+    @Test func aLineDrawnOnTheScreenIsKeptInPictureFractionsWithItsTimesAndNotWhilePaused() throws {
+        let clock = StrokeClock()
+        let recorder = PointerRecorder(area: { CGRect(x: 100, y: 100, width: 400, height: 200) }, clock: { clock.now })
+        clock.now = 2
+        let start = recorder.recordedTime()
+        #expect(start == 2)
+        recorder.addStroke(globalPoints: [CGPoint(x: 100, y: 100), CGPoint(x: 300, y: 200), CGPoint(x: 900, y: 900)], start: 2, end: 3)
+        recorder.addStroke(globalPoints: [CGPoint(x: 1, y: 1)], start: 3, end: 4)                         // one point is not a line
+        recorder.pause(); #expect(recorder.recordedTime() == nil); clock.now = 9; recorder.resume()
+        #expect(recorder.recordedTime() == 2)                                                              // 7 s paused are left out
+        let track = recorder.stop(duration: 5)
+        #expect(track.strokes.count == 1 && track.strokes[0].start == 2 && track.strokes[0].end == 3)
+        #expect(Array(track.strokes[0].points.prefix(4)) == [0, 0, 0.5, 0.5] && track.strokes[0].points.suffix(2).allSatisfy { $0 == 1.05 })
+        let old = #"{"duration":3,"samples":[],"clicks":[]}"#
+        #expect(try JSONDecoder().decode(PointerTrack.self, from: Data(old.utf8)).strokes.isEmpty)
+    }
+}
+
+private final class StrokeClock: @unchecked Sendable { var now = 0.0 }

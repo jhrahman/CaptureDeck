@@ -252,6 +252,8 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
     /// Flags this moment for Studio (a marker, or a place to zoom). Works when the pointer is being kept apart from the picture.
     public func mark(_ kind: PointerTrack.Mark.Kind) { pointer?.mark(kind) }
     public var canMark: Bool { pointer != nil }
+    public func recordedTime() -> Double? { pointer?.recordedTime() }
+    public func addStroke(globalPoints: [CGPoint], start: Double, end: Double) { pointer?.addStroke(globalPoints: globalPoints, start: start, end: end) }
 
     public func pause() { writer?.pause(at: Self.now); pointer?.pause(); camera?.pause() }
     public func resume() { writer?.resume(at: Self.now); pointer?.resume(); camera?.resume() }
