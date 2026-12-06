@@ -44,11 +44,11 @@ struct StudioPointerTests {
     private let near = CGRect(x: 0.23, y: 0.23, width: 0.09, height: 0.12)       // where the pointer is drawn
     private let far = CGRect(x: 0.7, y: 0.6, width: 0.1, height: 0.1)
 
-    private func export(_ pointer: PointerSetup?, framing: BeautifyStyle? = nil, timeline: EditTimeline? = nil) async throws -> AVURLAsset {
+    private func export(_ pointer: PointerSetup?, framing: BeautifyStyle? = nil, timeline: EditTimeline? = nil, zoom: ZoomTrack? = nil) async throws -> AVURLAsset {
         let source = try await Fixture.shared.clip()
         let out = temporaryURL("mp4")
         try await StudioExporter.export(asset: AVURLAsset(url: source), sourceURL: source, timeline: timeline ?? EditTimeline(sourceDuration: 6), to: out,
-                                        format: .mp4, quality: .original, framing: framing, pointer: pointer) { _ in }
+                                        format: .mp4, quality: .original, framing: framing, pointer: pointer, zoom: zoom) { _ in }
         return AVURLAsset(url: out)
     }
 
@@ -90,5 +90,42 @@ struct StudioPointerTests {
         let at = CGRect(x: (stage.video.minX + 0.25 * stage.video.width - 10) / stage.size.width, y: (stage.video.minY + 0.25 * stage.video.height - 10) / stage.size.height,
                         width: 0.06, height: 0.08)
         #expect(try await rectDifference(both, frameOnly, at: 1, rect: at) > 3)
+    }
+
+    @Test func aZoomMagnifiesThePictureOnlyDuringItsSegmentAndTheEstimateKnows() async throws {
+        let zoom = ZoomTrack(segments: [ZoomSegment(span: TimeSpan(2, 5), x: 0.25, y: 0.25, scale: 2)])
+        let zoomed = try await export(nil, timeline: { var t = EditTimeline(sourceDuration: 6); t.cut(TimeSpan(5.9, 6)); return t }(), zoom: zoom)
+        // The same drawing path with the zoom far away, so only the zoom differs.
+        let plain = try await export(nil, timeline: { var t = EditTimeline(sourceDuration: 6); t.cut(TimeSpan(5.9, 6)); return t }(),
+                                     zoom: ZoomTrack(segments: [ZoomSegment(span: TimeSpan(5.0, 5.85), x: 0.5, y: 0.5, scale: 2)]))
+        defer { for a in [zoomed, plain] { try? FileManager.default.removeItem(at: a.url) } }
+        let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+        #expect(try await rectDifference(zoomed, plain, at: 3.5, rect: whole) > 3)               // magnified in the middle of the segment
+        let twin = try await export(nil, timeline: { var t = EditTimeline(sourceDuration: 6); t.cut(TimeSpan(5.9, 6)); return t }(), zoom: zoom)
+        #expect(try await rectDifference(zoomed, plain, at: 0.5, rect: whole) < 1.5)             // untouched before it
+        #expect(try await rectDifference(zoomed, plain, at: 2.2, rect: whole) > 0.5)             // easing in
+        #expect(StudioFraming.changesFrames(framing: nil, pointer: nil, zoom: zoom) && !StudioFraming.changesFrames(framing: nil, pointer: nil, zoom: ZoomTrack()))
+    }
+
+    @Test func thePointerStaysOnTheSamePlaceOfThePictureWhileZoomed() async throws {
+        // The pointer sits at the zoom's own point, so it must stay put on screen; a pointer at the zoom's centre is the easy case to see.
+        let still = PointerTrack(duration: 6, samples: [.init(time: 0, x: 0.5, y: 0.5), .init(time: 6, x: 0.5, y: 0.5)], clicks: [])
+        let zoom = ZoomTrack(segments: [ZoomSegment(span: TimeSpan(1, 5), x: 0.5, y: 0.5, scale: 2)])
+        let with = try await export(PointerSetup(track: still, style: PointerStyle()), zoom: zoom)
+        let without = try await export(nil, zoom: zoom)
+        defer { for a in [with, without] { try? FileManager.default.removeItem(at: a.url) } }
+        let middle = CGRect(x: 0.48, y: 0.48, width: 0.1, height: 0.14)
+        #expect(try await rectDifference(with, without, at: 3, rect: middle) > 4)
+        #expect(try await rectDifference(with, without, at: 3, rect: CGRect(x: 0.1, y: 0.1, width: 0.1, height: 0.1)) < 2)
+    }
+
+    @Test func framesTheEffectsDoNotTouchKeepTheirColoursExactly() async throws {
+        let zoom = ZoomTrack(segments: [ZoomSegment(span: TimeSpan(4, 5), x: 0.5, y: 0.5, scale: 2)])
+        let drawn = try await export(nil, zoom: zoom)
+        let source = AVURLAsset(url: try await Fixture.shared.clip())
+        defer { try? FileManager.default.removeItem(at: drawn.url) }
+        for time in [0.5, 1.5, 2.5] {
+            #expect(try await rectDifference(drawn, source, at: time, rect: CGRect(x: 0, y: 0, width: 1, height: 1)) < 1, "colours drifted at \(time)")
+        }
     }
 }

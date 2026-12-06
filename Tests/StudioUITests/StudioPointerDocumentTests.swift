@@ -43,3 +43,35 @@ struct StudioPointerDocumentTests {
         #expect(document.pointerStyle == PointerStyle())
     }
 }
+
+@MainActor
+struct StudioZoomDocumentTests {
+    @Test func zoomsComeFromClicksOrTheButtonAreKeptAndShowInThePreviewAndTheEstimate() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("studiozoom-\(UUID().uuidString)")
+        let store = StudioProjectStore(directory: base)
+        let document = try await openDocument(store: store)
+        #expect(document.zoomTrack.isEmpty && document.estimateIsExact)
+        document.autoZoom()                                                    // a plain video has no recorded clicks
+        #expect(document.zoomTrack.isEmpty && document.zoomMessage != nil)
+
+        document.seek(toSource: 2)
+        document.zoomScale = 3
+        document.addZoomAtPlayhead()
+        #expect(document.zoomTrack.segments.count == 1 && document.zoomTrack.segments[0].scale == 3 && document.hasEdits)
+        #expect(await waitUntil { document.player.currentItem?.videoComposition != nil && !document.isUpdating })
+        #expect(!document.estimateIsExact)
+
+        document.close()                                                       // the zooms are kept with the video
+        let again = StudioDocument(store: store)
+        again.load(url: try #require(document.sourceURL))
+        #expect(await waitUntil { again.isLoaded })
+        #expect(again.zoomTrack == document.zoomTrack)
+
+        let id = try #require(again.zoomTrack.segments.first?.id)
+        again.removeZoom(id)
+        #expect(again.zoomTrack.isEmpty)
+        #expect(await waitUntil { again.player.currentItem?.videoComposition == nil && !again.isUpdating })
+        again.addZoomAtPlayhead(); again.resetAllEdits()
+        #expect(again.zoomTrack.isEmpty && !again.hasEdits)
+    }
+}

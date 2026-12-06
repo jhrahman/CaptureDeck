@@ -91,17 +91,21 @@ struct StudioFramingSpeedTests {
         let asset = AVURLAsset(url: source)
         var timeline = EditTimeline(sourceDuration: 6)
         timeline.cut(TimeSpan(5.9, 6))                         // an edit, so both really re-encode
-        func seconds(_ style: BeautifyStyle?) async throws -> Double {
+        func seconds(_ style: BeautifyStyle?, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil) async throws -> Double {
             let out = temporaryURL("mp4")
             defer { try? FileManager.default.removeItem(at: out) }
             let start = Date()
-            try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: out, format: .mp4, quality: .original, framing: style) { _ in }
+            try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: out, format: .mp4, quality: .original, framing: style, pointer: pointer, zoom: zoom) { _ in }
             return Date().timeIntervalSince(start)
         }
         _ = try await seconds(nil)                              // warm up
         let plain = try await seconds(nil)
         let framed = try await seconds(BeautifyStyle.looks[2].style)
-        print("PERF plain \(plain) framed \(framed)")
+        let track = PointerTrack(duration: 6, samples: [.init(time: 0, x: 0.2, y: 0.2), .init(time: 5, x: 0.8, y: 0.8)], clicks: [.init(time: 1, x: 0.3, y: 0.3), .init(time: 3, x: 0.6, y: 0.6)])
+        let everything = try await seconds(BeautifyStyle.looks[2].style, pointer: PointerSetup(track: track, style: PointerStyle()),
+                                           zoom: ZoomTrack.fromClicks(track, sourceDuration: 6))
+        #expect(everything < 5.9 / 2, "background, pointer and zoom together took \(everything) s for 5.9 s of video")
+        #expect(everything < plain * 3 + 0.5, "everything \(everything) s against plain \(plain) s")
         #expect(framed < 5.9 / 2, "framed export took \(framed) s for 5.9 s of video")
         #expect(framed < plain * 3 + 0.5, "framed \(framed) s against plain \(plain) s")
     }

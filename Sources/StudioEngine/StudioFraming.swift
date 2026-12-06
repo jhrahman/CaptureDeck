@@ -35,18 +35,19 @@ public enum StudioFraming {
     }
 
     /// True when frames must be drawn on (so the original file cannot simply be copied).
-    public static func changesFrames(framing: BeautifyStyle?, pointer: PointerSetup?) -> Bool {
-        !(framing?.isPlain ?? true) || (pointer?.draws ?? false)
+    public static func changesFrames(framing: BeautifyStyle?, pointer: PointerSetup?, zoom: ZoomTrack? = nil) -> Bool {
+        !(framing?.isPlain ?? true) || (pointer?.draws ?? false) || !(zoom?.isEmpty ?? true)
     }
 
     /// A video composition that draws the background and pointer onto the frames of `composition`; nil when there is nothing to draw.
     /// `mapping` turns the edited video's time into the original's, which is the time the pointer was recorded in.
     /// Drawing the static layers is quick but not free, so call this off the main thread.
-    public static func videoComposition(for composition: AVAsset, style: BeautifyStyle?, pointer: PointerSetup? = nil,
+    public static func videoComposition(for composition: AVAsset, style: BeautifyStyle?, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil,
                                         mapping: TimelineMapping? = nil) async throws -> AVVideoComposition? {
         let framed = !(style?.isPlain ?? true)
         let pointer = pointer.flatMap { $0.draws ? $0 : nil }
-        guard framed || pointer != nil else { return nil }
+        let zoom = zoom.flatMap { $0.isEmpty ? nil : $0 }
+        guard framed || pointer != nil || zoom != nil else { return nil }
         guard let track = try await composition.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
         let natural = try await track.load(.naturalSize)
         let transform = try await track.load(.preferredTransform)
@@ -63,11 +64,9 @@ public enum StudioFraming {
         let layout = AVMutableVideoComposition(propertiesOf: composition)
         layout.customVideoCompositorClass = StudioFrameCompositor.self
         layout.renderSize = size
-        let scene = StudioFrameScene(size: size, stage: stage, natural: natural, transform: transform, shown: shown)
-        if let pointer {
-            scene.pointer = StudioPointerScene(setup: pointer, mapping: mapping ?? TimelineMapping(timeline: EditTimeline(sourceDuration: duration.seconds)),
-                                               picture: CGRect(origin: stage?.video.origin ?? .zero, size: display), canvas: size)
-        }
+        let mapping = mapping ?? TimelineMapping(timeline: EditTimeline(sourceDuration: duration.seconds))
+        let scene = StudioFrameScene(size: size, stage: stage, natural: natural, transform: transform, shown: shown, mapping: mapping, zoom: zoom)
+        if let pointer { scene.pointer = StudioPointerScene(setup: pointer, picture: scene.picture, canvas: size) }
         layout.instructions = [StudioFrameInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), trackID: track.trackID, scene: scene)]
         return layout
     }
@@ -77,7 +76,6 @@ public enum StudioFraming {
 final class StudioPointerScene: @unchecked Sendable {
     let track: PointerTrack
     let style: PointerStyle
-    let mapping: TimelineMapping
     let picture: CGRect
     let canvas: CGSize
     private let cursor: CIImage
@@ -85,8 +83,8 @@ final class StudioPointerScene: @unchecked Sendable {
     private let ring: CIImage
     private let unit: CGFloat
 
-    init(setup: PointerSetup, mapping: TimelineMapping, picture: CGRect, canvas: CGSize) {
-        track = setup.track; style = setup.style; self.mapping = mapping; self.picture = picture; self.canvas = canvas
+    init(setup: PointerSetup, picture: CGRect, canvas: CGSize) {
+        track = setup.track; style = setup.style; self.picture = picture; self.canvas = canvas
         unit = BeautifyRenderer.scale(forVideoWidth: picture.width)
         let k = unit * CGFloat(setup.style.size) / Self.arrowScale
         cursor = Self.makeArrow().transformed(by: CGAffineTransform(scaleX: k, y: k))
@@ -137,20 +135,23 @@ final class StudioPointerScene: @unchecked Sendable {
 
     static let rippleSeconds = 0.45
 
-    /// `frame` with the pointer (and recent click ripples) drawn on it. `time` is the edited video's time.
-    func draw(on frame: CIImage, at time: Double) -> CIImage {
-        let source = mapping.sourceTime(forEdited: time)
+    /// `frame` with the pointer (and recent click ripples) drawn on it. `source` is the time in the original video; `view` is the zoom in effect.
+    func draw(on frame: CIImage, atSource source: Double, view: ZoomView) -> CIImage {
         guard let place = track.position(at: source) else { return frame }
         func spot(_ x: Double, _ y: Double) -> CGPoint {
-            CGPoint(x: picture.minX + CGFloat(x) * picture.width, y: canvas.height - (picture.minY + CGFloat(y) * picture.height))
+            let m = view.map(x: x, y: y)
+            return CGPoint(x: picture.minX + CGFloat(m.x) * picture.width, y: canvas.height - (picture.minY + CGFloat(m.y) * picture.height))
         }
+        let grow = CGFloat(view.scale)                           // the pointer is magnified with the picture
         let at = spot(place.x, place.y)
-        var result = cursor.transformed(by: CGAffineTransform(translationX: at.x - hotspot.x, y: at.y - hotspot.y)).composited(over: frame)
+        let arrow = cursor.transformed(by: CGAffineTransform(translationX: -hotspot.x, y: -hotspot.y).concatenating(CGAffineTransform(scaleX: grow, y: grow))
+            .concatenating(CGAffineTransform(translationX: at.x, y: at.y)))
+        var result = arrow.composited(over: frame)
         if style.clickEffect {
             for click in track.clicks(before: source, within: Self.rippleSeconds) {
                 let progress = (source - click.time) / Self.rippleSeconds
                 let target = spot(click.x, click.y)
-                let scale = (0.25 + 1.0 * progress) * 56 * unit / 128 * CGFloat(style.size)
+                let scale = (0.25 + 1.0 * progress) * 56 * unit / 128 * CGFloat(style.size) * grow
                 let ripple = ring.transformed(by: CGAffineTransform(translationX: -64, y: -64).concatenating(CGAffineTransform(scaleX: scale, y: scale))
                     .concatenating(CGAffineTransform(translationX: target.x, y: target.y)))
                 result = ripple.composited(over: result)
@@ -165,21 +166,41 @@ final class StudioFrameScene: @unchecked Sendable {
     let size: CGSize
     let backdrop: CIImage?
     let mask: CIImage?
-    /// Moves a source frame (y up, as Core Image sees it) to its place on the picture.
-    let place: CGAffineTransform
+    /// Where the video sits on the picture (top left origin), and how big it is.
+    let picture: CGRect
+    /// Turns a source frame into the video's own picture: upright, y up, origin at its bottom left.
+    let upright: CGAffineTransform
+    /// Moves the video's own picture to its place on the finished one.
+    let slide: CGAffineTransform
+    let mapping: TimelineMapping
+    let zoom: ZoomTrack?
     var pointer: StudioPointerScene?
 
-    init(size: CGSize, stage: BeautifyStage?, natural: CGSize, transform: CGAffineTransform, shown: CGRect) {
+    init(size: CGSize, stage: BeautifyStage?, natural: CGSize, transform: CGAffineTransform, shown: CGRect, mapping: TimelineMapping, zoom: ZoomTrack?) {
         self.size = size
+        self.mapping = mapping
+        self.zoom = zoom
         backdrop = stage.map { CIImage(cgImage: $0.backdrop) }
         mask = stage.map { CIImage(cgImage: $0.mask) }
-        // Core Image has y pointing up and the track's transform assumes y pointing down: flip, rotate, move to the origin, flip back,
-        // then slide to where the video sits on the picture (whose position is measured from the top).
+        picture = CGRect(origin: stage?.video.origin ?? .zero, size: CGSize(width: abs(shown.width), height: abs(shown.height)))
+        // Core Image has y pointing up and the track's transform assumes y pointing down: flip, rotate, move to the origin, flip back.
         let down = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: natural.height)
-        let upright = CGAffineTransform(translationX: -shown.minX, y: -shown.minY)
+        let origin = CGAffineTransform(translationX: -shown.minX, y: -shown.minY)
         let up = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: abs(shown.height))
-        let slide = stage.map { CGAffineTransform(translationX: $0.video.minX, y: $0.size.height - $0.video.maxY) } ?? .identity
-        place = down.concatenating(transform).concatenating(upright).concatenating(up).concatenating(slide)
+        upright = down.concatenating(transform).concatenating(origin).concatenating(up)
+        slide = CGAffineTransform(translationX: picture.minX, y: size.height - picture.maxY)      // the picture's position is measured from the top
+    }
+
+    /// The magnification at `source` seconds of the original video.
+    func view(atSource source: Double) -> ZoomView { zoom?.view(at: source) ?? .whole }
+
+    /// Magnifies the video's own picture about the top-left of what is in view.
+    func zoomTransform(_ view: ZoomView) -> CGAffineTransform {
+        guard view.isZoomed else { return .identity }
+        let w = picture.width, h = picture.height
+        // In y-up coordinates the corner of the view nearest the bottom is at (originX * w, (1 - originY - 1/scale) * h).
+        let left = CGFloat(view.originX) * w, bottom = (1 - CGFloat(view.originY) - 1 / CGFloat(view.scale)) * h
+        return CGAffineTransform(translationX: -left, y: -bottom).concatenating(CGAffineTransform(scaleX: CGFloat(view.scale), y: CGFloat(view.scale)))
     }
 }
 
@@ -223,7 +244,9 @@ final class StudioFrameCompositor: NSObject, AVVideoCompositing, @unchecked Send
             return
         }
         let scene = instruction.scene
-        let frame = CIImage(cvPixelBuffer: source).transformed(by: scene.place)
+        let seconds = scene.mapping.sourceTime(forEdited: request.compositionTime.seconds)
+        let view = scene.view(atSource: seconds)
+        let frame = CIImage(cvPixelBuffer: source).transformed(by: scene.upright.concatenating(scene.zoomTransform(view)).concatenating(scene.slide))
         let bounds = CGRect(origin: .zero, size: scene.size)
         var picture = frame
         if let backdrop = scene.backdrop, let mask = scene.mask {
@@ -234,8 +257,9 @@ final class StudioFrameCompositor: NSObject, AVVideoCompositing, @unchecked Send
             }
             picture = blended
         }
-        if let pointer = scene.pointer { picture = pointer.draw(on: picture, at: request.compositionTime.seconds) }
-        Self.context.render(picture.cropped(to: bounds), to: target, bounds: bounds, colorSpace: Self.output)
+        if let pointer = scene.pointer { picture = pointer.draw(on: picture, atSource: seconds, view: view) }
+        let space = CVImageBufferGetColorSpace(source)?.takeUnretainedValue() ?? Self.output
+        Self.context.render(picture.cropped(to: bounds), to: target, bounds: bounds, colorSpace: space)
         request.finish(withComposedVideoFrame: target)
     }
 }

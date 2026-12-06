@@ -34,6 +34,11 @@ final class StudioDocument: ObservableObject {
     /// Where the pointer went while recording, when it was kept apart from the picture. Studio draws it.
     @Published private(set) var pointerTrack: PointerTrack?
     @Published private(set) var pointerStyle = PointerStyle()
+    /// Stretches that are magnified, in seconds of the original video.
+    @Published private(set) var zoomTrack = ZoomTrack()
+    /// How much a new zoom magnifies.
+    @Published var zoomScale = 2.0
+    @Published private(set) var zoomMessage: String?
     /// Set while the edited video is being rebuilt after a timing change.
     @Published private(set) var isUpdating = false
     /// Set when this window holds a fresh recording that is not saved yet.
@@ -74,7 +79,7 @@ final class StudioDocument: ObservableObject {
     // MARK: Loading
 
     var isLoaded: Bool { phase == .ready }
-    var hasEdits: Bool { !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil || (pointerTrack != nil && pointerStyle != PointerStyle()) }
+    var hasEdits: Bool { !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil || !zoomTrack.isEmpty || (pointerTrack != nil && pointerStyle != PointerStyle()) }
     var pointerSetup: PointerSetup? { pointerTrack.map { PointerSetup(track: $0, style: pointerStyle) } }
 
     /// Opens a video file. Any edits saved for it before come back.
@@ -122,6 +127,8 @@ final class StudioDocument: ObservableObject {
             let saved = demo ? nil : store.project(for: url, duration: length)
             framing = saved?.framing
             pointerStyle = saved?.pointer ?? PointerStyle()
+            zoomTrack = saved?.zoom ?? ZoomTrack()
+            zoomMessage = nil
             pointerTrack = nil
             if let file = recording?.pointer { pointerTrack = await Task.detached { PointerTrack.read(from: file) }.value }
             setTimeline(saved?.timeline ?? EditTimeline(sourceDuration: length))
@@ -314,7 +321,39 @@ final class StudioDocument: ObservableObject {
         selectedClip = nil
         setFraming(nil)
         setPointerStyle(PointerStyle())
+        setZoomTrack(ZoomTrack())
     }
+
+    private func setZoomTrack(_ track: ZoomTrack) {
+        guard track != zoomTrack else { return }
+        zoomTrack = track
+        scheduleSave()
+        Task { await updatePlayer(resumePlaying: isPlaying) }
+    }
+
+    /// Magnifies the screen around each click that was recorded.
+    func autoZoom() {
+        guard let pointerTrack, !pointerTrack.clicks.isEmpty else { zoomMessage = "This video has no recorded clicks to follow."; return }
+        let made = ZoomTrack.fromClicks(pointerTrack, scale: zoomScale, sourceDuration: timeline.sourceDuration)
+        zoomMessage = made.isEmpty ? "The clicks were too close to the start or end to zoom." : nil
+        setZoomTrack(made)
+    }
+
+    /// A zoom of a few seconds from the playhead, around the pointer if it was recorded, else the middle.
+    func addZoomAtPlayhead() {
+        let start = min(playhead, max(0, timeline.sourceDuration - ZoomTrack.shortest))
+        let end = min(timeline.sourceDuration, start + 2.5)
+        guard end - start >= ZoomTrack.shortest else { zoomMessage = "There is no room for a zoom here."; return }
+        let at = pointerTrack?.position(at: start) ?? (x: 0.5, y: 0.5)
+        var next = zoomTrack
+        next.add(ZoomSegment(span: TimeSpan(start, end), x: at.x, y: at.y, scale: zoomScale))
+        zoomMessage = nil
+        setZoomTrack(next)
+    }
+
+    func removeZoom(_ id: UUID) { var next = zoomTrack; next.remove(id); setZoomTrack(next) }
+    func clearZooms() { zoomMessage = nil; setZoomTrack(ZoomTrack()) }
+    func setZoomScale(_ scale: Double, for id: UUID) { var next = zoomTrack; next.setScale(scale, for: id); setZoomTrack(next) }
 
     /// Changes how the recorded pointer looks. The picture updates at once.
     func setPointerStyle(_ style: PointerStyle) {
@@ -341,13 +380,13 @@ final class StudioDocument: ObservableObject {
     private func updatePlayer(resumePlaying: Bool) async -> Bool {
         rebuild?.cancel()
         guard let asset else { return false }
-        let timeline = self.timeline, framing = self.framing, pointer = self.pointerSetup
+        let timeline = self.timeline, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack
         let anchor = playhead
         let task = Task { [weak self] () -> Bool in
             self?.isUpdating = true
             defer { self?.isUpdating = false }
             do {
-                let playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer)
+                let playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom)
                 try Task.checkCancellation()
                 guard let self else { return false }
                 let item = AVPlayerItem(asset: playable.composition)
@@ -407,12 +446,12 @@ final class StudioDocument: ObservableObject {
 
     private func scheduleSave() {
         guard !isDemo, !editsForgotten, let url = sourceURL else { return }
-        saver.schedule(timeline, framing: framing, pointer: pointerStyle, for: url, store: store, after: 0.8)
+        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, for: url, store: store, after: 0.8)
     }
 
     private func persistNow() {
         guard !isDemo, !editsForgotten, let url = sourceURL, isLoaded else { return }
-        saver.flush(timeline, framing: framing, pointer: pointerStyle, for: url, store: store)
+        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, for: url, store: store)
     }
 
     // MARK: Export
@@ -428,11 +467,11 @@ final class StudioDocument: ObservableObject {
 
     func export(to destination: URL) {
         guard let asset, canExport else { return }
-        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup
+        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack
         exportState = .working(0)
         exportTask = Task { [weak self] in
             do {
-                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer) { value in
+                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer, zoom: zoom) { value in
                     Task { @MainActor in if self?.isExporting == true { self?.exportState = .working(value) } }
                 }
                 let bytes = FileSizeText.size(of: destination)
@@ -458,10 +497,10 @@ final class StudioDocument: ObservableObject {
     var estimatedExportBytes: Int64? {
         guard isLoaded, let url = sourceURL else { return nil }
         return StudioExporter.estimatedBytes(sourceBytes: FileSizeText.size(of: url), timeline: timeline, format: exportFormat, quality: exportQuality,
-                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup)
+                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack)
     }
 
-    var estimateIsExact: Bool { timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup) }
+    var estimateIsExact: Bool { timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack) }
 
     /// The videos opened or saved lately, for the empty window.
     func recentVideos() -> [RecentVideos.Item] { recents.items() }
@@ -510,11 +549,11 @@ final class SaveGate: @unchecked Sendable {
     private let lock = NSLock()
     private var generation = 0
 
-    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
+    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
         let mine = lock.withLock { generation += 1; return generation }
         queue.asyncAfter(deadline: .now() + delay) { [self] in
             guard lock.withLock({ generation }) == mine else { return }
-            store.save(timeline, framing: framing, pointer: pointer, for: url)
+            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, for: url)
         }
     }
 
@@ -522,8 +561,8 @@ final class SaveGate: @unchecked Sendable {
     func cancelPending() { lock.withLock { generation += 1 } }
 
     /// Saves now, and cancels anything still waiting.
-    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, for url: URL, store: StudioProjectStore) {
+    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, for url: URL, store: StudioProjectStore) {
         lock.withLock { generation += 1 }
-        queue.sync { store.save(timeline, framing: framing, pointer: pointer, for: url) }
+        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, for: url) }
     }
 }

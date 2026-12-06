@@ -227,6 +227,7 @@ struct StudioInspector: View {
                 trimSection
                 backgroundSection
                 if document.pointerTrack != nil { pointerSection }
+                zoomSection
                 exportSection
                 comingSection
             }
@@ -319,6 +320,39 @@ struct StudioInspector: View {
         .disabled(!document.isLoaded)
     }
 
+    // Zoom
+
+    private var zoomSection: some View {
+        card("Zoom", symbol: "plus.magnifyingglass") {
+            Picker("Zoom by", selection: $document.zoomScale) {
+                Text("1.5×").tag(1.5); Text("2×").tag(2.0); Text("3×").tag(3.0)
+            }.pickerStyle(.segmented)
+            HStack {
+                Button { document.autoZoom() } label: { Label("Zoom on clicks", systemImage: "cursorarrow.click.2") }
+                    .disabled(document.pointerTrack?.clicks.isEmpty ?? true).help("Magnify the screen around each click that was recorded")
+                Button { document.addZoomAtPlayhead() } label: { Label("Add here", systemImage: "plus") }.help("A zoom of a few seconds from the playhead")
+            }
+            if let message = document.zoomMessage { Text(message).font(.system(size: 11)).foregroundStyle(.orange) }
+            ForEach(document.zoomTrack.segments) { segment in
+                HStack(spacing: 6) {
+                    Button { document.seek(toSource: segment.span.start) } label: {
+                        Text("\(Timecode.precise(segment.span.start)) to \(Timecode.precise(segment.span.end))").font(.system(size: 11, design: .monospaced))
+                    }.buttonStyle(.plain)
+                    Spacer()
+                    Menu(String(format: "%g×", segment.scale)) {
+                        ForEach([1.5, 2.0, 3.0, 4.0], id: \.self) { value in Button(String(format: "%g×", value)) { document.setZoomScale(value, for: segment.id) } }
+                    }.menuStyle(.borderlessButton).fixedSize()
+                    Button { document.removeZoom(segment.id) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
+                        .foregroundStyle(Color(Theme.textSecondary)).help("Remove this zoom")
+                }
+            }
+            if !document.zoomTrack.isEmpty { Button("Remove all zooms") { document.clearZooms() } }
+            Text(document.zoomTrack.isEmpty ? "Zooms ease in and out by themselves." : "The picture eases in and out of each zoom.")
+                .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+        }
+        .disabled(!document.isLoaded)
+    }
+
     // Export
 
     private var exportSection: some View {
@@ -394,7 +428,6 @@ struct StudioInspector: View {
     }
 
     private let coming: [(String, String, String)] = [
-        ("Auto zoom", "plus.magnifyingglass", "Zooms that follow your clicks and typing"),
         ("Webcam", "web.camera", "A camera bubble you can move and reshape"),
         ("Captions", "captions.bubble", "On-device captions and an SRT file"),
         ("Audio", "waveform", "Add music or voice-over, and set each track's volume"),
