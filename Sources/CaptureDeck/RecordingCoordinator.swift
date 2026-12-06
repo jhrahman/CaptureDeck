@@ -74,6 +74,7 @@ struct RecordingSettings {
             confirmsDiscard: store.bool(SettingID.recConfirmDiscard))
         menuBarTime = store.bool(SettingID.recMenuBarTime)
         showReview = store.bool(SettingID.recReview)
+        configuration.recordsPointerData = configuration.showsCursor && showReview     // Studio draws the pointer; without Studio it stays in the picture
         format = ExportFormat(rawValue: store.string(SettingID.recFormat)) ?? .mp4
         folder = URL(fileURLWithPath: (store.string(SettingID.recFolder) as NSString).expandingTildeInPath, isDirectory: true)
         let name = store.string(SettingID.recTemplate)
@@ -502,6 +503,7 @@ final class RecordingCoordinator {
         do {
             let size = (width: recorder.geometry.width, height: recorder.geometry.height)
             let stats = try await recorder.stop()
+            if let track = recorder.pointerTrack, !track.isEmpty { try? track.write(to: PointerTrack.file(for: master)) }
             tearDown()
             present(master: master, stats: stats, size: size, settings: settings)
         } catch {
@@ -592,8 +594,11 @@ final class RecordingCoordinator {
                     files.append(mixed.deletingLastPathComponent())
                 }
             }
+            let pointer = PointerTrack.file(for: master)
+            let hasPointer = FileManager.default.fileExists(atPath: pointer.path)
+            if hasPointer { files.append(pointer) }
             StudioController.shared.show(recording: StudioRecording(
-                files: files, working: working, name: name, folder: settings.folder, format: settings.format, gif: settings.gif,
+                files: files, working: working, pointer: hasPointer ? pointer : nil, name: name, folder: settings.folder, format: settings.format, gif: settings.gif,
                 summary: summary, warning: warning,
                 onSaved: { [weak self] url, bytes in self?.announceSaved(url, bytes: bytes) }))
         }
@@ -656,6 +661,7 @@ final class RecordingCoordinator {
                            codec: isProRes ? .proRes422 : .hevc, settings: RecordingSettings(store: store), automatic: false)
                 case .alertThirdButtonReturn:
                     try? manager.removeItem(at: url)
+                    try? manager.removeItem(at: PointerTrack.file(for: url))
                 default: break
                 }
             }

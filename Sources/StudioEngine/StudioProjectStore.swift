@@ -12,6 +12,8 @@ public struct StudioProject: Codable, Equatable, Sendable {
     public var timeline: EditTimeline
     /// The background and frame around the video; nil when there is none. Missing in projects saved before it existed.
     public var framing: BeautifyStyle?
+    /// How the recorded pointer is drawn; nil means the standard look.
+    public var pointer: PointerStyle?
 }
 
 public struct StudioProjectStore: Sendable {
@@ -56,11 +58,12 @@ public struct StudioProjectStore: Sendable {
     }
 
     /// Saves the edits, or forgets them when there are none. Safe to call from any thread.
-    public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, for source: URL) {
+    public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, for source: URL) {
         let file = url(for: source)
         let framing = framing.flatMap { $0.isPlain ? nil : $0 }
-        if timeline.isUnedited && timeline.splits.isEmpty && framing == nil { try? FileManager.default.removeItem(at: file); return }
-        let project = StudioProject(sourcePath: source.standardizedFileURL.path, sourceDuration: timeline.sourceDuration, timeline: timeline, framing: framing)
+        let pointer = pointer.flatMap { $0 == PointerStyle() ? nil : $0 }
+        if timeline.isUnedited && timeline.splits.isEmpty && framing == nil && pointer == nil { try? FileManager.default.removeItem(at: file); return }
+        let project = StudioProject(sourcePath: source.standardizedFileURL.path, sourceDuration: timeline.sourceDuration, timeline: timeline, framing: framing, pointer: pointer)
         guard let data = try? JSONEncoder().encode(project) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)

@@ -226,6 +226,7 @@ struct StudioInspector: View {
                 clipSection
                 trimSection
                 backgroundSection
+                if document.pointerTrack != nil { pointerSection }
                 exportSection
                 comingSection
             }
@@ -299,6 +300,23 @@ struct StudioInspector: View {
         card("Background", symbol: "rectangle.inset.filled") {
             FramingControls(document: document)
         }
+    }
+
+    // Pointer
+
+    private var pointerSection: some View {
+        card("Pointer", symbol: "cursorarrow.click.2") {
+            Toggle("Show the pointer", isOn: Binding(get: { document.pointerStyle.visible }, set: { value in
+                var next = document.pointerStyle; next.visible = value; document.setPointerStyle(next) }))
+            Picker("Size", selection: Binding(get: { document.pointerStyle.size }, set: { value in
+                var next = document.pointerStyle; next.size = value; document.setPointerStyle(next) })) {
+                Text("Small").tag(1.0); Text("Normal").tag(1.5); Text("Large").tag(2.0); Text("Extra large").tag(3.0)
+            }
+            Toggle("Click effect", isOn: Binding(get: { document.pointerStyle.clickEffect }, set: { value in
+                var next = document.pointerStyle; next.clickEffect = value; document.setPointerStyle(next) }))
+            Text("The pointer was recorded apart from the picture, so you can change it here.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+        }
+        .disabled(!document.isLoaded)
     }
 
     // Export
@@ -376,7 +394,6 @@ struct StudioInspector: View {
     }
 
     private let coming: [(String, String, String)] = [
-        ("Pointer and clicks", "cursorarrow.click.2", "Restyle the pointer and click effects after recording"),
         ("Auto zoom", "plus.magnifyingglass", "Zooms that follow your clicks and typing"),
         ("Webcam", "web.camera", "A camera bubble you can move and reshape"),
         ("Captions", "captions.bubble", "On-device captions and an SRT file"),

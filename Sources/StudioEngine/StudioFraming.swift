@@ -1,56 +1,184 @@
 import AVFoundation
 import CoreImage
+import AppKit
 import EditorEngine
 import Foundation
+import RecordingEngine
 
-/// The background, padding, rounded corners, shadow and window bar around a video, drawn on every frame by the GPU.
-/// The static layers are drawn once; a frame is only moved and blended onto them.
+/// How the pointer is drawn over a recording that kept its pointer apart from the picture.
+public struct PointerStyle: Codable, Equatable, Sendable {
+    public var visible = true
+    /// 1 is the size the pointer had on screen.
+    public var size = 1.5
+    public var clickEffect = true
+    public init(visible: Bool = true, size: Double = 1.5, clickEffect: Bool = true) {
+        self.visible = visible; self.size = min(max(size, 0.5), 4); self.clickEffect = clickEffect
+    }
+}
+
+/// A recording's pointer and how to draw it.
+public struct PointerSetup: Sendable {
+    public var track: PointerTrack
+    public var style: PointerStyle
+    public init(track: PointerTrack, style: PointerStyle) { self.track = track; self.style = style }
+    /// Whether anything is drawn.
+    var draws: Bool { style.visible && !track.isEmpty }
+}
+
+/// What is drawn onto the frames of an edited video: a background and window around it, and the pointer. Done by the GPU, one blend per frame.
+/// The static layers are drawn once.
 public enum StudioFraming {
     /// The size of the finished video for a source of `video` pixels.
-    public static func outputSize(forVideo video: CGSize, style: BeautifyStyle) -> CGSize {
-        style.isPlain ? video : BeautifyRenderer.stageSize(forVideo: video, style: style)
+    public static func outputSize(forVideo video: CGSize, style: BeautifyStyle?) -> CGSize {
+        guard let style, !style.isPlain else { return video }
+        return BeautifyRenderer.stageSize(forVideo: video, style: style)
     }
 
-    /// A video composition that draws `style` around the frames of `composition`; nil when the style adds nothing.
+    /// True when frames must be drawn on (so the original file cannot simply be copied).
+    public static func changesFrames(framing: BeautifyStyle?, pointer: PointerSetup?) -> Bool {
+        !(framing?.isPlain ?? true) || (pointer?.draws ?? false)
+    }
+
+    /// A video composition that draws the background and pointer onto the frames of `composition`; nil when there is nothing to draw.
+    /// `mapping` turns the edited video's time into the original's, which is the time the pointer was recorded in.
     /// Drawing the static layers is quick but not free, so call this off the main thread.
-    public static func videoComposition(for composition: AVAsset, style: BeautifyStyle?) async throws -> AVVideoComposition? {
-        guard let style, !style.isPlain else { return nil }
+    public static func videoComposition(for composition: AVAsset, style: BeautifyStyle?, pointer: PointerSetup? = nil,
+                                        mapping: TimelineMapping? = nil) async throws -> AVVideoComposition? {
+        let framed = !(style?.isPlain ?? true)
+        let pointer = pointer.flatMap { $0.draws ? $0 : nil }
+        guard framed || pointer != nil else { return nil }
         guard let track = try await composition.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
         let natural = try await track.load(.naturalSize)
         let transform = try await track.load(.preferredTransform)
         let shown = CGRect(origin: .zero, size: natural).applying(transform)
         let display = CGSize(width: abs(shown.width), height: abs(shown.height))
-        guard let stage = BeautifyRenderer.stage(forVideo: display, style: style) else { throw StudioError.failed("The background could not be drawn.") }
+        var stage: BeautifyStage?
+        if framed, let style {
+            stage = BeautifyRenderer.stage(forVideo: display, style: style)
+            if stage == nil { throw StudioError.failed("The background could not be drawn.") }
+        }
+        let size = stage?.size ?? CGSize(width: max(2, Int(display.width) & ~1), height: max(2, Int(display.height) & ~1))
 
         let duration = try await composition.load(.duration)
         let layout = AVMutableVideoComposition(propertiesOf: composition)
         layout.customVideoCompositorClass = StudioFrameCompositor.self
-        layout.renderSize = stage.size
-        let instruction = StudioFrameInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), trackID: track.trackID,
-                                                 scene: StudioFrameScene(stage: stage, natural: natural, transform: transform, shown: shown))
-        layout.instructions = [instruction]
+        layout.renderSize = size
+        let scene = StudioFrameScene(size: size, stage: stage, natural: natural, transform: transform, shown: shown)
+        if let pointer {
+            scene.pointer = StudioPointerScene(setup: pointer, mapping: mapping ?? TimelineMapping(timeline: EditTimeline(sourceDuration: duration.seconds)),
+                                               picture: CGRect(origin: stage?.video.origin ?? .zero, size: display), canvas: size)
+        }
+        layout.instructions = [StudioFrameInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), trackID: track.trackID, scene: scene)]
         return layout
     }
 }
 
-/// Everything a frame needs besides the frame itself. Made once, never changed, so any thread may read it.
+/// The pointer's picture and everything needed to place it on a frame. Made once.
+final class StudioPointerScene: @unchecked Sendable {
+    let track: PointerTrack
+    let style: PointerStyle
+    let mapping: TimelineMapping
+    let picture: CGRect
+    let canvas: CGSize
+    private let cursor: CIImage
+    private let hotspot: CGPoint
+    private let ring: CIImage
+    private let unit: CGFloat
+
+    init(setup: PointerSetup, mapping: TimelineMapping, picture: CGRect, canvas: CGSize) {
+        track = setup.track; style = setup.style; self.mapping = mapping; self.picture = picture; self.canvas = canvas
+        unit = BeautifyRenderer.scale(forVideoWidth: picture.width)
+        let k = unit * CGFloat(setup.style.size) / Self.arrowScale
+        cursor = Self.makeArrow().transformed(by: CGAffineTransform(scaleX: k, y: k))
+        hotspot = CGPoint(x: Self.arrowTip.x * unit * CGFloat(setup.style.size), y: (Self.arrowSize.height - Self.arrowTip.y) * unit * CGFloat(setup.style.size))
+        ring = Self.makeRing()
+    }
+
+    /// The arrow is drawn at twice its size on screen (17 x 24 points), so it stays sharp when enlarged.
+    private static let arrowScale: CGFloat = 2
+    private static let arrowSize = CGSize(width: 18, height: 25)
+    private static let arrowTip = CGPoint(x: 1.5, y: 1.5)
+
+    private static func makeArrow() -> CIImage {
+        let w = Int(arrowSize.width * arrowScale), h = Int(arrowSize.height * arrowScale)
+        guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return CIImage.empty() }
+        context.scaleBy(x: arrowScale, y: arrowScale)
+        context.translateBy(x: 0, y: arrowSize.height)
+        context.scaleBy(x: 1, y: -1)                                 // points measured from the top left
+        let path = CGMutablePath()
+        let t = arrowTip
+        path.move(to: t)
+        path.addLine(to: CGPoint(x: t.x, y: t.y + 17))
+        path.addLine(to: CGPoint(x: t.x + 4.2, y: t.y + 13.2))
+        path.addLine(to: CGPoint(x: t.x + 7, y: t.y + 19.5))
+        path.addLine(to: CGPoint(x: t.x + 9.8, y: t.y + 18.3))
+        path.addLine(to: CGPoint(x: t.x + 7.2, y: t.y + 12.3))
+        path.addLine(to: CGPoint(x: t.x + 12, y: t.y + 12.3))
+        path.closeSubpath()
+        context.addPath(path)
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.setStrokeColor(CGColor(gray: 1, alpha: 1))
+        context.setLineWidth(1.4)
+        context.setLineJoin(.round)
+        context.drawPath(using: .fillStroke)
+        return context.makeImage().map { CIImage(cgImage: $0) } ?? CIImage.empty()
+    }
+
+    private static func makeRing() -> CIImage {
+        let side = 128
+        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return CIImage.empty() }
+        context.setStrokeColor(CGColor(red: 0.2, green: 0.55, blue: 1, alpha: 0.9))
+        context.setLineWidth(8)
+        context.strokeEllipse(in: CGRect(x: 8, y: 8, width: side - 16, height: side - 16))
+        return context.makeImage().map { CIImage(cgImage: $0) } ?? CIImage.empty()
+    }
+
+    static let rippleSeconds = 0.45
+
+    /// `frame` with the pointer (and recent click ripples) drawn on it. `time` is the edited video's time.
+    func draw(on frame: CIImage, at time: Double) -> CIImage {
+        let source = mapping.sourceTime(forEdited: time)
+        guard let place = track.position(at: source) else { return frame }
+        func spot(_ x: Double, _ y: Double) -> CGPoint {
+            CGPoint(x: picture.minX + CGFloat(x) * picture.width, y: canvas.height - (picture.minY + CGFloat(y) * picture.height))
+        }
+        let at = spot(place.x, place.y)
+        var result = cursor.transformed(by: CGAffineTransform(translationX: at.x - hotspot.x, y: at.y - hotspot.y)).composited(over: frame)
+        if style.clickEffect {
+            for click in track.clicks(before: source, within: Self.rippleSeconds) {
+                let progress = (source - click.time) / Self.rippleSeconds
+                let target = spot(click.x, click.y)
+                let scale = (0.25 + 1.0 * progress) * 56 * unit / 128 * CGFloat(style.size)
+                let ripple = ring.transformed(by: CGAffineTransform(translationX: -64, y: -64).concatenating(CGAffineTransform(scaleX: scale, y: scale))
+                    .concatenating(CGAffineTransform(translationX: target.x, y: target.y)))
+                result = ripple.composited(over: result)
+            }
+        }
+        return result
+    }
+}
+
+/// Everything a frame needs besides the frame itself. Made once, never changed after it is handed over, so any thread may read it.
 final class StudioFrameScene: @unchecked Sendable {
     let size: CGSize
-    let backdrop: CIImage
-    let mask: CIImage
+    let backdrop: CIImage?
+    let mask: CIImage?
     /// Moves a source frame (y up, as Core Image sees it) to its place on the picture.
     let place: CGAffineTransform
+    var pointer: StudioPointerScene?
 
-    init(stage: BeautifyStage, natural: CGSize, transform: CGAffineTransform, shown: CGRect) {
-        size = stage.size
-        backdrop = CIImage(cgImage: stage.backdrop)
-        mask = CIImage(cgImage: stage.mask)
+    init(size: CGSize, stage: BeautifyStage?, natural: CGSize, transform: CGAffineTransform, shown: CGRect) {
+        self.size = size
+        backdrop = stage.map { CIImage(cgImage: $0.backdrop) }
+        mask = stage.map { CIImage(cgImage: $0.mask) }
         // Core Image has y pointing up and the track's transform assumes y pointing down: flip, rotate, move to the origin, flip back,
         // then slide to where the video sits on the picture (whose position is measured from the top).
         let down = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: natural.height)
         let upright = CGAffineTransform(translationX: -shown.minX, y: -shown.minY)
         let up = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: abs(shown.height))
-        let slide = CGAffineTransform(translationX: stage.video.minX, y: stage.size.height - stage.video.maxY)
+        let slide = stage.map { CGAffineTransform(translationX: $0.video.minX, y: $0.size.height - $0.video.maxY) } ?? .identity
         place = down.concatenating(transform).concatenating(upright).concatenating(up).concatenating(slide)
     }
 }
@@ -97,13 +225,17 @@ final class StudioFrameCompositor: NSObject, AVVideoCompositing, @unchecked Send
         let scene = instruction.scene
         let frame = CIImage(cvPixelBuffer: source).transformed(by: scene.place)
         let bounds = CGRect(origin: .zero, size: scene.size)
-        let blend = CIFilter(name: "CIBlendWithMask", parameters: [kCIInputImageKey: frame, kCIInputBackgroundImageKey: scene.backdrop,
-                                                                   kCIInputMaskImageKey: scene.mask])
-        guard let picture = blend?.outputImage?.cropped(to: bounds) else {
-            request.finish(with: NSError(domain: "CaptureDeck.Studio", code: 2, userInfo: [NSLocalizedDescriptionKey: "A frame could not be drawn."]))
-            return
+        var picture = frame
+        if let backdrop = scene.backdrop, let mask = scene.mask {
+            let blend = CIFilter(name: "CIBlendWithMask", parameters: [kCIInputImageKey: frame, kCIInputBackgroundImageKey: backdrop, kCIInputMaskImageKey: mask])
+            guard let blended = blend?.outputImage else {
+                request.finish(with: NSError(domain: "CaptureDeck.Studio", code: 2, userInfo: [NSLocalizedDescriptionKey: "A frame could not be drawn."]))
+                return
+            }
+            picture = blended
         }
-        Self.context.render(picture, to: target, bounds: bounds, colorSpace: Self.output)
+        if let pointer = scene.pointer { picture = pointer.draw(on: picture, at: request.compositionTime.seconds) }
+        Self.context.render(picture.cropped(to: bounds), to: target, bounds: bounds, colorSpace: Self.output)
         request.finish(withComposedVideoFrame: target)
     }
 }

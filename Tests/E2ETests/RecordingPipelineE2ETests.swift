@@ -106,6 +106,33 @@ import Testing
         #expect(abs(f.duration - 3) < 0.9, "3 s recorded plus 2 s paused should be about 3 s long, was \(f.duration)")
     }
 
+    @Test func theMousePointerIsRecordedApartFromThePictureAndSurvivesToTheFile() async throws {
+        try Screen.requireAccess()
+        var settings = configuration(audio: false)
+        settings.recordsPointerData = true
+        let url = tempURL("mov", "ptr")
+        let recorder = ScreenRecorder(source: .display(Screen.main), configuration: settings)
+        try await recorder.start(writingTo: url)
+        let home = CGEvent(source: nil)?.location ?? .zero
+        let bounds = CGDisplayBounds(Screen.main)
+        for step in 0..<12 {                                          // the real pointer moves across the screen
+            CGWarpMouseCursorPosition(CGPoint(x: bounds.midX + CGFloat(step) * 12, y: bounds.midY + CGFloat(step) * 6))
+            try await Task.sleep(nanoseconds: 120_000_000)
+        }
+        let stats = try await recorder.stop()
+        CGWarpMouseCursorPosition(home)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let track = try #require(recorder.pointerTrack)
+        #expect(track.samples.count >= 6, "the pointer's path was kept: \(track.samples.count) readings")
+        #expect(abs(track.duration - stats.duration) < 0.01 && track.samples.allSatisfy { $0.time <= stats.duration + 0.5 })
+        let middle = try #require(track.position(at: 0.8))
+        #expect(middle.x > 0.3 && middle.x < 0.8 && middle.y > 0.3 && middle.y < 0.8, "near the middle of the screen, got \(middle)")
+        let file = tempURL("json", "ptr")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try track.write(to: file)
+        #expect(PointerTrack.read(from: file) == track)
+    }
+
     @Test func aMovieStillBeingRecordedIsAlreadyPlayableSoACrashLosesLittle() async throws {
         try Screen.requireAccess()
         let url = tempURL("mov", "live")

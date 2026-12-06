@@ -35,6 +35,9 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
     private var microphone: MicrophoneCapture?
     private var timer: DispatchSourceTimer?
     private var follower: Task<Void, Never>?
+    private var pointer: PointerRecorder?
+    /// Where the pointer went, once the recording has stopped. Nil unless `recordsPointerData` was on.
+    public private(set) var pointerTrack: PointerTrack?
     public private(set) var geometry = CaptureGeometry(sourceRect: .zero, width: 0, height: 0)
 
     /// Called (on any thread) when macOS ends the capture by itself: the display was unplugged, the window closed, or the
@@ -65,6 +68,7 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
         let filter: SCContentFilter
         let streamConfiguration = SCStreamConfiguration()
         var followedWindow: (id: CGWindowID, display: SCDisplay)?
+        var pointerArea: (@Sendable () -> CGRect)?
         // A capture that shows only one window hears only that window's app (often nothing at all), so "the Mac's sound"
         // then needs its own stream over the whole display.
         var soundDisplay: SCDisplay?
@@ -78,12 +82,16 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
             guard rect.width >= 16, rect.height >= 16 else { throw RecordingError.sourceUnavailable }
             geometry = .make(rect: rect, scale: configuration.scale == .native ? Self.pixelScale(of: id) : 1)
             streamConfiguration.sourceRect = geometry.sourceRect
+            let shown = CGRect(x: display.frame.minX + geometry.sourceRect.minX, y: display.frame.minY + geometry.sourceRect.minY,
+                               width: geometry.sourceRect.width, height: geometry.sourceRect.height)
+            pointerArea = { shown }
         case .window(let id):
             guard let window = content.windows.first(where: { $0.windowID == id }),
                   let display = content.displays.first(where: { $0.frame.intersects(window.frame) }) else { throw RecordingError.sourceUnavailable }
             if configuration.capturesSystemAudio { soundDisplay = display }
             let scale = configuration.scale == .native ? Self.pixelScale(of: display.displayID) : 1
             geometry = .make(rect: CGRect(origin: .zero, size: window.frame.size), scale: scale)
+            pointerArea = Self.windowArea(id, fallback: window.frame)
             let overlays = content.windows.filter { overlayWindows.contains($0.windowID) }
             if overlays.isEmpty {
                 filter = SCContentFilter(desktopIndependentWindow: window)      // follows the window wherever it goes
@@ -101,7 +109,7 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
         streamConfiguration.queueDepth = 8
         streamConfiguration.pixelFormat = kCVPixelFormatType_32BGRA          // full colour in; the encoder does the converting
         streamConfiguration.colorSpaceName = CGColorSpace.sRGB
-        streamConfiguration.showsCursor = configuration.showsCursor
+        streamConfiguration.showsCursor = configuration.showsCursor && !configuration.recordsPointerData
         let soundWithPicture = configuration.capturesSystemAudio && soundDisplay == nil
         if soundWithPicture { addSound(to: streamConfiguration) }
 
@@ -140,6 +148,11 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
             throw (error as? RecordingError) ?? RecordingError.writer(error.localizedDescription)
         }
         microphone?.start()
+        if configuration.recordsPointerData, let pointerArea {
+            let recorder = PointerRecorder(area: pointerArea, clock: { Self.now.seconds })
+            pointer = recorder
+            recorder.start()
+        }
 
         let timer = DispatchSource.makeTimerSource(queue: videoQueue)
         timer.schedule(deadline: .now(), repeating: .milliseconds(50), leeway: .milliseconds(5))
@@ -188,6 +201,31 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
         }
     }
 
+    /// The window's place on screen, looked up at most ten times a second.
+    private static func windowArea(_ id: CGWindowID, fallback: CGRect) -> @Sendable () -> CGRect {
+        let cache = WindowAreaCache(fallback)
+        return {
+            cache.rect(now: Self.now.seconds) {
+                guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
+                      let dictionary = info[kCGWindowBounds as String] as? NSDictionary else { return nil }
+                return CGRect(dictionaryRepresentation: dictionary)
+            }
+        }
+    }
+
+    private final class WindowAreaCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: CGRect
+        private var checked = -1.0
+        init(_ value: CGRect) { self.value = value }
+        func rect(now: Double, lookup: () -> CGRect?) -> CGRect {
+            lock.withLock {
+                if now - checked > 0.1 { checked = now; if let fresh = lookup() { value = fresh } }
+                return value
+            }
+        }
+    }
+
     private struct Unchecked<T>: @unchecked Sendable {
         let value: T
         init(_ value: T) { self.value = value }
@@ -195,8 +233,8 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
 
     // MARK: While recording
 
-    public func pause() { writer?.pause(at: Self.now) }
-    public func resume() { writer?.resume(at: Self.now) }
+    public func pause() { writer?.pause(at: Self.now); pointer?.pause() }
+    public func resume() { writer?.resume(at: Self.now); pointer?.resume() }
 
     public var isMicrophoneMuted: Bool {
         get { microphone?.isMuted ?? false }
@@ -213,7 +251,11 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
         await shutDown()
         guard let writer else { throw RecordingError.nothingRecorded }
         self.writer = nil
-        return try await writer.finish(at: end)
+        if let pointer { pointerTrack = pointer.stop(duration: 0) }       // stop listening whatever happens next
+        pointer = nil
+        let stats = try await writer.finish(at: end)
+        pointerTrack?.duration = stats.duration
+        return stats
     }
 
     /// Stops and deletes everything.
@@ -222,6 +264,8 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
         self.writer = nil
         await shutDown()
         writer?.cancel()
+        _ = pointer?.stop(duration: 0)
+        pointer = nil
     }
 
     private func shutDown() async {

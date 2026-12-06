@@ -23,7 +23,7 @@ final class StudioEncoder: @unchecked Sendable {
         return Int(min(max(Double(width * height) * frameRate * perPixel, 1_000_000), 40_000_000))
     }
 
-    init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, framing: BeautifyStyle? = nil,
+    init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, videoComposition framed: AVVideoComposition? = nil,
          progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let videoTrack = try await composition.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
         let audioTracks = try await composition.loadTracks(withMediaType: .audio)
@@ -31,7 +31,6 @@ final class StudioEncoder: @unchecked Sendable {
         self.progress = progress
 
         reader = try AVAssetReader(asset: composition)
-        let framed = try await StudioFraming.videoComposition(for: composition, style: framing)
         let layout = framed.map { $0.mutableCopy() as! AVMutableVideoComposition } ?? AVMutableVideoComposition(propertiesOf: composition)
         let size = layout.renderSize
         let rate = max(1, Double(try await videoTrack.load(.nominalFrameRate)))

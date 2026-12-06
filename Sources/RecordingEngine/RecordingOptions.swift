@@ -98,6 +98,8 @@ public struct RecordingConfiguration: Sendable, Equatable {
     public var scale = ResolutionScale.native
     public var timing = FrameTiming.variable
     public var showsCursor = true
+    /// Keep the pointer out of the picture and save where it went, so Studio can draw it. Only for recordings that go through Studio.
+    public var recordsPointerData = false
     public var capturesSystemAudio = true
     public var excludesOwnAudio = true
     public var capturesMicrophone = false
