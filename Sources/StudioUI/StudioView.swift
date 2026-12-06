@@ -263,6 +263,11 @@ struct StudioInspector: View {
                     .font(.system(size: 12)).foregroundStyle(Color(Theme.textSecondary))
             }
             HStack {
+                if let held = document.freezeAtPlayhead {
+                    Button { document.removeFreeze(held.id) } label: { Label("Unfreeze", systemImage: "snowflake") }.help("Remove the held picture at the playhead")
+                } else {
+                    Button { document.addFreeze() } label: { Label("Freeze", systemImage: "snowflake") }.help("Hold this picture for two seconds (F)")
+                }
                 Button { document.split() } label: { Label("Split", systemImage: "scissors") }.help("Split at the playhead (S)")
                 Button(role: .destructive) { document.deleteSelection() } label: { Label("Delete", systemImage: "trash") }.help("Cut this clip out (Delete)")
             }.disabled(!document.isLoaded)

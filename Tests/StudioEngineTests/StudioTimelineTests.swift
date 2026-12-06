@@ -173,3 +173,44 @@ struct StudioProjectStoreTests {
         #expect(s.load(for: video, duration: 12) == nil)
     }
 }
+
+struct StudioFreezeTests {
+    @Test func aHeldPictureAddsItsLengthAndShowsTheSameMomentThroughout() {
+        var timeline = EditTimeline(sourceDuration: 10)
+        let added = timeline.freeze(at: 4, duration: 2)
+        #expect(added)
+        #expect(!timeline.isUnedited && timeline.freezes.count == 1)
+        let mapping = timeline.mapping
+        #expect(abs(mapping.duration - 12) < 0.001)
+        #expect(abs(mapping.sourceTime(forEdited: 3.9) - 3.9) < 0.001)
+        for t in [4.2, 5.0, 5.9] { #expect(abs(mapping.sourceTime(forEdited: t) - 4) < 0.05, "held at \(t)") }
+        #expect(abs(mapping.sourceTime(forEdited: 7) - 5) < 0.05)                 // after the hold, the video carries on from where it stopped
+        #expect(mapping.pieces.filter(TimelineMapping.isHold).count == 1)
+    }
+
+    @Test func holdsFollowCutsTrimsAndSpeedAndAreRemovedWhenTheirPictureIsGone() {
+        var timeline = EditTimeline(sourceDuration: 20)
+        timeline.freeze(at: 5, duration: 3); timeline.freeze(at: 12, duration: 1)
+        timeline.cut(TimeSpan(4, 6))                                              // takes the first one out
+        #expect(timeline.freezes.map(\.at) == [12])
+        timeline.setSpeed(2, over: TimeSpan(10, 14))                              // the hold itself keeps its length at any speed
+        #expect(abs(timeline.mapping.duration - (20 - 2 - 2 + 1)) < 0.01)        // 20 s - 2 cut - 2 saved by 2x + 1 held
+        timeline.setTrim(TimeSpan(13, 20))
+        #expect(timeline.freezes.isEmpty)
+        var edge = EditTimeline(sourceDuration: 10)
+        let atEnd = edge.freeze(at: 10, duration: 1), before = edge.freeze(at: -1, duration: 1)
+        #expect(!atEnd && !before)
+    }
+
+    @Test func freezesAreEditableAndSavedProjectsWithoutThemStillLoad() throws {
+        var timeline = EditTimeline(sourceDuration: 10)
+        timeline.freeze(at: 2, duration: 1); timeline.freeze(at: 2.05, duration: 4)       // too close: replaces
+        #expect(timeline.freezes.count == 1 && timeline.freezes[0].duration == 4)
+        let id = timeline.freezes[0].id
+        timeline.setFreezeLength(99, for: id); #expect(timeline.freezes[0].duration == Freeze.longest)
+        #expect(try JSONDecoder().decode(EditTimeline.self, from: try JSONEncoder().encode(timeline)) == timeline)
+        let old = #"{"sourceDuration":10,"trim":{"start":0,"end":10},"cuts":[],"speeds":[],"splits":[]}"#
+        #expect(try JSONDecoder().decode(EditTimeline.self, from: Data(old.utf8)).freezes.isEmpty)
+        timeline.removeFreeze(id); #expect(timeline.isUnedited)
+    }
+}

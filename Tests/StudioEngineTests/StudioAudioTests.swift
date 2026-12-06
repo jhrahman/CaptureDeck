@@ -75,3 +75,20 @@ struct StudioAudioTests {
         await #expect(throws: StudioError.self) { _ = try await StudioComposition.build(asset: AVURLAsset(url: source), timeline: EditTimeline(sourceDuration: 6), music: source) }
     }
 }
+
+struct StudioFreezeExportTests {
+    @Test func aFreezeMakesTheExportLongerAndHoldsThePictureStill() async throws {
+        let source = try await Fixture.shared.clip()
+        var timeline = EditTimeline(sourceDuration: 6)
+        timeline.freeze(at: 2, duration: 2)
+        let out = temporaryURL("mp4")
+        defer { try? FileManager.default.removeItem(at: out) }
+        try await StudioExporter.export(asset: AVURLAsset(url: source), sourceURL: source, timeline: timeline, to: out, format: .mp4, quality: .original) { _ in }
+        let asset = AVURLAsset(url: out)
+        #expect(abs(try await asset.load(.duration).seconds - 8) < 0.3)
+        let a = try await pixels(asset, at: 2.4), b = try await pixels(asset, at: 3.6)
+        #expect(difference(a, b) < 1.5, "the held stretch shows one picture")
+        let later = try await pixels(asset, at: 6.5)
+        #expect(difference(a, later) > 1)
+    }
+}

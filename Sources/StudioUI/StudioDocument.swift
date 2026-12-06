@@ -328,6 +328,19 @@ final class StudioDocument: ObservableObject {
         if edit({ $0.split(at: at) }) { selectedClip = timeline.clip(at: at + 0.001) }
     }
 
+    /// Holds the picture at the playhead for a couple of seconds. One undo step.
+    func addFreeze(seconds: Double = 2) {
+        guard isLoaded else { return }
+        let at = playhead
+        _ = edit { $0.freeze(at: at, duration: seconds) }
+    }
+
+    func removeFreeze(_ id: UUID) { _ = edit { $0.removeFreeze(id) } }
+    func setFreezeLength(_ seconds: Double, for id: UUID) { _ = edit { $0.setFreezeLength(seconds, for: id) } }
+
+    /// The held picture the playhead is on, if any.
+    var freezeAtPlayhead: Freeze? { timeline.freezes.first { abs($0.at - playhead) < 0.12 } }
+
     /// Takes the selected clip out, or, if none is selected, the clip under the playhead.
     func deleteSelection() {
         guard isLoaded, let clip = selectedClip ?? timeline.clip(at: playhead) else { return }

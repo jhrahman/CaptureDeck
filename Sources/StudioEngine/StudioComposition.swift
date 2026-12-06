@@ -60,7 +60,9 @@ public enum StudioComposition {
             let from = time(piece.source.start), length = time(piece.source.duration)
             let retimed = abs(piece.factor - 1) > 0.0005
             let newLength = retimed ? time(piece.duration) : length
+            let hold = TimelineMapping.isHold(piece)
             for (source, target) in pairs {
+                if hold, source.mediaType == .audio { continue }                  // a held picture is silent
                 do { try target.insertTimeRange(CMTimeRange(start: from, duration: length), of: source, at: cursor) } catch {
                     throw StudioError.failed("The edited video could not be put together: \(error.localizedDescription)")
                 }

@@ -154,6 +154,7 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
             guard flags.isEmpty else { return false }
             switch key {
             case "s": document.split()
+            case "f": if let held = document.freezeAtPlayhead { document.removeFreeze(held.id) } else { document.addFreeze() }
             case "i": document.setTrim(start: document.playhead)
             case "o": document.setTrim(end: document.playhead)
             case "k": document.pause()

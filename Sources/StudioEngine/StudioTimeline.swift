@@ -35,6 +35,22 @@ public struct SpeedSegment: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// A held picture: the frame at `at` stays on screen for `duration` seconds before the video carries on. The sound is silent meanwhile.
+public struct Freeze: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var at: Double
+    public var duration: Double
+
+    public static let shortest = 0.25
+    public static let longest = 30.0
+
+    public init(id: UUID = UUID(), at: Double, duration: Double) {
+        self.id = id
+        self.at = max(0, at)
+        self.duration = min(max(duration, Self.shortest), Self.longest)
+    }
+}
+
 /// Everything the user did to the video's timing: where it starts and ends, what is cut out, what is sped up or slowed down,
 /// and where it was split into clips. The video file itself is never touched.
 /// All times are in seconds of the ORIGINAL video, so an edit stays in place when others are made.
@@ -52,6 +68,21 @@ public struct EditTimeline: Codable, Equatable, Sendable {
     public private(set) var speeds: [SpeedSegment] = []
     /// Boundaries between clips, sorted. They change nothing about the result; they give edits something to select.
     public private(set) var splits: [Double] = []
+    /// Held pictures, sorted by time, each inside what remains of the video.
+    public private(set) var freezes: [Freeze] = []
+
+    private enum CodingKeys: String, CodingKey { case sourceDuration, trim, cuts, speeds, splits, freezes }
+
+    // Saved edits from before freezes existed have no `freezes`: they still load, with none.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sourceDuration = try c.decode(Double.self, forKey: .sourceDuration)
+        trim = try c.decode(TimeSpan.self, forKey: .trim)
+        cuts = try c.decodeIfPresent([TimeSpan].self, forKey: .cuts) ?? []
+        speeds = try c.decodeIfPresent([SpeedSegment].self, forKey: .speeds) ?? []
+        splits = try c.decodeIfPresent([Double].self, forKey: .splits) ?? []
+        freezes = try c.decodeIfPresent([Freeze].self, forKey: .freezes) ?? []
+    }
 
     public init(sourceDuration: Double) {
         self.sourceDuration = max(0, sourceDuration)
@@ -61,7 +92,7 @@ public struct EditTimeline: Codable, Equatable, Sendable {
     // MARK: Reading
 
     /// True when nothing has been changed, so the original can be exported as it is.
-    public var isUnedited: Bool { cuts.isEmpty && speeds.isEmpty && trim == TimeSpan(0, sourceDuration) }
+    public var isUnedited: Bool { cuts.isEmpty && speeds.isEmpty && freezes.isEmpty && trim == TimeSpan(0, sourceDuration) }
 
     /// What remains after the trim and the cuts, in order.
     public var keptSpans: [TimeSpan] {
@@ -105,6 +136,8 @@ public struct EditTimeline: Codable, Equatable, Sendable {
         trim = TimeSpan(start, end)
         cuts = cuts.compactMap { $0.overlap(trim) }
         splits = splits.filter { $0 > trim.start && $0 < trim.end }
+        freezes = freezes.filter { $0.at >= trim.start && $0.at < trim.end }
+        dropFreezesInCuts()
     }
 
     /// Divides the clip under `time` in two. Returns false if that would leave a piece that is too short.
@@ -124,6 +157,24 @@ public struct EditTimeline: Codable, Equatable, Sendable {
             guard let remaining = segment.span.overlap(trim) else { return nil }
             var copy = segment; copy.span = remaining; return copy
         }
+        dropFreezesInCuts()
+    }
+
+    private mutating func dropFreezesInCuts() { freezes = freezes.filter { f in !cuts.contains { f.at > $0.start && f.at < $0.end } } }
+
+    /// Holds the picture at `time` for `duration` seconds. Returns false when `time` is not in what remains of the video.
+    @discardableResult
+    public mutating func freeze(at time: Double, duration: Double = 2) -> Bool {
+        guard time >= trim.start, time < trim.end - 0.05, !cuts.contains(where: { time > $0.start && time < $0.end }) else { return false }
+        freezes.removeAll { abs($0.at - time) < Self.minimumPiece }
+        freezes = (freezes + [Freeze(at: time, duration: duration)]).sorted { $0.at < $1.at }
+        return true
+    }
+
+    public mutating func removeFreeze(_ id: UUID) { freezes.removeAll { $0.id == id } }
+
+    public mutating func setFreezeLength(_ duration: Double, for id: UUID) {
+        if let index = freezes.firstIndex(where: { $0.id == id }) { freezes[index].duration = min(max(duration, Freeze.shortest), Freeze.longest) }
     }
 
     /// Puts a cut-out stretch back. `time` can be anywhere inside it.
@@ -186,12 +237,18 @@ public struct TimelinePiece: Equatable, Sendable {
 public struct TimelineMapping: Equatable, Sendable {
     public let pieces: [TimelinePiece]
     public var duration: Double { pieces.last?.end ?? 0 }
+    /// A held picture is a piece made from one frame stretched out, so its speed is far below anything a person can choose.
+    public static func isHold(_ piece: TimelinePiece) -> Bool { piece.factor < EditTimeline.minimumSpeed / 2 }
+    /// One frame of the original at 30 pictures a second.
+    static let holdFrame = 1.0 / 30
 
     public init(timeline: EditTimeline) {
         var result: [TimelinePiece] = []
         var cursor = 0.0
         for kept in timeline.keptSpans {
             var edges: Set<Double> = [kept.start, kept.end]
+            let holds = timeline.freezes.filter { $0.at >= kept.start && $0.at < kept.end - 0.0005 }
+            for hold in holds { edges.insert(hold.at) }
             for segment in timeline.speeds {
                 if segment.span.start > kept.start, segment.span.start < kept.end { edges.insert(segment.span.start) }
                 if segment.span.end > kept.start, segment.span.end < kept.end { edges.insert(segment.span.end) }
@@ -200,6 +257,12 @@ public struct TimelineMapping: Equatable, Sendable {
             for index in 0..<(sorted.count - 1) {
                 let span = TimeSpan(sorted[index], sorted[index + 1])
                 guard !span.isEmpty else { continue }
+                if let hold = holds.first(where: { abs($0.at - span.start) < 0.0005 }) {
+                    let frame = TimeSpan(span.start, min(span.start + Self.holdFrame, span.end))
+                    let piece = TimelinePiece(source: frame, start: cursor, factor: frame.duration / hold.duration)
+                    result.append(piece)
+                    cursor = piece.end
+                }
                 let factor = timeline.speed(at: (span.start + span.end) / 2)
                 if let last = result.last, abs(last.factor - factor) < 0.0005, abs(last.source.end - span.start) < 0.0005 {
                     result[result.count - 1] = TimelinePiece(source: TimeSpan(last.source.start, span.end), start: last.start, factor: factor)
