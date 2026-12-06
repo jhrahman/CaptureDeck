@@ -302,3 +302,32 @@ struct SettingsSearchTests {
         #expect(found("apply while recording").isEmpty)
     }
 }
+
+@MainActor
+struct SettingsTransferTests {
+    @Test func onlyChangedVisibleSettingsAreExportedAndComeBackOnAnotherStore() throws {
+        let (defaultsA, cleanA) = freshDefaults(); defer { cleanA() }
+        let (defaultsB, cleanB) = freshDefaults(); defer { cleanB() }
+        let a = SettingsStore(registry: registry(), defaults: defaultsA)
+        a.set(false, for: "t.flag"); a.set(9, for: "t.count"); a.set("jpeg", for: "t.mode"); a.set(true, for: "t.state")
+        a.set(KeyShortcut.digit(2, [.control]), for: "t.hotkey")
+        let data = a.exportJSON()
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains("t.flag") && text.contains("t.count") && !text.contains("t.level") && !text.contains("t.state"))     // unchanged and hidden ones stay out
+
+        let b = SettingsStore(registry: registry(), defaults: defaultsB)
+        #expect(b.importJSON(data) == 4)
+        #expect(!b.bool("t.flag") && b.int("t.count") == 9 && b.string("t.mode") == "jpeg" && !b.bool("t.state"))
+        #expect(b.shortcut("t.hotkey") == KeyShortcut.digit(2, [.control]))
+    }
+
+    @Test func unknownWrongTypedAndForeignFilesDoNothingHarmful() {
+        let (defaults, clean) = freshDefaults(); defer { clean() }
+        let store = SettingsStore(registry: registry(), defaults: defaults)
+        let file = #"{"app":"CaptureDeck","version":1,"settings":{"t.flag":"yes","nope":1,"t.count":99,"t.state":true,"t.name":"hello"}}"#
+        #expect(store.importJSON(Data(file.utf8)) == 2)                        // t.count (clamped) and t.name; the rest are skipped
+        #expect(store.bool("t.flag") && store.int("t.count") == 10 && store.string("t.name") == "hello" && !store.bool("t.state"))
+        #expect(store.importJSON(Data(#"{"app":"Other","settings":{"t.name":"x"}}"#.utf8)) == 0)
+        #expect(store.importJSON(Data("not json".utf8)) == 0 && store.importJSON(Data()) == 0)
+    }
+}

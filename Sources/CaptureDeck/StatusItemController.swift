@@ -13,6 +13,7 @@ import StudioUI
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private var iconVisibility: AnyCancellable?
     private let coordinator: CaptureCoordinator
     private let recording: RecordingCoordinator
     private let panel: CapturePanelController
@@ -51,6 +52,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateIcon() } }
         }
         statusItem.button?.toolTip = "CaptureDeck"
+        statusItem.isVisible = store.bool(SettingID.showMenuBarIcon)
+        iconVisibility = store.changes.filter { $0 == SettingID.showMenuBarIcon }.sink { [weak self] _ in
+            guard let self else { return }
+            self.statusItem.isVisible = self.store.bool(SettingID.showMenuBarIcon)
+        }
         rebuildMenu()
         recording.onStateChange = { [weak self] in self?.recordingStateChanged() }
         // The blink follows the Settings window as soon as Apply is pressed, also in the middle of a recording.

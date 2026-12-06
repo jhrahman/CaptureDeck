@@ -207,3 +207,31 @@ public enum SettingsMigration {
         }
     }
 }
+
+// MARK: Moving settings between Macs
+
+extension SettingsStore {
+    /// Every visible setting that differs from its default, as JSON. Nothing secret is in it: keys and tokens live in the Keychain, not here.
+    public func exportJSON() -> Data {
+        var out: [String: Any] = [:]
+        for definition in registry.definitions where definition.isVisible && !isDefault(definition.id) { out[definition.id] = value(definition.id).stored }
+        let document: [String: Any] = ["app": "CaptureDeck", "version": 1, "settings": out]
+        return (try? JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])) ?? Data()
+    }
+
+    /// Applies settings from `exportJSON`. Names it does not know, hidden ones, and values of the wrong kind are skipped, so a file from
+    /// another version can never break anything. Returns how many were applied.
+    @discardableResult
+    public func importJSON(_ data: Data) -> Int {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], root["app"] as? String == "CaptureDeck",
+              let settings = root["settings"] as? [String: Any] else { return 0 }
+        var applied = 0
+        for (id, object) in settings {
+            guard let definition = registry.definition(for: id), definition.isVisible,
+                  let decoded = SettingValue.decode(object, like: definition.defaultValue) else { continue }
+            set(decoded, for: id)
+            applied += 1
+        }
+        return applied
+    }
+}

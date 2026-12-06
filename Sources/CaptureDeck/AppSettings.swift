@@ -15,6 +15,7 @@ enum SettingID {
     static let updatesAutomatic = "updates.automatic"
     static let updatesLastChecked = "updates.lastChecked"
     static let launchAtLogin = "general.launchAtLogin"
+    static let showMenuBarIcon = "general.showMenuBarIcon"
     static let startMinimized = "general.startMinimized"
     static let captureSound = "general.captureSound"
     static let soundName = "general.soundName"
@@ -346,6 +347,9 @@ enum AppSettings {
             .init(id: SettingID.startMinimized, section: .general, group: "Startup", title: "Start minimized in the menu bar",
                   help: "Opens with only the menu bar icon. The capture panel stays hidden until you show it (from the menu bar icon or its hotkey).",
                   defaultValue: .bool(false), control: .toggle, order: 1),
+            .init(id: SettingID.showMenuBarIcon, section: .general, group: "Startup", title: "Show the menu bar icon",
+                  help: "Turn off to keep the menu bar clean and use the hotkeys instead. To bring the icon back, open CaptureDeck again from Applications: Settings opens.",
+                  defaultValue: .bool(true), control: .toggle, order: 2),
             .init(id: SettingID.updatesAutomatic, section: .general, group: "Updates", title: "Update CaptureDeck automatically",
                   help: "Installs new releases from GitHub when CaptureDeck is idle or next quits.",
                   defaultValue: .bool(false), control: .toggle, order: 0),

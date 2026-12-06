@@ -3,6 +3,7 @@ import CoreModels
 import DesignSystem
 import Settings
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The Settings window content: the brand's sidebar with one entry per section, and that section's page beside it.
 /// Everything on the pages is generated from the registry.
@@ -183,6 +184,11 @@ private struct SettingsSidebar: View {
                     Label("Reset All Settings…", systemImage: "arrow.counterclockwise").font(.system(size: 13))
                 }
                 .buttonStyle(.plain).foregroundStyle(Color(editor: EditorTheme.muted))
+                HStack(spacing: 14) {
+                    Button { exportSettings() } label: { Label("Export…", systemImage: "square.and.arrow.up").font(.system(size: 13)) }
+                    Button { importSettings() } label: { Label("Import…", systemImage: "square.and.arrow.down").font(.system(size: 13)) }
+                }
+                .buttonStyle(.plain).foregroundStyle(Color(editor: EditorTheme.muted)).help("Copy your settings to another Mac. Keys and passwords are not included.")
                 Text(AppInfo.nameAndVersion).font(.system(size: 12)).foregroundStyle(Color(editor: EditorTheme.muted))
             }
             .padding(.horizontal, 8)
@@ -191,6 +197,23 @@ private struct SettingsSidebar: View {
         .frame(maxHeight: .infinity)
         .background(Color(editor: EditorTheme.panel))
         .overlay(alignment: .trailing) { Rectangle().fill(Color(editor: EditorTheme.border)).frame(width: 1) }
+    }
+
+    private func exportSettings() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "CaptureDeck settings.json"
+        panel.allowedContentTypes = [.json]
+        if panel.runModal() == .OK, let url = panel.url { try? store.exportJSON().write(to: url, options: .atomic) }
+    }
+
+    private func importSettings() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        let count = store.importJSON(data)
+        let alert = NSAlert()
+        alert.messageText = count == 0 ? "No settings were found in that file" : "Imported \(count) setting\(count == 1 ? "" : "s")"
+        alert.runModal()
     }
 
     private var searchBox: some View {

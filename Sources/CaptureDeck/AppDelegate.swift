@@ -38,6 +38,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !others.isEmpty { editor.open(urls: others) }
     }
 
+    /// Opening CaptureDeck again (from Applications or Spotlight) while it runs: with the menu bar icon hidden this is the way back to Settings.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !store.bool(SettingID.showMenuBarIcon) { settingsWindow.show() }
+        return true
+    }
+
     /// The Dock menu, shown while a window keeps the Dock icon up.
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
