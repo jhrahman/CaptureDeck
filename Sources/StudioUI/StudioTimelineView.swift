@@ -96,6 +96,14 @@ struct StudioTimelineView: View {
             }
         }
         .frame(width: width, height: rulerHeight)
+        .overlay(alignment: .topLeading) {
+            ForEach(Array(document.markers.enumerated()), id: \.offset) { _, time in
+                if time >= view.start, time <= view.end {
+                    Image(systemName: "flag.fill").font(.system(size: 9)).foregroundStyle(Color.orange)
+                        .offset(x: x(time, width) - 3, y: 2).help("A marker you added while recording ([ and ] jump between them)")
+                }
+            }
+        }
     }
 
     // MARK: The video lane

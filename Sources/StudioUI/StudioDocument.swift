@@ -164,6 +164,10 @@ final class StudioDocument: ObservableObject {
             zoomMessage = nil
             pointerTrack = nil
             if let file = recording?.pointer { pointerTrack = await Task.detached { PointerTrack.read(from: file) }.value }
+            // Moments flagged with "zoom here" while recording become zooms, unless the zooms were already edited and saved.
+            if saved?.zoom == nil, let track = pointerTrack, track.marks.contains(where: { $0.kind == .zoom }) {
+                zoomTrack = ZoomTrack.fromMarks(track, scale: zoomScale, sourceDuration: length)
+            }
             setTimeline(saved?.timeline ?? EditTimeline(sourceDuration: length))
             selectedClip = nil
             playhead = 0
@@ -606,6 +610,18 @@ final class StudioDocument: ObservableObject {
             let bars = await Task.detached(priority: .utility) { await Waveform.peaks(of: asset, buckets: 600) }.value
             if !Task.isCancelled { self?.waveform = bars }
         }
+    }
+
+    // MARK: Markers
+
+    /// Moments flagged with the marker hotkey while recording, in seconds of the original.
+    var markers: [Double] { (pointerTrack?.marks ?? []).filter { $0.kind == .marker }.map(\.time).sorted() }
+
+    /// Jumps to the next (or previous) marker.
+    func jumpToMarker(forward: Bool) {
+        let all = markers
+        guard let target = forward ? all.first(where: { $0 > playhead + 0.05 }) : all.last(where: { $0 < playhead - 0.05 }) else { NSSound.beep(); return }
+        seek(toSource: target)
     }
 
     // MARK: Timeline view

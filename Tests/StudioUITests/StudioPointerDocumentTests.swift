@@ -281,3 +281,28 @@ struct StudioTimelineViewModelTests {
         document.close()
     }
 }
+
+@MainActor
+struct StudioLiveMarksDocumentTests {
+    @Test func markersAndZoomHereFlagsFromRecordingShowUpAsFlagsAndZooms() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("studiomarks-\(UUID().uuidString)")
+        let folder = base.appendingPathComponent("out")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let master = base.appendingPathComponent("master.mov")
+        try FileManager.default.copyItem(at: try await Footage.shared.clip(), to: master)
+        let pointerFile = PointerTrack.file(for: master)
+        try PointerTrack(duration: 6, samples: [.init(time: 0, x: 0.5, y: 0.5)], clicks: [],
+                         marks: [.init(time: 1.5, x: 0.4, y: 0.4, kind: .marker), .init(time: 3, x: 0.7, y: 0.3, kind: .zoom), .init(time: 4.5, x: 0.5, y: 0.5, kind: .marker)]).write(to: pointerFile)
+        let document = StudioDocument(store: StudioProjectStore(directory: base.appendingPathComponent("store")))
+        document.load(recording: StudioRecording(files: [master, pointerFile], working: master, pointer: pointerFile, name: "Rec", folder: folder, format: .mp4,
+                                                 gif: GIFOptions(), summary: "", warning: nil, onSaved: { _, _ in }))
+        #expect(await waitUntil { document.isLoaded })
+        #expect(document.markers == [1.5, 4.5])
+        #expect(document.zoomTrack.segments.count == 1 && document.zoomTrack.segments[0].x == 0.7 && document.hasEdits)
+        document.seek(toSource: 0)
+        document.jumpToMarker(forward: true); #expect(abs(document.playhead - 1.5) < 0.1)
+        document.jumpToMarker(forward: true); #expect(abs(document.playhead - 4.5) < 0.1)
+        document.jumpToMarker(forward: false); #expect(abs(document.playhead - 1.5) < 0.1)
+        document.close()
+    }
+}

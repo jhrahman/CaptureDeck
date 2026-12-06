@@ -52,3 +52,15 @@ struct StudioZoomTests {
         #expect(try JSONDecoder().decode(ZoomTrack.self, from: try JSONEncoder().encode(track)) == track)
     }
 }
+
+struct LiveZoomTests {
+    @Test func zoomHereKeyPressesBecomeZoomsAroundThePointerAndMarkersDoNot() {
+        let track = PointerTrack(duration: 20, marks: [.init(time: 5, x: 0.3, y: 0.7, kind: .zoom), .init(time: 8, x: 0.5, y: 0.5, kind: .marker),
+                                                        .init(time: 19, x: 0.9, y: 0.1, kind: .zoom)])
+        let zooms = ZoomTrack.fromMarks(track, scale: 3, sourceDuration: 20)
+        #expect(zooms.segments.count == 2)
+        #expect(zooms.segments[0].span == TimeSpan(4.7, 8) && zooms.segments[0].x == 0.3 && zooms.segments[0].y == 0.7 && zooms.segments[0].scale == 3)
+        #expect(zooms.segments[1].span.end == 20)
+        #expect(ZoomTrack.fromMarks(PointerTrack(), sourceDuration: 10).isEmpty)
+    }
+}

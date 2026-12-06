@@ -102,6 +102,9 @@ enum SettingID {
 
     static let recordHotkey = "hotkey.record.toggle"
     static let recordPauseHotkey = "hotkey.record.pause"
+    static let recordMarkHotkey = "hotkey.record.mark"
+    static let recordZoomHotkey = "hotkey.record.zoom"
+    static let recordSnapshotHotkey = "hotkey.record.snapshot"
     static func recordSourceHotkey(_ source: String) -> String { "hotkey.record.\(source)" }
     static let panelShowsRecord = "panel.showRecordButton"
 
@@ -483,6 +486,15 @@ enum AppSettings {
                   defaultValue: .shortcut(KeyShortcut(keyCode: 0x0F, modifiers: [.control, .shift], keyLabel: "R")), control: .shortcut, order: 0),
             .init(id: SettingID.recordPauseHotkey, section: .hotkeys, group: "Screen recording", title: "Pause / resume recording",
                   defaultValue: .shortcut(KeyShortcut(keyCode: 0x23, modifiers: [.control, .shift], keyLabel: "P")), control: .shortcut, order: 1),
+            .init(id: SettingID.recordMarkHotkey, section: .hotkeys, group: "While recording", title: "Add a marker",
+                  help: "Flags this moment. In Studio the markers show on the timeline so you can jump straight to them. Needs Edit in Studio before saving.",
+                  defaultValue: .shortcut(KeyShortcut(keyCode: 0x2E, modifiers: [.control, .shift], keyLabel: "M")), control: .shortcut, order: 0),
+            .init(id: SettingID.recordZoomHotkey, section: .hotkeys, group: "While recording", title: "Zoom here",
+                  help: "Marks a moment to magnify around the pointer. Studio turns each one into a zoom you can still change or remove.",
+                  defaultValue: .shortcut(KeyShortcut(keyCode: 0x06, modifiers: [.control, .shift], keyLabel: "Z")), control: .shortcut, order: 1),
+            .init(id: SettingID.recordSnapshotHotkey, section: .hotkeys, group: "While recording", title: "Take a screenshot",
+                  help: "A full-screen screenshot without stopping the recording. It goes where your screenshots go.",
+                  defaultValue: .shortcut(KeyShortcut(keyCode: 0x01, modifiers: [.control, .shift], keyLabel: "S")), control: .shortcut, order: 2),
         ]
         defs.append(.init(id: SettingID.recordLastRegionHotkey, section: .hotkeys, group: "Screen recording", title: "Record Last Region",
                           defaultValue: .shortcut(nil), control: .shortcut, order: 9))

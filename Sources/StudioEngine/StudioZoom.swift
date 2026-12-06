@@ -90,4 +90,14 @@ public struct ZoomTrack: Codable, Equatable, Sendable {
         }
         return ZoomTrack(segments: list)
     }
+
+    /// Zooms from the "zoom here" key pressed while recording: a little before the key press (people press it as they begin to look), for a few seconds.
+    public static func fromMarks(_ track: PointerTrack, scale: Double = 2, sourceDuration: Double) -> ZoomTrack {
+        var list: [ZoomSegment] = []
+        for mark in track.marks.filter({ $0.kind == .zoom }).sorted(by: { $0.time < $1.time }) {
+            let start = max(0, mark.time - 0.3), end = min(sourceDuration, mark.time + 3)
+            if end - start >= shortest { list.append(ZoomSegment(span: TimeSpan(start, end), x: mark.x, y: mark.y, scale: scale)) }
+        }
+        return ZoomTrack(segments: list)
+    }
 }

@@ -46,3 +46,25 @@ struct PointerTrackTests {
 }
 
 private final class Clock: @unchecked Sendable { var now = 0.0 }
+
+struct RecordingMarksTests {
+    @Test func marksAreKeptWithTheirMomentAndPlaceAndSkippedWhilePaused() {
+        let clock = MarkClock()
+        let recorder = PointerRecorder(area: { CGRect(x: 0, y: 0, width: 400, height: 200) }, clock: { clock.now })
+        clock.now = 1; recorder.markAt(x: 100, y: 50, kind: .marker)
+        clock.now = 2; recorder.markAt(x: 900, y: -20, kind: .zoom)                     // off the picture: held at the edge
+        recorder.pause(); clock.now = 5; recorder.markAt(x: 10, y: 10, kind: .marker); recorder.resume()
+        let track = recorder.stop(duration: 6)
+        #expect(track.marks.count == 2 && track.marks[0] == .init(time: 1, x: 0.25, y: 0.25, kind: .marker))
+        #expect(track.marks[1].kind == .zoom && track.marks[1].x == 1 && track.marks[1].y == 0)
+    }
+
+    @Test func filesFromBeforeMarksExistedStillLoadAndMarksSurviveAFile() throws {
+        let old = #"{"duration":3,"samples":[[0,0.5,0.5]],"clicks":[]}"#
+        #expect(try JSONDecoder().decode(PointerTrack.self, from: Data(old.utf8)).marks.isEmpty)
+        let track = PointerTrack(duration: 3, samples: [], clicks: [], marks: [.init(time: 1, x: 0.5, y: 0.5, kind: .zoom)])
+        #expect(try JSONDecoder().decode(PointerTrack.self, from: try JSONEncoder().encode(track)) == track)
+    }
+}
+
+private final class MarkClock: @unchecked Sendable { var now = 0.0 }

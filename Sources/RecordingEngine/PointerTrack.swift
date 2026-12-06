@@ -32,13 +32,33 @@ public struct PointerTrack: Codable, Equatable, Sendable {
         }
     }
 
+    /// A moment the person flagged while recording, with a hotkey: a marker to come back to, or "zoom here".
+    public struct Mark: Codable, Equatable, Sendable {
+        public enum Kind: String, Codable, Sendable { case marker, zoom }
+        public var time: Double, x: Double, y: Double
+        public var kind: Kind
+        public init(time: Double, x: Double, y: Double, kind: Kind) { (self.time, self.x, self.y, self.kind) = (time, x, y, kind) }
+    }
+
     public var duration: Double
     /// In time order.
     public var samples: [Sample]
     public var clicks: [Click]
+    public var marks: [Mark]
 
-    public init(duration: Double = 0, samples: [Sample] = [], clicks: [Click] = []) {
-        self.duration = duration; self.samples = samples; self.clicks = clicks
+    public init(duration: Double = 0, samples: [Sample] = [], clicks: [Click] = [], marks: [Mark] = []) {
+        self.duration = duration; self.samples = samples; self.clicks = clicks; self.marks = marks
+    }
+
+    private enum CodingKeys: String, CodingKey { case duration, samples, clicks, marks }
+
+    // Files made before marks existed have none.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        duration = try c.decode(Double.self, forKey: .duration)
+        samples = try c.decode([Sample].self, forKey: .samples)
+        clicks = try c.decode([Click].self, forKey: .clicks)
+        marks = try c.decodeIfPresent([Mark].self, forKey: .marks) ?? []
     }
 
     public var isEmpty: Bool { samples.isEmpty }
@@ -85,6 +105,7 @@ public final class PointerRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var samples: [PointerTrack.Sample] = []
     private var clicks: [PointerTrack.Click] = []
+    private var marks: [PointerTrack.Mark] = []
     private var pausedAt: Double?
     private var pausedTotal = 0.0
     private var origin = 0.0
@@ -115,7 +136,7 @@ public final class PointerRecorder: @unchecked Sendable {
         timer?.cancel()
         timer = nil
         queue.sync {}                                              // a reading already under way finishes first
-        return lock.withLock { PointerTrack(duration: duration, samples: samples, clicks: clicks) }
+        return lock.withLock { PointerTrack(duration: duration, samples: samples, clicks: clicks, marks: marks) }
     }
 
     private func poll() {
@@ -123,6 +144,23 @@ public final class PointerRecorder: @unchecked Sendable {
         let down = NSEvent.pressedMouseButtons != 0
         ingest(x: location.x, y: location.y, clicked: down && !buttonWasDown)
         buttonWasDown = down
+    }
+
+    /// Flags this moment, at the pointer's place. Ignored while paused.
+    public func mark(_ kind: PointerTrack.Mark.Kind) {
+        guard let location = CGEvent(source: nil)?.location else { return }
+        markAt(x: location.x, y: location.y, kind: kind)
+    }
+
+    /// Public so it can be driven without a real mouse.
+    public func markAt(x: Double, y: Double, kind: PointerTrack.Mark.Kind) {
+        let rect = area()
+        guard rect.width > 0, rect.height > 0 else { return }
+        let fx = min(max((x - rect.minX) / rect.width, 0), 1), fy = min(max((y - rect.minY) / rect.height, 0), 1)
+        lock.withLock {
+            guard pausedAt == nil else { return }
+            marks.append(.init(time: max(0, clock() - origin - pausedTotal), x: fx, y: fy, kind: kind))
+        }
     }
 
     /// Adds one reading (global point, origin top left). Public so it can be driven without a real mouse.

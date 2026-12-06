@@ -158,6 +158,8 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
             case "i": document.setTrim(start: document.playhead)
             case "o": document.setTrim(end: document.playhead)
             case "k": document.pause()
+            case "[": document.jumpToMarker(forward: false)
+            case "]": document.jumpToMarker(forward: true)
             case "j": document.shuttle(forward: false)
             case "l": document.shuttle(forward: true)
             default: return false

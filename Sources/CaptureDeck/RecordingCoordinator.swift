@@ -223,6 +223,15 @@ final class RecordingCoordinator {
         return .region(CGRect(x: parts[1], y: parts[2], width: parts[3], height: parts[4]), display: UInt32(parts[0]))
     }
 
+    /// Hotkeys while recording: flag a moment for Studio. Beeps when nothing is recording or the pointer is not being kept for Studio.
+    func mark(_ kind: PointerTrack.Mark.Kind) {
+        guard let recorder, state == .recording, recorder.canMark else { NSSound.beep(); return }
+        recorder.mark(kind)
+        NSSound(named: NSSound.Name("Pop"))?.play()
+    }
+
+    var isRecordingNow: Bool { state == .recording || state == .paused }
+
     func togglePause() {
         guard let recorder else { return }
         if state == .recording {
