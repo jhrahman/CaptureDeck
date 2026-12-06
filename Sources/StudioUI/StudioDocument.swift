@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import Combine
+import EditorEngine
 import RecordingEngine
 import StudioEngine
 
@@ -28,6 +29,8 @@ final class StudioDocument: ObservableObject {
     @Published var exportQuality = StudioQuality.original
     /// Frame rate and width for a GIF. A recording starts with the values chosen in Settings.
     @Published var gifOptions = GIFOptions()
+    /// The background, padding, corners, shadow and window bar around the video; nil shows the video as it is.
+    @Published private(set) var framing: BeautifyStyle?
     /// Set while the edited video is being rebuilt after a timing change.
     @Published private(set) var isUpdating = false
     /// Set when this window holds a fresh recording that is not saved yet.
@@ -68,7 +71,7 @@ final class StudioDocument: ObservableObject {
     // MARK: Loading
 
     var isLoaded: Bool { phase == .ready }
-    var hasEdits: Bool { !timeline.isUnedited || !timeline.splits.isEmpty }
+    var hasEdits: Bool { !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil }
 
     /// Opens a video file. Any edits saved for it before come back.
     func load(url: URL) {
@@ -112,7 +115,9 @@ final class StudioDocument: ObservableObject {
             title = demo ? "Sample clip" : url.deletingPathExtension().lastPathComponent
             undoStack = []; redoStack = []
             publishHistory()
-            setTimeline(demo ? EditTimeline(sourceDuration: length) : (store.load(for: url, duration: length) ?? EditTimeline(sourceDuration: length)))
+            let saved = demo ? nil : store.project(for: url, duration: length)
+            framing = saved?.framing
+            setTimeline(saved?.timeline ?? EditTimeline(sourceDuration: length))
             selectedClip = nil
             playhead = 0
             // Ready means it can play: the window shows "Opening…" until the edited video is built.
@@ -300,6 +305,16 @@ final class StudioDocument: ObservableObject {
     func resetAllEdits() {
         edit { $0 = EditTimeline(sourceDuration: $0.sourceDuration) }
         selectedClip = nil
+        setFraming(nil)
+    }
+
+    /// Changes the background around the video. The picture updates at once; the edits are kept as they are.
+    func setFraming(_ style: BeautifyStyle?) {
+        let style = style.flatMap { $0.isPlain ? nil : $0 }
+        guard style != framing else { return }
+        framing = style
+        scheduleSave()
+        Task { await updatePlayer(resumePlaying: isPlaying) }
     }
 
     // MARK: Player
@@ -310,17 +325,18 @@ final class StudioDocument: ObservableObject {
     private func updatePlayer(resumePlaying: Bool) async -> Bool {
         rebuild?.cancel()
         guard let asset else { return false }
-        let timeline = self.timeline
+        let timeline = self.timeline, framing = self.framing
         let anchor = playhead
         let task = Task { [weak self] () -> Bool in
             self?.isUpdating = true
             defer { self?.isUpdating = false }
             do {
-                let composition = try await StudioComposition.build(asset: asset, timeline: timeline)
+                let playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing)
                 try Task.checkCancellation()
                 guard let self else { return false }
-                let item = AVPlayerItem(asset: composition)
+                let item = AVPlayerItem(asset: playable.composition)
                 item.audioTimePitchAlgorithm = .spectral
+                item.videoComposition = playable.videoComposition
                 self.player.replaceCurrentItem(with: item)
                 if let endObserver = self.endObserver { NotificationCenter.default.removeObserver(endObserver) }
                 self.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
@@ -375,12 +391,12 @@ final class StudioDocument: ObservableObject {
 
     private func scheduleSave() {
         guard !isDemo, !editsForgotten, let url = sourceURL else { return }
-        saver.schedule(timeline, for: url, store: store, after: 0.8)
+        saver.schedule(timeline, framing: framing, for: url, store: store, after: 0.8)
     }
 
     private func persistNow() {
         guard !isDemo, !editsForgotten, let url = sourceURL, isLoaded else { return }
-        saver.flush(timeline, for: url, store: store)
+        saver.flush(timeline, framing: framing, for: url, store: store)
     }
 
     // MARK: Export
@@ -396,11 +412,11 @@ final class StudioDocument: ObservableObject {
 
     func export(to destination: URL) {
         guard let asset, canExport else { return }
-        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL, gif = gifOptions
+        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL, gif = gifOptions, framing = self.framing
         exportState = .working(0)
         exportTask = Task { [weak self] in
             do {
-                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif) { value in
+                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing) { value in
                     Task { @MainActor in if self?.isExporting == true { self?.exportState = .working(value) } }
                 }
                 let bytes = FileSizeText.size(of: destination)
@@ -426,10 +442,10 @@ final class StudioDocument: ObservableObject {
     var estimatedExportBytes: Int64? {
         guard isLoaded, let url = sourceURL else { return nil }
         return StudioExporter.estimatedBytes(sourceBytes: FileSizeText.size(of: url), timeline: timeline, format: exportFormat, quality: exportQuality,
-                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate)
+                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing)
     }
 
-    var estimateIsExact: Bool { timeline.isUnedited }
+    var estimateIsExact: Bool { timeline.isUnedited && framing == nil }
 
     /// The videos opened or saved lately, for the empty window.
     func recentVideos() -> [RecentVideos.Item] { recents.items() }
@@ -478,11 +494,11 @@ final class SaveGate: @unchecked Sendable {
     private let lock = NSLock()
     private var generation = 0
 
-    func schedule(_ timeline: EditTimeline, for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
+    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
         let mine = lock.withLock { generation += 1; return generation }
         queue.asyncAfter(deadline: .now() + delay) { [self] in
             guard lock.withLock({ generation }) == mine else { return }
-            store.save(timeline, for: url)
+            store.save(timeline, framing: framing, for: url)
         }
     }
 
@@ -490,8 +506,8 @@ final class SaveGate: @unchecked Sendable {
     func cancelPending() { lock.withLock { generation += 1 } }
 
     /// Saves now, and cancels anything still waiting.
-    func flush(_ timeline: EditTimeline, for url: URL, store: StudioProjectStore) {
+    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, for url: URL, store: StudioProjectStore) {
         lock.withLock { generation += 1 }
-        queue.sync { store.save(timeline, for: url) }
+        queue.sync { store.save(timeline, framing: framing, for: url) }
     }
 }

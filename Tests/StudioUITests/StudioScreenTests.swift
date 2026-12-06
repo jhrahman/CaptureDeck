@@ -1,4 +1,5 @@
 import AppKit
+import EditorEngine
 import Foundation
 import SwiftUI
 import Testing
@@ -54,6 +55,16 @@ struct StudioScreenTests {
         document.selectedClip = document.timeline.clip(at: 5); document.setSpeed(2)
         document.seek(toSource: 1)
         #expect(variety(try render(document, name: "3-demo-edited")) > 40)
+        document.close()
+    }
+
+    @Test func theBackgroundControlsRender() async throws {
+        let document = StudioDocument()
+        document.loadDemo()
+        #expect(await waitUntil(120) { document.isLoaded })
+        document.setFraming(BeautifyStyle.looks[2].style)
+        #expect(await waitUntil { !document.isUpdating })
+        #expect(variety(try render(document, name: "4-background")) > 40)
         document.close()
     }
 }

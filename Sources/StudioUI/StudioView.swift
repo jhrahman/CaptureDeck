@@ -1,5 +1,7 @@
 import AppKit
+import CoreModels
 import DesignSystem
+import EditorEngine
 import RecordingEngine
 import StudioEngine
 import SwiftUI
@@ -223,6 +225,7 @@ struct StudioInspector: View {
             VStack(alignment: .leading, spacing: 14) {
                 clipSection
                 trimSection
+                backgroundSection
                 exportSection
                 comingSection
             }
@@ -287,6 +290,14 @@ struct StudioInspector: View {
                 Button("Reset all edits") { document.resetAllEdits() }.disabled(!document.hasEdits)
             }
             Text("Or drag the yellow handles on the timeline.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+        }
+    }
+
+    // Background
+
+    private var backgroundSection: some View {
+        card("Background", symbol: "rectangle.inset.filled") {
+            FramingControls(document: document)
         }
     }
 
@@ -365,11 +376,85 @@ struct StudioInspector: View {
     }
 
     private let coming: [(String, String, String)] = [
-        ("Backgrounds and frames", "rectangle.inset.filled", "Gradients, padding, rounded corners and shadow"),
         ("Pointer and clicks", "cursorarrow.click.2", "Restyle the pointer and click effects after recording"),
         ("Auto zoom", "plus.magnifyingglass", "Zooms that follow your clicks and typing"),
         ("Webcam", "web.camera", "A camera bubble you can move and reshape"),
         ("Captions", "captions.bubble", "On-device captions and an SRT file"),
         ("Audio", "waveform", "Add music or voice-over, and set each track's volume"),
     ]
+}
+
+
+/// Looks, spacing, corners, shadow and window bar. Sliders change the picture when let go, so dragging stays smooth.
+private struct FramingControls: View {
+    @ObservedObject var document: StudioDocument
+    @State private var padding = 0.0
+    @State private var corners = 0.0
+
+    private var style: BeautifyStyle { document.framing ?? BeautifyStyle.looks[1].style }
+    private var chosenLook: String? {
+        guard let framing = document.framing else { return "Plain" }
+        return BeautifyStyle.looks.first { $0.style.background == framing.background }?.name
+    }
+    private let ratios: [(String, Double?)] = [("Auto", nil), ("16:9", 16.0 / 9), ("1:1", 1), ("4:3", 4.0 / 3), ("9:16", 9.0 / 16)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                ForEach(BeautifyStyle.looks) { look in
+                    Button { apply(look) } label: { swatch(look) }.buttonStyle(.plain).help(look.name)
+                }
+            }
+            Group {
+                row("Padding", value: $padding, range: 0...200) { change { $0.padding = padding } }
+                row("Corners", value: $corners, range: 0...60) { change { $0.cornerRadius = corners } }
+                Picker("Shadow", selection: Binding(get: { style.shadow }, set: { value in change { $0.shadow = value } })) {
+                    ForEach(BeautifyShadow.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Picker("Window", selection: Binding(get: { style.frame }, set: { value in change { $0.frame = value } })) {
+                    ForEach(BeautifyFrame.allCases, id: \.self) { Text($0.family == .none ? "None" : "\($0.family.rawValue) \($0.title)").tag($0) }
+                }
+                Picker("Shape", selection: Binding(get: { style.aspectRatio }, set: { value in change { $0.aspectRatio = value } })) {
+                    ForEach(ratios, id: \.0) { Text($0.0).tag($0.1) }
+                }
+            }
+            .disabled(document.framing == nil).opacity(document.framing == nil ? 0.5 : 1)
+            Text(document.framing == nil ? "Pick a look to put the video on a background." : "Applies to the whole video, in the preview and the file.")
+                .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+        }
+        .disabled(!document.isLoaded)
+        .onAppear(perform: sync)
+        .onChange(of: document.framing) { _ in sync() }
+    }
+
+    private func sync() { (padding, corners) = (style.padding, style.cornerRadius) }
+
+    private func apply(_ look: BeautifyStyle.Look) {
+        document.setFraming(look.name == "Plain" ? nil : look.style)
+    }
+
+    private func change(_ edit: (inout BeautifyStyle) -> Void) {
+        var next = style
+        edit(&next)
+        document.setFraming(next)
+    }
+
+    private func row(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, commit: @escaping () -> Void) -> some View {
+        HStack {
+            Text(title).font(.system(size: 12)).frame(width: 56, alignment: .leading)
+            Slider(value: value, in: range) { editing in if !editing { commit() } }
+            Text("\(Int(value.wrappedValue))").font(.system(size: 11, design: .monospaced)).frame(width: 28, alignment: .trailing)
+        }
+    }
+
+    private func swatch(_ look: BeautifyStyle.Look) -> some View {
+        let on = chosenLook == look.name
+        return ZStack {
+            RoundedRectangle(cornerRadius: 6).fill(look.swatch.map { LinearGradient(colors: [Color(cgColor: $0.0.cgColor), Color(cgColor: $0.1.cgColor)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+                                                    ?? LinearGradient(colors: [Color(Theme.surface)], startPoint: .top, endPoint: .bottom))
+            if look.swatch == nil { Image(systemName: "nosign").foregroundStyle(Color(Theme.textSecondary)) }
+        }
+        .frame(height: 30)
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Color(Theme.accent) : Color.primary.opacity(0.15), lineWidth: on ? 2 : 1))
+    }
 }

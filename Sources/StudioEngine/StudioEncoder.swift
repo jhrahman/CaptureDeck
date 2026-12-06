@@ -1,4 +1,5 @@
 import AVFoundation
+import EditorEngine
 import Foundation
 import RecordingEngine
 
@@ -22,14 +23,16 @@ final class StudioEncoder: @unchecked Sendable {
         return Int(min(max(Double(width * height) * frameRate * perPixel, 1_000_000), 40_000_000))
     }
 
-    init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, progress: @escaping @Sendable (Double) -> Void) async throws {
+    init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, framing: BeautifyStyle? = nil,
+         progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let videoTrack = try await composition.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
         let audioTracks = try await composition.loadTracks(withMediaType: .audio)
         duration = max(0.001, try await composition.load(.duration).seconds)
         self.progress = progress
 
         reader = try AVAssetReader(asset: composition)
-        let layout = AVMutableVideoComposition(propertiesOf: composition)
+        let framed = try await StudioFraming.videoComposition(for: composition, style: framing)
+        let layout = framed.map { $0.mutableCopy() as! AVMutableVideoComposition } ?? AVMutableVideoComposition(propertiesOf: composition)
         let size = layout.renderSize
         let rate = max(1, Double(try await videoTrack.load(.nominalFrameRate)))
         // A screen recording only stores a frame when something changes, so its average rate can be a few fps while it moves at 60. Read it

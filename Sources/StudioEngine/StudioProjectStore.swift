@@ -1,4 +1,5 @@
 import CryptoKit
+import EditorEngine
 import Foundation
 
 /// What is remembered about an edited video: the edits, never the video itself. Opening the same file again brings the edits back.
@@ -9,6 +10,8 @@ public struct StudioProject: Codable, Equatable, Sendable {
     /// A changed length means the file was replaced, so the saved edits no longer fit it.
     public var sourceDuration: Double
     public var timeline: EditTimeline
+    /// The background and frame around the video; nil when there is none. Missing in projects saved before it existed.
+    public var framing: BeautifyStyle?
 }
 
 public struct StudioProjectStore: Sendable {
@@ -27,23 +30,27 @@ public struct StudioProjectStore: Sendable {
     }
 
     /// The saved edits for `source`, if there are some that still fit a video of this length.
-    public func load(for source: URL, duration: Double) -> EditTimeline? {
+    public func load(for source: URL, duration: Double) -> EditTimeline? { project(for: source, duration: duration)?.timeline }
+
+    /// The saved edits and framing for `source`, if they still fit a video of this length.
+    public func project(for source: URL, duration: Double) -> StudioProject? {
         guard let data = try? Data(contentsOf: url(for: source)),
               let project = try? JSONDecoder().decode(StudioProject.self, from: data),
               project.version <= StudioProject.currentVersion,
               project.sourcePath == source.standardizedFileURL.path,
               abs(project.sourceDuration - duration) < 0.05 else { return nil }
-        return project.timeline
+        return project
     }
 
     /// Throws away the edits kept for `source` (its recording was saved or discarded).
     public func forget(for source: URL) { try? FileManager.default.removeItem(at: url(for: source)) }
 
     /// Saves the edits, or forgets them when there are none. Safe to call from any thread.
-    public func save(_ timeline: EditTimeline, for source: URL) {
+    public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, for source: URL) {
         let file = url(for: source)
-        if timeline.isUnedited && timeline.splits.isEmpty { try? FileManager.default.removeItem(at: file); return }
-        let project = StudioProject(sourcePath: source.standardizedFileURL.path, sourceDuration: timeline.sourceDuration, timeline: timeline)
+        let framing = framing.flatMap { $0.isPlain ? nil : $0 }
+        if timeline.isUnedited && timeline.splits.isEmpty && framing == nil { try? FileManager.default.removeItem(at: file); return }
+        let project = StudioProject(sourcePath: source.standardizedFileURL.path, sourceDuration: timeline.sourceDuration, timeline: timeline, framing: framing)
         guard let data = try? JSONEncoder().encode(project) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)

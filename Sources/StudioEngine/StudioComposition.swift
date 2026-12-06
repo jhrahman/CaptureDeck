@@ -1,4 +1,5 @@
 import AVFoundation
+import EditorEngine
 import Foundation
 
 public enum StudioError: Error, Equatable, LocalizedError {
@@ -17,7 +18,18 @@ public enum StudioError: Error, Equatable, LocalizedError {
 
 /// Builds the edited video: the original's pieces, in order, with the sped-up and slowed-down stretches retimed.
 /// Nothing is copied: the result points into the original file, so building it is quick and uses no extra disk space.
+/// What plays or exports: the edited video, and how its frames are drawn when there is a background around it.
+public struct StudioPlayable: @unchecked Sendable {
+    public let composition: AVMutableComposition
+    public let videoComposition: AVVideoComposition?
+}
+
 public enum StudioComposition {
+    public static func playable(asset: AVAsset, timeline: EditTimeline, framing: BeautifyStyle?) async throws -> StudioPlayable {
+        let composition = try await build(asset: asset, timeline: timeline)
+        return StudioPlayable(composition: composition, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing))
+    }
+
     /// A common clock that divides evenly into 24, 25, 30, 50 and 60 frames per second.
     static let timescale: CMTimeScale = 90_000
 

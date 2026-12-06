@@ -431,3 +431,91 @@ public enum BeautifyRenderer {
         }
     }
 }
+
+/// The parts of a framed picture that never change from one video frame to the next, drawn once: the background, shadow and window bar
+/// with a hole where the video goes, and a soft-edged mask of that hole. A video frame is then only moved and blended onto them.
+public struct BeautifyStage: Sendable {
+    /// Pixels of the finished picture.
+    public let size: CGSize
+    /// Where the video goes, in pixels with the origin at the top left.
+    public let video: CGRect
+    /// Background, shadow and window bar. The video's area is transparent.
+    public let backdrop: CGImage
+    /// White where the video shows (rounded at the window's corners), black elsewhere. Same size as the picture.
+    public let mask: CGImage
+}
+
+extension BeautifyRenderer {
+    /// How many pixels a point of the style is worth for a video this wide: a 2560-pixel recording is a 1280-point screen at 2x.
+    public static func scale(forVideoWidth width: CGFloat) -> CGFloat { max(1, width / 1280) }
+
+    /// The finished size for a video of `video` pixels, even in both directions (video encoders need that).
+    public static func stageSize(forVideo video: CGSize, style: BeautifyStyle) -> CGSize {
+        let size = outputSize(for: video, scale: scale(forVideoWidth: video.width), style: style)
+        return CGSize(width: max(2, Int(size.width) & ~1), height: max(2, Int(size.height) & ~1))
+    }
+
+    public static func stage(forVideo video: CGSize, style: BeautifyStyle) -> BeautifyStage? {
+        let scale = scale(forVideoWidth: video.width)
+        let size = stageSize(forVideo: video, style: style)
+        let w = Int(size.width), h = Int(size.height)
+        guard video.width >= 1, video.height >= 1, w <= 16_384, h <= 16_384 else { return nil }
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info),
+              let maskContext = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        for c in [context, maskContext] {
+            c.interpolationQuality = .high
+            c.translateBy(x: 0, y: CGFloat(h))
+            c.scaleBy(x: 1, y: -1)                         // origin at the top left, like the editor
+        }
+        let canvas = CGRect(x: 0, y: 0, width: w, height: h)
+        drawBackground(style, in: context, rect: canvas)
+
+        let bar = style.frame.barHeight * scale
+        let content = CGSize(width: video.width.rounded(), height: video.height.rounded() + bar)
+        let window = CGRect(x: ((CGFloat(w) - content.width) / 2).rounded(), y: ((CGFloat(h) - content.height) / 2).rounded(),
+                            width: content.width, height: content.height)
+        let radius = min(CGFloat(style.cornerRadius) * scale, min(window.width, window.height) / 2)
+        let path = CGPath(roundedRect: window, cornerWidth: radius, cornerHeight: radius, transform: nil)
+
+        if style.shadow != .off {
+            let k = style.shadow.strength * scale
+            for (offset, blur, alpha) in [(18 * k, 48 * k, 0.42), (2 * k, 6 * k, 0.2)] {
+                context.saveGState()
+                context.setShadow(offset: CGSize(width: 0, height: -offset), blur: blur, color: CGColor(gray: 0, alpha: alpha))
+                context.addPath(path)
+                context.setFillColor(CGColor(gray: 1, alpha: 1))
+                context.fillPath()
+                context.restoreGState()
+            }
+        }
+        // The window's own area is cut out of the shadow (which was drawn under it), then the title bar is drawn in the hole.
+        context.saveGState()
+        context.setBlendMode(.clear)
+        context.addPath(path)
+        context.fillPath()
+        context.restoreGState()
+        if bar > 0 {
+            context.saveGState()
+            context.addPath(path)
+            context.clip()
+            drawTitleBar(style, in: context, rect: CGRect(x: window.minX, y: window.minY, width: window.width, height: bar), scale: scale)
+            context.restoreGState()
+        }
+
+        let picture = CGRect(x: window.minX, y: window.minY + bar, width: video.width.rounded(), height: video.height.rounded())
+        maskContext.setFillColor(gray: 0, alpha: 1)
+        maskContext.fill(canvas)
+        maskContext.saveGState()
+        maskContext.addPath(path)
+        maskContext.clip()
+        maskContext.setFillColor(gray: 1, alpha: 1)
+        maskContext.fill(picture)
+        maskContext.restoreGState()
+
+        guard let backdrop = context.makeImage(), let mask = maskContext.makeImage() else { return nil }
+        return BeautifyStage(size: size, video: picture, backdrop: backdrop, mask: mask)
+    }
+}

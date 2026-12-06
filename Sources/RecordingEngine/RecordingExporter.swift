@@ -123,7 +123,7 @@ public enum RecordingExporter {
     }
 
     /// The same, from any asset, such as an edited composition.
-    public static func gif(_ asset: AVAsset, to destination: URL, options: GIFOptions, range: CMTimeRange? = nil) async throws {
+    public static func gif(_ asset: AVAsset, to destination: URL, options: GIFOptions, range: CMTimeRange? = nil, videoComposition: AVVideoComposition? = nil) async throws {
         let length = try await asset.load(.duration)
         let span = range ?? CMTimeRange(start: .zero, duration: length)
         guard span.duration.seconds <= GIFOptions.maximumDuration else {
@@ -133,6 +133,7 @@ public enum RecordingExporter {
         let count = max(1, Int((span.duration.seconds * Double(rate)).rounded(.down)))
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
+        generator.videoComposition = videoComposition
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         generator.maximumSize = CGSize(width: options.maximumWidth, height: 100_000)

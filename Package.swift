@@ -34,9 +34,9 @@ let package = Package(
         // The tabbed Settings window, generated from the registry.
         .target(name: "SettingsUI", dependencies: ["Settings", "CoreModels", "DesignSystem", "Platform"]),
         // The Studio video editor's engine: edit timeline maths, building the edited video, export. No UI.
-        .target(name: "StudioEngine", dependencies: ["RecordingEngine", "CoreModels"]),
+        .target(name: "StudioEngine", dependencies: ["RecordingEngine", "CoreModels", "EditorEngine"]),
         // The Studio window: stage, timeline and inspector.
-        .target(name: "StudioUI", dependencies: ["StudioEngine", "RecordingEngine", "DesignSystem", "Platform"]),
+        .target(name: "StudioUI", dependencies: ["StudioEngine", "RecordingEngine", "DesignSystem", "Platform", "EditorEngine", "CoreModels"]),
         // Editor document model, image operations, commands (undo/redo). No UI.
         .target(name: "EditorEngine", dependencies: ["CoreModels"]),
         // Editor windows, tabs, canvas, menus (AppKit).
