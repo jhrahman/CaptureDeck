@@ -38,6 +38,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !others.isEmpty { editor.open(urls: others) }
     }
 
+    /// The Dock menu, shown while a window keeps the Dock icon up.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        let studio = NSMenuItem(title: "New Studio Window", action: #selector(newStudioWindow), keyEquivalent: "")
+        studio.target = self
+        menu.addItem(studio)
+        let history = NSMenuItem(title: "Capture History", action: #selector(showHistoryFromDock), keyEquivalent: "")
+        history.target = self
+        menu.addItem(history)
+        return menu
+    }
+
+    @objc private func newStudioWindow() { StudioController.shared.showNewWindow() }
+    @objc private func showHistoryFromDock() { historyWindow.show() }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Composition root. Capture modes are registered here; hotkeys, menu items, panel buttons and
         // their settings are all generated from this list.
@@ -62,6 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator = CaptureCoordinator(modes: modes, lastCapture: lastCapture, store: store)
         cloud = CloudUploadService(store: store)
         coordinator.cloud = cloud
+        StudioController.uploader = .init(isEnabled: { [cloud] in cloud?.isEnabled ?? false },
+                                          upload: { [cloud] url, status in cloud?.upload(file: url, status: { text in Task { @MainActor in status(text) } }) })
         coordinator.textDelivery = TextCaptureDelivery(store: store)
         recording = RecordingCoordinator(store: store, selector: overlay)
         recording.isScreenshotRunning = { [weak coordinator] in coordinator?.isCapturing ?? false }

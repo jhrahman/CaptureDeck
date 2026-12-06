@@ -26,6 +26,8 @@ final class StudioDocument: ObservableObject {
     @Published private(set) var exportState = ExportState.idle
     @Published var exportFormat = ExportFormat.mp4
     @Published var exportQuality = StudioQuality.original
+    /// Frame rate and width for a GIF. A recording starts with the values chosen in Settings.
+    @Published var gifOptions = GIFOptions()
     /// Set while the edited video is being rebuilt after a timing change.
     @Published private(set) var isUpdating = false
     /// Set when this window holds a fresh recording that is not saved yet.
@@ -43,6 +45,7 @@ final class StudioDocument: ObservableObject {
     private var undoStack: [EditTimeline] = []
     private var redoStack: [EditTimeline] = []
     private let store: StudioProjectStore
+    private let recents: RecentVideos
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var rebuild: Task<Bool, Never>?
@@ -53,8 +56,9 @@ final class StudioDocument: ObservableObject {
     private var seeking = false
     private var pendingSeek: Double?
 
-    init(store: StudioProjectStore = StudioProjectStore()) {
+    init(store: StudioProjectStore = StudioProjectStore(), recents: RecentVideos? = nil) {
         self.store = store
+        self.recents = recents ?? RecentVideos(file: store.directory.appendingPathComponent("recent.json"))
         player.actionAtItemEnd = .pause
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] now in
             MainActor.assumeIsolated { self?.tick(now) }
@@ -76,6 +80,7 @@ final class StudioDocument: ObservableObject {
     func load(recording: StudioRecording) {
         self.recording = recording
         exportFormat = recording.format
+        gifOptions = recording.gif
         load(url: recording.working)
     }
 
@@ -113,7 +118,11 @@ final class StudioDocument: ObservableObject {
             // Ready means it can play: the window shows "Opening…" until the edited video is built.
             let playable = await updatePlayer(resumePlaying: false)
             try Task.checkCancellation()
-            if playable { phase = .ready; loadThumbnails(asset) }
+            if playable {
+                phase = .ready
+                loadThumbnails(asset)
+                if !demo, recording == nil { recents.add(url) }          // a recording is remembered once it is saved, not while it is a temporary file
+            }
         } catch is CancellationError {
         } catch {
             if Task.isCancelled { return }
@@ -387,15 +396,16 @@ final class StudioDocument: ObservableObject {
 
     func export(to destination: URL) {
         guard let asset, canExport else { return }
-        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL
+        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL, gif = gifOptions
         exportState = .working(0)
         exportTask = Task { [weak self] in
             do {
-                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality) { value in
+                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif) { value in
                     Task { @MainActor in if self?.isExporting == true { self?.exportState = .working(value) } }
                 }
                 let bytes = FileSizeText.size(of: destination)
                 self?.exportState = .done(destination, bytes)
+                self?.recents.add(destination)
                 self?.recordingWasSaved(destination, bytes: bytes)
             } catch is CancellationError {
                 self?.exportState = .idle
@@ -420,6 +430,10 @@ final class StudioDocument: ObservableObject {
     }
 
     var estimateIsExact: Bool { timeline.isUnedited }
+
+    /// The videos opened or saved lately, for the empty window.
+    func recentVideos() -> [RecentVideos.Item] { recents.items() }
+    func clearRecentVideos() { recents.clear() }
 
     /// Saves a recording into its folder under its own name, without asking where.
     func saveRecording() {

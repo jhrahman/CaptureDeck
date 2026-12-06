@@ -12,11 +12,14 @@ struct StudioView: View {
     var export: () -> Void
     var reveal: (URL) -> Void
     @State private var dropTargeted = false
+    @State private var recentRefresh = 0
+    @AppStorage("studio.tipsDismissed") private var tipsDismissed = false
 
     var body: some View {
         VStack(spacing: 0) {
             topBar
             Divider()
+            if document.isLoaded, !tipsDismissed { tips }
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     stage
@@ -42,6 +45,19 @@ struct StudioView: View {
             return true
         }
         .onAppear { if document.phase == .empty { /* the empty state offers the choices */ } }
+    }
+
+    /// Shown once, until dismissed: the few keys that do most of the work.
+    private var tips: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lightbulb").foregroundStyle(Color(Theme.accent))
+            Text("Drag the yellow handles to trim  ·  **S** splits at the playhead  ·  **Delete** cuts a clip out  ·  **⌘Z** undoes")
+                .font(.system(size: 12)).foregroundStyle(Color(Theme.textSecondary)).lineLimit(1)
+            Spacer()
+            Button("Got it") { tipsDismissed = true }.controlSize(.small)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .background(Color(Theme.surface).opacity(0.6))
     }
 
     // MARK: Top bar
@@ -119,9 +135,36 @@ struct StudioView: View {
                 Button { openFile() } label: { Text("Open Video…").frame(minWidth: 110) }.buttonStyle(.borderedProminent).tint(Color(Theme.accent)).controlSize(.large)
                 Button { document.loadDemo() } label: { Text("Try it with a sample").frame(minWidth: 130) }.controlSize(.large)
             }
+            recentList
             Text("Nothing is uploaded. Your original file is never changed.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
         }
         .padding(30)
+    }
+
+    /// The last few videos, one click to open. Empty when there are none, so it takes no room.
+    @ViewBuilder private var recentList: some View {
+        let recent = Array(document.recentVideos().prefix(5))
+        if !recent.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Recent").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(Theme.textSecondary))
+                    Spacer()
+                    Button("Clear") { document.clearRecentVideos(); recentRefresh += 1 }.buttonStyle(.link).font(.system(size: 11))
+                }
+                ForEach(recent) { item in
+                    Button { document.load(url: item.url) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "film").frame(width: 16)
+                            Text(item.title).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            Text(item.date, style: .relative).font(.system(size: 10)).foregroundStyle(Color(Theme.textSecondary))
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).font(.system(size: 12))
+                }
+            }
+            .frame(maxWidth: 340)
+            .id(recentRefresh)
+        }
     }
 
     private func failure(_ why: String) -> some View {
@@ -171,6 +214,7 @@ struct StudioInspector: View {
     @ObservedObject var document: StudioDocument
     var export: () -> Void
     var reveal: (URL) -> Void
+    @State private var uploadStatus: String?
 
     private let speeds: [Double] = [0.25, 0.5, 1, 1.5, 2, 4, 8]
 
@@ -258,6 +302,14 @@ struct StudioInspector: View {
                     ForEach(StudioQuality.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.labelsHidden()
             } else {
+                HStack {
+                    Picker("Frame rate", selection: $document.gifOptions.frameRate) {
+                        ForEach([8, 10, 12, 15, 20, 25], id: \.self) { Text("\($0) fps").tag($0) }
+                    }
+                    Picker("Width", selection: $document.gifOptions.maximumWidth) {
+                        ForEach([480, 640, 960, 1280, 1920], id: \.self) { Text("\($0) px").tag($0) }
+                    }
+                }
                 Text("GIFs are best for clips under a minute.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
             }
             if let recording = document.recording {
@@ -283,6 +335,12 @@ struct StudioInspector: View {
             case .done(let url, let bytes):
                 Label("Saved, \(FileSizeText.text(bytes))", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 12))
                 HStack { Button("Show in Finder") { reveal(url) }; Button("Done") { document.dismissExportResult() } }
+                if let uploader = StudioController.uploader, uploader.isEnabled() {
+                    HStack {
+                        Button { uploader.upload(url) { uploadStatus = $0 } } label: { Label("Upload", systemImage: "icloud.and.arrow.up") }
+                        if let uploadStatus { Text(uploadStatus).font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)) }
+                    }
+                }
             case .failed(let why):
                 Label(why, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
                 Button("Try again") { document.dismissExportResult() }

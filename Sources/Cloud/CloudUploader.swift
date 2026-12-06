@@ -94,6 +94,20 @@ public enum CloudUploader {
         format.contentType.preferredMIMEType ?? "application/octet-stream"
     }
 
+    /// The type a video or picture file is sent as, from its extension.
+    public static func contentType(forFile url: URL) -> String {
+        UTType(filenameExtension: url.pathExtension.lowercased())?.preferredMIMEType ?? "application/octet-stream"
+    }
+
+    /// Uploads a file as it is, streamed from disk (a video is never read into memory). The name comes from the same template as pictures.
+    public static func upload(file url: URL, settings: CloudSettings, context: NamingContext = NamingContext(kind: "recording"), date: Date = Date(),
+                              transport: any CloudTransport = URLSessionCloudTransport(),
+                              progress: (@Sendable (Double) -> Void)? = nil) async throws -> CloudLink {
+        guard let provider = provider(for: settings, transport: transport) else { throw CloudError.notConfigured("Choose where to upload in Settings > Cloud Upload.") }
+        let name = objectName(template: settings.nameTemplate, date: date, context: context, fileExtension: url.pathExtension.lowercased())
+        return try await provider.upload(.file(url), name: name, contentType: contentType(forFile: url), progress: progress)
+    }
+
     /// Encodes the picture in the chosen format and uploads it. Nothing here touches the main thread.
     public static func upload(_ image: CapturedImage, settings: CloudSettings, saveFormat: ImageFileFormat, saveQuality: Double,
                               context: NamingContext = NamingContext(), date: Date = Date(),

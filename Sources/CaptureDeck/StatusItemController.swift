@@ -22,6 +22,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let showHistory: () -> Void
     private let openSettings: () -> Void
     private let recentMenu = NSMenu()
+    private let recentVideosMenu = NSMenu()
     private var toggleItem: NSMenuItem?
     private var subscription: AnyCancellable?
     private var appearanceObservation: NSKeyValueObservation?
@@ -43,6 +44,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.openSettings = openSettings
         super.init()
         recentMenu.delegate = self
+        recentVideosMenu.delegate = self
         updateIcon()
         // The menu bar turns light or dark with the wallpaper and the system theme; the recording icon has to follow.
         appearanceObservation = statusItem.button?.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -126,6 +128,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let studioOpen = NSMenuItem(title: "Open Video in Studio…", action: #selector(openVideoInStudio), keyEquivalent: "")
         studioOpen.target = self
         menu.addItem(studioOpen)
+        let recentVideos = NSMenuItem(title: "Recent Videos", action: nil, keyEquivalent: "")
+        recentVideos.submenu = recentVideosMenu
+        menu.addItem(recentVideos)
         menu.addItem(.separator())
 
         let toggle = NSMenuItem(title: "Hide Capture Panel", action: #selector(togglePanel), keyEquivalent: "")
@@ -245,6 +250,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu === recentMenu { fillRecent(); return }
+        if menu === recentVideosMenu { fillRecentVideos(); return }
         menu.item(withTag: 77)?.title = editor.hasOpenEditors ? "Show Editor" : "Open Editor"
         toggleItem?.title = panel.isVisible ? "Hide Capture Panel" : "Show Capture Panel"
     }
@@ -270,6 +276,39 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             recentMenu.addItem(item)
         }
     }
+
+    /// The videos last opened or saved in Studio; ones that were moved or deleted are left out.
+    private func fillRecentVideos() {
+        recentVideosMenu.removeAllItems()
+        let videos = StudioController.recentVideos()
+        if videos.isEmpty {
+            let none = NSMenuItem(title: "No videos yet", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            recentVideosMenu.addItem(none)
+            return
+        }
+        let format = RelativeDateTimeFormatter()
+        format.unitsStyle = .short
+        for video in videos {
+            let item = NSMenuItem(title: "\(video.url.deletingPathExtension().lastPathComponent)  ·  \(format.localizedString(for: video.date, relativeTo: Date()))",
+                                  action: #selector(openRecentVideo(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = video.url
+            item.image = NSImage(systemSymbolName: "film", accessibilityDescription: nil)
+            recentVideosMenu.addItem(item)
+        }
+        recentVideosMenu.addItem(.separator())
+        let clear = NSMenuItem(title: "Clear Menu", action: #selector(clearRecentVideos), keyEquivalent: "")
+        clear.target = self
+        recentVideosMenu.addItem(clear)
+    }
+
+    @objc private func openRecentVideo(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        StudioController.shared.show(url: url)
+    }
+
+    @objc private func clearRecentVideos() { StudioController.clearRecentVideos() }
 
     @objc private func openRecent(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID, let entry = history.recent.first(where: { $0.id == id }) else { return }

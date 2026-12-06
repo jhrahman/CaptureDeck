@@ -1,4 +1,5 @@
 import AVFoundation
+import ImageIO
 import Foundation
 import RecordingEngine
 import StudioEngine
@@ -111,6 +112,52 @@ struct StudioRecordingTests {
         let smaller = try #require(s.document.estimatedExportBytes)
         #expect(smaller < half)
         s.document.close()
+    }
+
+    @Test func aSavedRecordingIsRememberedByItsFinalPlaceNotItsTemporaryFile() async throws {
+        let s = try await open()
+        let recents = RecentVideos(file: s.store.directory.appendingPathComponent("recent.json"))
+        #expect(recents.items().isEmpty)                                          // while it is a temporary file it is not listed
+        s.document.saveRecording()
+        #expect(await waitUntil { s.saved.url != nil })
+        #expect(recents.items().map(\.path) == [s.saved.url!.standardizedFileURL.path])
+    }
+
+    @Test func openingAVideoRemembersItAndTheDemoIsNeverListed() async throws {
+        let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studioui-recent-\(UUID().uuidString)"))
+        let document = StudioDocument(store: store)
+        document.loadDemo()
+        #expect(await waitUntil { document.isLoaded })
+        #expect(document.recentVideos().isEmpty)
+        let clip = try await Footage.shared.clip()
+        document.load(url: clip)
+        #expect(await waitUntil { document.recentVideos().count == 1 })
+        #expect(document.recentVideos().first?.path == clip.standardizedFileURL.path)
+        document.clearRecentVideos()
+        #expect(document.recentVideos().isEmpty)
+        document.close()
+    }
+
+    @Test func theGIFFrameRateAndWidthChosenInStudioAreUsed() async throws {
+        let document = try await openDocument()
+        document.setTrim(start: 0, end: 2)
+        document.exportFormat = .gif
+        var frames: [Int: Int] = [:]
+        var width = 0
+        for fps in [8, 20] {
+            document.gifOptions = GIFOptions(frameRate: fps, maximumWidth: 480)
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent("studio-gif-\(UUID().uuidString).gif")
+            defer { try? FileManager.default.removeItem(at: out) }
+            document.export(to: out)
+            #expect(await waitUntil { if case .done = document.exportState { true } else { false } })
+            let source = try #require(CGImageSourceCreateWithURL(out as CFURL, nil))
+            frames[fps] = CGImageSourceGetCount(source)
+            width = (CGImageSourceCreateImageAtIndex(source, 0, nil)?.width) ?? 0
+            document.dismissExportResult()
+        }
+        #expect(abs((frames[8] ?? 0) - 16) <= 2 && abs((frames[20] ?? 0) - 40) <= 3, "frames at 8 and 20 fps: \(frames)")
+        #expect(width == 480)
+        document.close()
     }
 
     @Test func anOrdinaryVideoIsNotARecordingAndSaveDoesNothing() async throws {

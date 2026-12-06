@@ -28,6 +28,33 @@ final class CloudUploadService {
         return NamingContext(app: info[kCGWindowOwnerName as String] as? String, window: info[kCGWindowName as String] as? String, kind: kind)
     }
 
+    /// Uploads a video or other file as it is, then reports like a picture upload does.
+    func upload(file url: URL, status: ((String) -> Void)? = nil) {
+        guard isEnabled else { UploadToast.show("Choose where to upload in Settings > Cloud Upload.", failed: true); return }
+        let settings = self.settings.withSavedSecrets()
+        let copy = copiesLink
+        let name = CloudDestination(rawValue: store.string(CloudSettingKey.destination))?.title ?? "the cloud"
+        status?("Uploading…")
+        UploadToast.show("Uploading to \(name)…", symbol: "icloud.and.arrow.up", persistent: true)
+        Task {
+            do {
+                let link = try await CloudUploader.upload(file: url, settings: settings)
+                if copy {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(link.url.absoluteString, forType: .string)
+                }
+                status?(copy ? "Link copied" : "Uploaded")
+                UploadToast.show(copy ? "Uploaded. Link copied." : "Uploaded.", url: link.url)
+            } catch let error as CloudError {
+                status?("Upload failed")
+                UploadToast.show(error.message, failed: true)
+            } catch {
+                status?("Upload failed")
+                UploadToast.show("The upload failed.", failed: true)
+            }
+        }
+    }
+
     /// Uploads, copies the link if asked, and shows the result. `status` also gets short progress text ("Uploading…", "Link copied").
     func upload(_ image: CapturedImage, context: NamingContext = NamingContext(), status: ((String) -> Void)? = nil) {
         guard isEnabled else { UploadToast.show("Choose where to upload in Settings > Cloud Upload.", failed: true); return }

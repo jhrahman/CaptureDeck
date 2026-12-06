@@ -56,6 +56,23 @@ struct CloudUploaderTests {
         }
     }
 
+    @Test func aVideoFileIsSentAsItIsWithItsOwnTypeAndName() async throws {
+        let video = FileManager.default.temporaryDirectory.appendingPathComponent("upload-\(UUID().uuidString).mp4")
+        let bytes = Data((0..<5000).map { UInt8(truncatingIfNeeded: $0) })
+        try bytes.write(to: video)
+        defer { try? FileManager.default.removeItem(at: video) }
+        let fake = FakeTransport()
+        let settings = CloudSettings(destination: .s3, nameTemplate: "{yyyy}/{kind}-{random}", s3: s3)
+        let link = try await CloudUploader.upload(file: video, settings: settings, context: NamingContext(kind: "recording", random: { "abcd1234" }), date: fixedDate, transport: fake)
+        let call = try #require(fake.calls.first)
+        #expect(call.request.value(forHTTPHeaderField: "Content-Type") == "video/mp4")
+        #expect(bodyData(call.body) == bytes)
+        #expect(link.url.path == "/b/2026/recording-abcd1234.mp4")
+        for (name, type) in [("a.mov", "video/quicktime"), ("a.GIF", "image/gif"), ("a.unknownext", "application/octet-stream")] {
+            #expect(CloudUploader.contentType(forFile: URL(fileURLWithPath: "/tmp/\(name)")) == type)
+        }
+    }
+
     @Test func uploadingWithNoDestinationExplainsWhy() async {
         await #expect(throws: CloudError.notConfigured("Choose where to upload in Settings > Cloud Upload.")) {
             _ = try await CloudUploader.upload(image(), settings: CloudSettings(), saveFormat: .png, saveQuality: 1, transport: FakeTransport())

@@ -17,6 +17,18 @@ public final class StudioController: NSObject {
 
     public var hasOpenWindows: Bool { !windows.isEmpty }
 
+    /// How Studio sends a saved video to the cloud. The app sets it; Studio itself knows nothing about services.
+    public struct Uploader {
+        public var isEnabled: () -> Bool
+        public var upload: (URL, @escaping @MainActor (String) -> Void) -> Void
+        public init(isEnabled: @escaping () -> Bool, upload: @escaping (URL, @escaping @MainActor (String) -> Void) -> Void) { (self.isEnabled, self.upload) = (isEnabled, upload) }
+    }
+    public static var uploader: Uploader?
+
+    /// The videos opened or saved in Studio lately (newest first), for menus. Reading the list is one small file.
+    public static func recentVideos() -> [(url: URL, date: Date)] { RecentVideos(file: StudioProjectStore.standardDirectory.appendingPathComponent("recent.json")).items().map { ($0.url, $0.date) } }
+    public static func clearRecentVideos() { RecentVideos(file: StudioProjectStore.standardDirectory.appendingPathComponent("recent.json")).clear() }
+
     public static func canOpen(_ url: URL) -> Bool { videoExtensions.contains(url.pathExtension.lowercased()) }
 
     /// Opens a Studio window. With a file it opens that video; without one it shows the empty workspace, where a video can be dropped or the sample tried.
@@ -26,6 +38,21 @@ public final class StudioController: NSObject {
         let target = windows.first { $0.document.phase == .empty } ?? makeWindow()
         if let url { target.document.load(url: url) }
         target.bringToFront()
+    }
+
+    /// Always opens a new, empty window (the Dock menu), even when one is already open.
+    public func showNewWindow() {
+        let target = windows.first { $0.document.phase == .empty } ?? makeWindow()
+        target.bringToFront()
+    }
+
+    /// Opens the video file copied to the clipboard (in Finder), if there is one. True when it did.
+    @discardableResult
+    public func showFromPasteboard(_ pasteboard: NSPasteboard = .general) -> Bool {
+        let urls = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        let videos = urls.filter(Self.canOpen)
+        for url in videos { show(url: url) }
+        return !videos.isEmpty
     }
 
     /// Opens a fresh recording in its own window. Studio keeps its files until the recording is saved, discarded or kept for later.
@@ -109,6 +136,7 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
             case "z": document.undo()
             case "e": export()
             case "o": openFile()
+            case "v": return StudioController.shared.showFromPasteboard()          // a video copied in Finder
             default: return false
             }
             return true
