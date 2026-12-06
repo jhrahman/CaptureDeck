@@ -219,7 +219,7 @@ enum AppSettings {
             row(SettingID.recMixAudio, audio, "Combine the Mac's sound and microphone into one track", .bool(true), .toggle, 5,
                 help: "Many players play only the first track. Turn off to keep two tracks for editing."),
 
-            row(SettingID.recCursor, pointer, "Record the mouse pointer", .bool(true), .toggle, 0, help: "Takes effect from the next recording."),
+            row(SettingID.recCursor, pointer, "Record the mouse pointer", .bool(true), .toggle, 0, help: "With \"Edit in Studio before saving\" on, the pointer is kept apart from the picture so you can resize, hide or add click effects in Studio. Takes effect from the next recording."),
             row(SettingID.recHalo, pointer, "Show a circle around the pointer", .bool(false), .toggle, 1,
                 help: "Helps viewers follow the mouse. For window recordings, turn on a highlight before you start."),
             row(SettingID.recHaloColor, pointer, "Circle color", .string("#FFD60A59"), .color, 2,
