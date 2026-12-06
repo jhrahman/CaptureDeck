@@ -298,9 +298,6 @@ enum AppSettings {
             .init(id: K.driveAnyone, section: .cloud, group: "Google Drive", title: "Anyone with the link can view",
                   help: "Off keeps every upload private to you.",
                   defaultValue: .bool(false), control: .toggle, order: 1),
-            .init(id: K.driveClientID, section: .cloud, group: "Google Drive", title: "Your own Google client ID (optional)",
-                  help: "Only if you want to sign in through your own Google Cloud project. It ends in .apps.googleusercontent.com.",
-                  defaultValue: .string(""), control: .text(placeholder: "123-abc.apps.googleusercontent.com"), order: 2),
             .init(id: "cloud.credentials", section: .cloud, group: "Keys and sign-in", title: "Keys and sign-in",
                   defaultValue: .bool(false), control: .custom("cloudCredentials"), order: 0),
         ]

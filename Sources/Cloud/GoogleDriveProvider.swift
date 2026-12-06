@@ -72,12 +72,12 @@ public actor DriveSession {
     func token(clientID: String, transport: any CloudTransport, now: Date = Date(), forceRefresh: Bool = false) async throws -> String {
         if !forceRefresh, let accessToken, now < expiry { return accessToken }
         if let refreshing { return try await refreshing.value }
-        guard let refresh = Keychain.read(refreshAccount) else { throw CloudError.notConfigured("Sign in to Google Drive in Settings > Cloud Upload.") }
+        guard let refresh = Keychain.read(refreshAccount) else { throw CloudError.notConfigured("Connect Google Drive in Settings > Cloud Upload.") }
         let started = generation
         let task = Task<String, Error> {
             let (data, response) = try await transport.send(GoogleAuth.refreshRequest(refreshToken: refresh, clientID: clientID), body: nil, progress: nil)
             if response.statusCode == 400 || response.statusCode == 401 {
-                throw CloudError.notConfigured("Google sign-in expired. Sign in again in Settings > Cloud Upload.")
+                throw CloudError.notConfigured("Google Drive access expired. Connect again in Settings > Cloud Upload.")
             }
             guard (200..<300).contains(response.statusCode) else { throw CloudError.rejected("Google answered HTTP \(response.statusCode).") }
             return try GoogleAuth.parseTokens(data).access
@@ -108,7 +108,7 @@ public struct GoogleDriveProvider: CloudProvider {
 
     public func upload(_ payload: UploadPayload, name: String, contentType: String, progress: (@Sendable (Double) -> Void)?) async throws -> CloudLink {
         guard let clientID = GoogleAuth.clientID(override: options.clientIDOverride) else {
-            throw CloudError.notConfigured("Google Drive needs a client ID. Add one in Settings > Cloud Upload.")
+            throw CloudError.notConfigured("Google Drive is not available in this build.")
         }
         let generation = await session.currentGeneration()
         let fileName = String(name.split(separator: "/").last ?? Substring(name))

@@ -495,7 +495,7 @@ Only a standard web request goes to GitHub: no information about you is sent. Be
 Send a picture to your own storage and copy the link. Choose where in **Settings → Cloud Upload**: **S3-compatible storage** (Amazon S3, Cloudflare R2, MinIO and others) or **Google Drive**.
 
 1. **S3:** enter the endpoint, bucket and (if needed) region, then save your access key and secret key. They are kept in your Keychain. Press **Test connection**, which writes and removes a tiny file, to check everything is right.
-2. **Google Drive:** press **Sign in with Google**. CaptureDeck can only see files it creates itself, in a folder you name. This needs a Google client ID: if the button says one is needed, paste yours in the Drive section of the same page.
+2. **Google Drive:** press **Connect Google Drive** and sign in. CaptureDeck can only see files it creates itself, in a folder you name. **Disconnect** removes the saved sign-in from your Mac.
 3. Press **Upload** on the capture preview, in the editor's **Share** menu (**Upload to…**), or in the history menu. The link is copied, and clicking the message opens it.
 
 The file name is a template, such as `{yyyy}/{MM}/{dd}/{app}-{random}` (a `/` makes folders), and you can upload in a different format from the one you save in. If a name could repeat, a random part is added, so an upload never replaces an earlier file. Automatic upload after every capture is available and **off** by default.

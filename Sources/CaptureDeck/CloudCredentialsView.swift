@@ -39,10 +39,13 @@ struct CloudCredentialsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Google Drive").font(.headline)
                 if let who = signedInAs {
-                    Label("Signed in as \(who)", systemImage: "person.crop.circle.badge.checkmark").font(.callout)
-                    Button("Sign out") { Task { await DriveSession.shared.signOut(); signedInAs = nil; message = nil } }
+                    Label("Connected as \(who)", systemImage: "person.crop.circle.badge.checkmark").font(.callout)
+                    Button("Disconnect") { Task { await DriveSession.shared.signOut(); signedInAs = nil; message = nil } }
                 } else {
-                    Button(signingIn ? "Waiting for Google…" : "Sign in with Google") { signIn() }.disabled(signingIn)
+                    Button(signingIn ? "Waiting for Google…" : "Connect Google Drive") { signIn() }.disabled(signingIn || !GoogleAuth.isAvailable)
+                    if !GoogleAuth.isAvailable {
+                        Text("Google Drive is not available in this build.").font(.caption).foregroundStyle(.secondary)
+                    }
                     Text("CaptureDeck only sees files it creates itself (the drive.file permission).").font(.caption).foregroundStyle(.secondary)
                 }
             }

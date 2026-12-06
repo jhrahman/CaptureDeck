@@ -8,10 +8,13 @@ public enum GoogleAuth {
     static let authorizeURL = "https://accounts.google.com/o/oauth2/v2/auth"
     static let tokenURL = URL(string: "https://oauth2.googleapis.com/token")!
 
-    /// The client ID this build signs in with: the user's own if they set one, else the one built into the app.
+    /// True when this build can sign in to Google: an ID is built in (or set by a fork through the hidden `cloud.drive.clientID` default).
+    public static var isAvailable: Bool { clientID(override: UserDefaults.standard.string(forKey: "cloud.drive.clientID") ?? "") != nil }
+
+    /// The client ID this build signs in with: the one built into the app. A fork can override it with the hidden `cloud.drive.clientID` default; there is no setting for it.
     public static func clientID(override: String) -> String? {
         let trimmed = override.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { return trimmed }
+        if trimmed.hasSuffix(".apps.googleusercontent.com") { return trimmed }
         let builtIn = (Bundle.main.object(forInfoDictionaryKey: "CaptureDeckGoogleClientID") as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let builtIn, !builtIn.isEmpty, builtIn.hasSuffix(".apps.googleusercontent.com") else { return nil }
         return builtIn

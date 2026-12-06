@@ -9,7 +9,7 @@ public enum GoogleSignIn {
 
     public static func run(clientIDOverride: String, transport: any CloudTransport = URLSessionCloudTransport()) async throws {
         guard let clientID = GoogleAuth.clientID(override: clientIDOverride) else {
-            throw CloudError.notConfigured("Google Drive needs a client ID. Paste one in Settings > Cloud Upload.")
+            throw CloudError.notConfigured("Google Drive is not available in this build.")
         }
         let pkce = GoogleAuth.makePKCE()
         let state = UUID().uuidString

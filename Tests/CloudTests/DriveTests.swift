@@ -15,6 +15,12 @@ struct GoogleAuthTests {
         #expect(a.verifier.count >= 43 && a.verifier.allSatisfy { $0.isLetter || $0.isNumber || "-_".contains($0) })
     }
 
+    @Test func onlyAWellFormedIDCountsAndThereIsNoneBuiltInUnderTest() {
+        #expect(GoogleAuth.clientID(override: "") == nil)               // the test bundle has no built-in ID
+        #expect(GoogleAuth.clientID(override: "not-an-id") == nil)
+        #expect(GoogleAuth.clientID(override: " 1-a.apps.googleusercontent.com ") == "1-a.apps.googleusercontent.com")
+    }
+
     @Test func theRedirectIsTheReversedClientID() {
         let id = "123-abc.apps.googleusercontent.com"
         #expect(GoogleAuth.redirectScheme(clientID: id) == "com.googleusercontent.apps.123-abc")
@@ -161,12 +167,12 @@ struct GoogleDriveProviderTests {
         #expect(!FileManager.default.fileExists(atPath: temp.path))   // removed after the upload
     }
 
-    @Test func withoutAClientIDOrSignInItSaysWhatToDo() async {
+    @Test func withoutABuiltInIDOrSignInItSaysWhatToDo() async {
         let session = DriveSession(refreshAccount: "test-none-\(UUID().uuidString)", emailAccount: "test-none-e-\(UUID().uuidString)")
-        await #expect(throws: CloudError.notConfigured("Google Drive needs a client ID. Add one in Settings > Cloud Upload.")) {
+        await #expect(throws: CloudError.notConfigured("Google Drive is not available in this build.")) {
             _ = try await make(session, FakeTransport(), DriveOptions()).upload(.data(Data()), name: "a.png", contentType: "image/png", progress: nil)
         }
-        await #expect(throws: CloudError.notConfigured("Sign in to Google Drive in Settings > Cloud Upload.")) {
+        await #expect(throws: CloudError.notConfigured("Connect Google Drive in Settings > Cloud Upload.")) {
             _ = try await make(session, FakeTransport()).upload(.data(Data()), name: "a.png", contentType: "image/png", progress: nil)
         }
     }

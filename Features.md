@@ -300,7 +300,7 @@ Send a screenshot to your own storage and get a link on the clipboard. Nothing i
 | **File names** | A template such as `{yyyy}/{MM}/{dd}/{app}-{random}`. `{date} {time} {timestamp} {unix} {app} {window} {kind} {random} {uuid}` and more. A `/` makes folders. A random part is added when a name could repeat, so an upload never replaces an earlier file |
 | **Format** | The same as saving, or choose PNG, JPEG, HEIC, AVIF or TIFF with a quality, just for uploads |
 | **S3 details** | Endpoint, region, bucket, an optional public address, an optional **public-read** setting, and **Test connection**. Keys are kept in the Keychain |
-| **Google Drive** | Sign in with Google. CaptureDeck only sees files it creates itself, and puts them in a folder you name. Links are private unless you choose "anyone with the link". Needs a Google client ID (built in once one is registered for the app, or paste your own in Settings) |
+| **Google Drive** | Connect your Google account with one click. CaptureDeck only sees files it creates itself, and puts them in a folder you name. Links are private unless you choose "anyone with the link" |
 | **Large files** | A file is sent from disk in pieces, so a long recording does not fill memory |
 
 ---
