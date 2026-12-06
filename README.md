@@ -45,12 +45,12 @@ CaptureDeck began as a way to avoid opening a second app every time a screenshot
 ## Demo
 
 <p align="center">
-  <a href="https://jhrahman.github.io/CaptureDeck/tvc/">
+  <a href="https://jhrahman.github.io/CaptureDeck/">
     <img src="docs/tvc/poster.jpg" alt="Play the CaptureDeck film: Capture more. Explain better." width="860">
   </a>
 </p>
 <p align="center"><b>Capture more. Explain better.</b><br>
-<a href="https://jhrahman.github.io/CaptureDeck/tvc/">Watch the 3-minute film</a> &nbsp;·&nbsp; <a href="docs/tvc/capturedeck-tvc.mp4">Download MP4 (28 MB)</a><br>
+<a href="https://jhrahman.github.io/CaptureDeck/">Watch the 3-minute film</a> &nbsp;·&nbsp; <a href="docs/tvc/capturedeck-tvc.mp4">Download MP4 (28 MB)</a><br>
 <sub>Everything shown is the real app, running on sample data.</sub></p>
 
 <p align="center"><a href="Features.md"><b>Browse every feature, with screenshots</b></a></p>

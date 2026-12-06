@@ -35,21 +35,21 @@ public enum StudioFraming {
     }
 
     /// True when frames must be drawn on (so the original file cannot simply be copied).
-    public static func changesFrames(framing: BeautifyStyle?, pointer: PointerSetup?, zoom: ZoomTrack? = nil, webcam: WebcamSetup? = nil) -> Bool {
-        !(framing?.isPlain ?? true) || (pointer?.draws ?? false) || !(zoom?.isEmpty ?? true) || (webcam?.draws ?? false)
+    public static func changesFrames(framing: BeautifyStyle?, pointer: PointerSetup?, zoom: ZoomTrack? = nil, webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = []) -> Bool {
+        !(framing?.isPlain ?? true) || (pointer?.draws ?? false) || !(zoom?.isEmpty ?? true) || (webcam?.draws ?? false) || !annotations.isEmpty
     }
 
     /// A video composition that draws the background and pointer onto the frames of `composition`; nil when there is nothing to draw.
     /// `mapping` turns the edited video's time into the original's, which is the time the pointer was recorded in.
     /// Drawing the static layers is quick but not free, so call this off the main thread.
     public static func videoComposition(for composition: AVAsset, style: BeautifyStyle?, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil,
-                                        webcam: WebcamSetup? = nil, mapping: TimelineMapping? = nil) async throws -> AVVideoComposition? {
+                                        webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], mapping: TimelineMapping? = nil) async throws -> AVVideoComposition? {
         let framed = !(style?.isPlain ?? true)
         let pointer = pointer.flatMap { $0.draws ? $0 : nil }
         let zoom = zoom.flatMap { $0.isEmpty ? nil : $0 }
         let tracks = try await composition.loadTracks(withMediaType: .video)
         let camera = (webcam?.draws ?? false) && tracks.count > 1 ? tracks[1] : nil
-        guard framed || pointer != nil || zoom != nil || camera != nil else { return nil }
+        guard framed || pointer != nil || zoom != nil || camera != nil || !annotations.isEmpty else { return nil }
         guard let track = tracks.first else { throw StudioError.noVideo }
         let natural = try await track.load(.naturalSize)
         let transform = try await track.load(.preferredTransform)
@@ -68,6 +68,7 @@ public enum StudioFraming {
         layout.renderSize = size
         let mapping = mapping ?? TimelineMapping(timeline: EditTimeline(sourceDuration: duration.seconds))
         let scene = StudioFrameScene(size: size, stage: stage, natural: natural, transform: transform, shown: shown, mapping: mapping, zoom: zoom)
+        if !annotations.isEmpty { scene.annotations = StudioAnnotationScene(annotations, video: scene.picture.size) }
         if let pointer { scene.pointer = StudioPointerScene(setup: pointer, picture: scene.picture, canvas: size) }
         if let camera, let webcam {
             scene.webcam = StudioWebcamScene(style: webcam.style, picture: scene.picture, canvas: size, camera: try await camera.load(.naturalSize))
@@ -236,6 +237,7 @@ final class StudioFrameScene: @unchecked Sendable {
     let zoom: ZoomTrack?
     var pointer: StudioPointerScene?
     var webcam: StudioWebcamScene?
+    var annotations: StudioAnnotationScene?
 
     init(size: CGSize, stage: BeautifyStage?, natural: CGSize, transform: CGAffineTransform, shown: CGRect, mapping: TimelineMapping, zoom: ZoomTrack?) {
         self.size = size
@@ -310,7 +312,9 @@ final class StudioFrameCompositor: NSObject, AVVideoCompositing, @unchecked Send
         let scene = instruction.scene
         let seconds = scene.mapping.sourceTime(forEdited: request.compositionTime.seconds)
         let view = scene.view(atSource: seconds)
-        let frame = CIImage(cvPixelBuffer: source).transformed(by: scene.upright.concatenating(scene.zoomTransform(view)).concatenating(scene.slide))
+        var upright = CIImage(cvPixelBuffer: source).transformed(by: scene.upright)
+        if let annotations = scene.annotations { upright = annotations.draw(on: upright, atSource: seconds) }        // drawn on the picture, so they zoom with it
+        let frame = upright.transformed(by: scene.zoomTransform(view).concatenating(scene.slide))
         let bounds = CGRect(origin: .zero, size: scene.size)
         var picture = frame
         if let backdrop = scene.backdrop, let mask = scene.mask {

@@ -113,3 +113,31 @@ struct StudioWebcamDocumentTests {
         #expect(document.webcamStyle == WebcamStyle())
     }
 }
+
+@MainActor
+struct StudioAnnotationDocumentTests {
+    @Test func labelsAreAddedEditedRemovedKeptWithTheVideoAndShownInThePreview() async throws {
+        let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studionotes-\(UUID().uuidString)"))
+        let document = try await openDocument(store: store)
+        document.seek(toSource: 1)
+        document.addAnnotation(.text)
+        document.addAnnotation(.box)
+        #expect(document.annotations.count == 2 && document.hasEdits && !document.estimateIsExact)
+        #expect(document.annotations[0].span == TimeSpan(1, 4))
+        var edited = document.annotations[0]
+        edited.text = "Look"; edited.x = 0.3
+        document.updateAnnotation(edited)
+        #expect(document.annotations[0].text == "Look")
+        #expect(await waitUntil { document.player.currentItem?.videoComposition != nil && !document.isUpdating })
+
+        document.close()
+        let again = StudioDocument(store: store)
+        again.load(url: try #require(document.sourceURL))
+        #expect(await waitUntil { again.isLoaded })
+        #expect(again.annotations == document.annotations)
+        again.removeAnnotation(again.annotations[1].id)
+        #expect(again.annotations.count == 1)
+        again.resetAllEdits()
+        #expect(again.annotations.isEmpty && !again.hasEdits)
+    }
+}

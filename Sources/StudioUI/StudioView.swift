@@ -229,6 +229,7 @@ struct StudioInspector: View {
                 if document.pointerTrack != nil { pointerSection }
                 if document.hasWebcam { webcamSection }
                 zoomSection
+                labelsSection
                 exportSection
                 comingSection
             }
@@ -338,6 +339,21 @@ struct StudioInspector: View {
             }.pickerStyle(.segmented)
             Toggle("Mirror", isOn: Binding(get: { document.webcamStyle.mirrored }, set: { value in change { $0.mirrored = value }() }))
             Text("The camera was recorded as its own video, so it follows your cuts and speed changes.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+        }
+        .disabled(!document.isLoaded)
+    }
+
+    // Labels
+
+    private var labelsSection: some View {
+        card("Labels and boxes", symbol: "text.bubble") {
+            HStack {
+                Button { document.addAnnotation(.text) } label: { Label("Add text", systemImage: "textformat") }
+                Button { document.addAnnotation(.box) } label: { Label("Add box", systemImage: "rectangle.dashed") }
+            }.help("Shows for three seconds from the playhead")
+            ForEach(document.annotations) { item in AnnotationRow(document: document, item: item) }
+            Text(document.annotations.isEmpty ? "Point out what matters: a label or a box that shows for a while." : "They zoom with the picture and follow your cuts.")
+                .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
         }
         .disabled(!document.isLoaded)
     }
@@ -527,5 +543,59 @@ private struct FramingControls: View {
         }
         .frame(height: 30)
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Color(Theme.accent) : Color.primary.opacity(0.15), lineWidth: on ? 2 : 1))
+    }
+}
+
+
+private struct AnnotationRow: View {
+    @ObservedObject var document: StudioDocument
+    let item: StudioAnnotation
+    @State private var x = 0.0
+    @State private var y = 0.0
+    @State private var size = 0.0
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: item.kind == .text ? "textformat" : "rectangle.dashed").frame(width: 16)
+                if item.kind == .text {
+                    TextField("Text", text: $text).textFieldStyle(.roundedBorder).onSubmit { save { $0.text = text } }
+                } else {
+                    Text("Box").font(.system(size: 12, weight: .medium))
+                }
+                Spacer()
+                Button { document.removeAnnotation(item.id) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
+                    .foregroundStyle(Color(Theme.textSecondary)).help("Remove")
+            }
+            HStack(spacing: 6) {
+                Button("\(Timecode.precise(item.span.start))") { document.seek(toSource: item.span.start) }.buttonStyle(.link).font(.system(size: 11, design: .monospaced))
+                Text("to").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+                Button("\(Timecode.precise(item.span.end))") { document.seek(toSource: item.span.end) }.buttonStyle(.link).font(.system(size: 11, design: .monospaced))
+                Spacer()
+                Button("Start here") { save { $0.span = TimeSpan(min(document.playhead, $0.span.end - 0.5), $0.span.end) } }.font(.system(size: 11))
+                Button("End here") { save { $0.span = TimeSpan($0.span.start, max(document.playhead, $0.span.start + 0.5)) } }.font(.system(size: 11))
+            }
+            slider("Across", $x, 0...1) { $0.x = x }
+            slider("Down", $y, 0...1) { $0.y = y }
+            slider("Size", $size, item.kind == .text ? 0.02...0.15 : 0.05...0.8) { $0.size = size }
+        }
+        .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
+        .onAppear { (x, y, size, text) = (item.x, item.y, item.size, item.text) }
+        .onChange(of: item) { new in (x, y, size, text) = (new.x, new.y, new.size, new.text) }
+    }
+
+    private func save(_ edit: (inout StudioAnnotation) -> Void) {
+        var next = item
+        edit(&next)
+        next.x = min(max(next.x, 0), 1); next.y = min(max(next.y, 0), 1)
+        document.updateAnnotation(next)
+    }
+
+    private func slider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, commit: @escaping (inout StudioAnnotation) -> Void) -> some View {
+        HStack {
+            Text(title).font(.system(size: 11)).frame(width: 46, alignment: .leading)
+            Slider(value: value, in: range) { editing in if !editing { save(commit) } }
+        }
     }
 }

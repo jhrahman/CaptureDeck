@@ -1,0 +1,103 @@
+import AppKit
+import CoreImage
+import Foundation
+
+/// A label or a highlight box that shows for a stretch of the video. Times are seconds of the ORIGINAL video; places are fractions of the
+/// picture from its top left, so they stay put when the picture is resized or framed.
+public struct StudioAnnotation: Codable, Equatable, Sendable, Identifiable {
+    public enum Kind: String, Codable, Sendable, CaseIterable {
+        case text, box
+        public var title: String { self == .text ? "Text" : "Box" }
+    }
+
+    public var id = UUID()
+    public var kind: Kind
+    public var span: TimeSpan
+    /// The middle of the label or box.
+    public var x: Double, y: Double
+    public var text: String
+    /// Text: letter height as a fraction of the picture's height. Box: its width as a fraction of the picture's width.
+    public var size: Double
+
+    public static let fade = 0.25
+
+    public init(kind: Kind, span: TimeSpan, x: Double = 0.5, y: Double = 0.5, text: String = "Text", size: Double? = nil) {
+        self.kind = kind; self.span = span
+        self.x = min(max(x, 0), 1); self.y = min(max(y, 0), 1)
+        self.text = text
+        self.size = min(max(size ?? (kind == .text ? 0.05 : 0.25), 0.02), 0.9)
+    }
+
+    /// 0 outside the span, easing up to 1 at its start and back down at its end.
+    public func opacity(at time: Double) -> Double {
+        guard span.contains(time) else { return 0 }
+        return max(0, min(1, (time - span.start) / Self.fade, (span.end - time) / Self.fade))
+    }
+}
+
+/// The annotations of a video, drawn once into pictures; a frame only places them.
+final class StudioAnnotationScene: @unchecked Sendable {
+    private struct Piece { let annotation: StudioAnnotation; let image: CIImage }
+    private let pieces: [Piece]
+    var isEmpty: Bool { pieces.isEmpty }
+
+    /// `video` is the picture's size in pixels.
+    init(_ annotations: [StudioAnnotation], video: CGSize) {
+        pieces = annotations.compactMap { item in
+            guard let image = Self.render(item, video: video) else { return nil }
+            return Piece(annotation: item, image: image)
+        }
+    }
+
+    /// `frame` (the video's own picture, y up) with every annotation showing at `source` seconds drawn on it.
+    func draw(on frame: CIImage, atSource source: Double) -> CIImage {
+        var result = frame
+        for piece in pieces {
+            let opacity = piece.annotation.opacity(at: source)
+            guard opacity > 0.001 else { continue }
+            let shown = opacity >= 0.999 ? piece.image : piece.image.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))])
+            result = shown.composited(over: result)
+        }
+        return result
+    }
+
+    private static func render(_ item: StudioAnnotation, video: CGSize) -> CIImage? {
+        let centre = CGPoint(x: item.x * video.width, y: (1 - item.y) * video.height)       // y up
+        switch item.kind {
+        case .box:
+            let width = max(8, item.size * video.width), height = width * 0.6
+            let stroke = max(3, video.width * 0.004)
+            let pad = stroke * 2
+            let size = CGSize(width: width + 2 * pad, height: height + 2 * pad)
+            return bitmap(size) { c in
+                let box = CGRect(x: pad, y: pad, width: width, height: height)
+                c.setStrokeColor(CGColor(red: 1, green: 0.82, blue: 0.1, alpha: 1)); c.setLineWidth(stroke)
+                c.addPath(CGPath(roundedRect: box, cornerWidth: stroke * 2, cornerHeight: stroke * 2, transform: nil)); c.strokePath()
+            }.map { $0.transformed(by: CGAffineTransform(translationX: centre.x - size.width / 2, y: centre.y - size.height / 2)) }
+        case .text:
+            let string = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !string.isEmpty else { return nil }
+            let font = NSFont.systemFont(ofSize: max(10, item.size * video.height), weight: .semibold)
+            let attributed = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: NSColor.white])
+            let text = attributed.size()
+            let padX = font.pointSize * 0.6, padY = font.pointSize * 0.3
+            let size = CGSize(width: ceil(text.width + 2 * padX), height: ceil(text.height + 2 * padY))
+            return bitmap(size) { c in
+                c.setFillColor(CGColor(gray: 0, alpha: 0.72))
+                c.addPath(CGPath(roundedRect: CGRect(origin: .zero, size: size), cornerWidth: font.pointSize * 0.4, cornerHeight: font.pointSize * 0.4, transform: nil)); c.fillPath()
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+                attributed.draw(at: CGPoint(x: padX, y: padY))
+                NSGraphicsContext.restoreGraphicsState()
+            }.map { $0.transformed(by: CGAffineTransform(translationX: centre.x - size.width / 2, y: centre.y - size.height / 2)) }
+        }
+    }
+
+    private static func bitmap(_ size: CGSize, _ draw: (CGContext) -> Void) -> CIImage? {
+        guard size.width >= 1, size.height >= 1, size.width < 16_000, size.height < 16_000,
+              let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        draw(context)
+        return context.makeImage().map { CIImage(cgImage: $0) }
+    }
+}

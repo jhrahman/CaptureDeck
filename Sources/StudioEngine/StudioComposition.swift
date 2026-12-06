@@ -26,9 +26,9 @@ public struct StudioPlayable: @unchecked Sendable {
 
 public enum StudioComposition {
     public static func playable(asset: AVAsset, timeline: EditTimeline, framing: BeautifyStyle?, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil,
-                                webcam: WebcamSetup? = nil) async throws -> StudioPlayable {
+                                webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = []) async throws -> StudioPlayable {
         let composition = try await build(asset: asset, timeline: timeline, webcam: webcam)
-        return StudioPlayable(composition: composition, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, mapping: timeline.mapping))
+        return StudioPlayable(composition: composition, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping))
     }
 
     /// A common clock that divides evenly into 24, 25, 30, 50 and 60 frames per second.

@@ -38,6 +38,8 @@ final class StudioDocument: ObservableObject {
     @Published private(set) var zoomTrack = ZoomTrack()
     /// How much a new zoom magnifies.
     @Published var zoomScale = 2.0
+    /// Labels and boxes shown over the picture for a while.
+    @Published private(set) var annotations: [StudioAnnotation] = []
     /// The camera recorded along with the screen, and how it looks over it.
     @Published private(set) var webcamStyle = WebcamStyle()
     private(set) var webcamFile: URL?
@@ -83,7 +85,7 @@ final class StudioDocument: ObservableObject {
     // MARK: Loading
 
     var isLoaded: Bool { phase == .ready }
-    var hasEdits: Bool { !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil || !zoomTrack.isEmpty || (hasWebcam && webcamStyle != WebcamStyle()) || (pointerTrack != nil && pointerStyle != PointerStyle()) }
+    var hasEdits: Bool { !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil || !zoomTrack.isEmpty || (hasWebcam && webcamStyle != WebcamStyle()) || !annotations.isEmpty || (pointerTrack != nil && pointerStyle != PointerStyle()) }
     var hasWebcam: Bool { webcamFile != nil }
     var webcamSetup: WebcamSetup? { webcamFile.map { WebcamSetup(url: $0, offset: webcamOffset, style: webcamStyle) } }
     var pointerSetup: PointerSetup? { pointerTrack.map { PointerSetup(track: $0, style: pointerStyle) } }
@@ -135,6 +137,7 @@ final class StudioDocument: ObservableObject {
             pointerStyle = saved?.pointer ?? PointerStyle()
             zoomTrack = saved?.zoom ?? ZoomTrack()
             webcamStyle = saved?.webcam ?? WebcamStyle()
+            annotations = saved?.annotations ?? []
             webcamFile = recording?.camera
             webcamOffset = recording?.camera.flatMap { WebcamInfo.read(forCamera: $0)?.offset } ?? 0
             zoomMessage = nil
@@ -332,7 +335,31 @@ final class StudioDocument: ObservableObject {
         setPointerStyle(PointerStyle())
         setZoomTrack(ZoomTrack())
         setWebcamStyle(WebcamStyle())
+        setAnnotations([])
     }
+
+    private func setAnnotations(_ list: [StudioAnnotation]) {
+        guard list != annotations else { return }
+        annotations = list
+        scheduleSave()
+        Task { await updatePlayer(resumePlaying: isPlaying) }
+    }
+
+    /// A label or box that shows for a few seconds from the playhead.
+    func addAnnotation(_ kind: StudioAnnotation.Kind) {
+        let start = min(playhead, max(0, timeline.sourceDuration - 1))
+        let item = StudioAnnotation(kind: kind, span: TimeSpan(start, min(timeline.sourceDuration, start + 3)))
+        setAnnotations(annotations + [item])
+    }
+
+    func updateAnnotation(_ item: StudioAnnotation) {
+        guard let index = annotations.firstIndex(where: { $0.id == item.id }) else { return }
+        var list = annotations
+        list[index] = item
+        setAnnotations(list)
+    }
+
+    func removeAnnotation(_ id: UUID) { setAnnotations(annotations.filter { $0.id != id }) }
 
     /// Changes how the camera bubble looks.
     func setWebcamStyle(_ style: WebcamStyle) {
@@ -398,13 +425,13 @@ final class StudioDocument: ObservableObject {
     private func updatePlayer(resumePlaying: Bool) async -> Bool {
         rebuild?.cancel()
         guard let asset else { return false }
-        let timeline = self.timeline, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup
+        let timeline = self.timeline, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.annotations
         let anchor = playhead
         let task = Task { [weak self] () -> Bool in
             self?.isUpdating = true
             defer { self?.isUpdating = false }
             do {
-                let playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam)
+                let playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes)
                 try Task.checkCancellation()
                 guard let self else { return false }
                 let item = AVPlayerItem(asset: playable.composition)
@@ -464,12 +491,12 @@ final class StudioDocument: ObservableObject {
 
     private func scheduleSave() {
         guard !isDemo, !editsForgotten, let url = sourceURL else { return }
-        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, for: url, store: store, after: 0.8)
+        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, for: url, store: store, after: 0.8)
     }
 
     private func persistNow() {
         guard !isDemo, !editsForgotten, let url = sourceURL, isLoaded else { return }
-        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, for: url, store: store)
+        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, for: url, store: store)
     }
 
     // MARK: Export
@@ -485,11 +512,11 @@ final class StudioDocument: ObservableObject {
 
     func export(to destination: URL) {
         guard let asset, canExport else { return }
-        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup
+        let timeline = self.timeline, format = exportFormat, quality = exportQuality, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.annotations
         exportState = .working(0)
         exportTask = Task { [weak self] in
             do {
-                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam) { value in
+                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes) { value in
                     Task { @MainActor in if self?.isExporting == true { self?.exportState = .working(value) } }
                 }
                 let bytes = FileSizeText.size(of: destination)
@@ -515,10 +542,10 @@ final class StudioDocument: ObservableObject {
     var estimatedExportBytes: Int64? {
         guard isLoaded, let url = sourceURL else { return nil }
         return StudioExporter.estimatedBytes(sourceBytes: FileSizeText.size(of: url), timeline: timeline, format: exportFormat, quality: exportQuality,
-                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup)
+                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: annotations)
     }
 
-    var estimateIsExact: Bool { timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup) }
+    var estimateIsExact: Bool { timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: annotations) }
 
     /// The videos opened or saved lately, for the empty window.
     func recentVideos() -> [RecentVideos.Item] { recents.items() }
@@ -567,11 +594,11 @@ final class SaveGate: @unchecked Sendable {
     private let lock = NSLock()
     private var generation = 0
 
-    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
+    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
         let mine = lock.withLock { generation += 1; return generation }
         queue.asyncAfter(deadline: .now() + delay) { [self] in
             guard lock.withLock({ generation }) == mine else { return }
-            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, for: url)
+            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, for: url)
         }
     }
 
@@ -579,8 +606,8 @@ final class SaveGate: @unchecked Sendable {
     func cancelPending() { lock.withLock { generation += 1 } }
 
     /// Saves now, and cancels anything still waiting.
-    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, for url: URL, store: StudioProjectStore) {
+    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], for url: URL, store: StudioProjectStore) {
         lock.withLock { generation += 1 }
-        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, for: url) }
+        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, for: url) }
     }
 }
