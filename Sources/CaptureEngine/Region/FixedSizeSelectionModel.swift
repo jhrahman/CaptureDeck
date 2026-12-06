@@ -67,4 +67,12 @@ public enum FixedSizeText {
 
     public static func format(_ size: CGSize) -> String { "\(Int(size.width))x\(Int(size.height))" }
     public static func format(_ sizes: [CGSize]) -> String { sizes.map(format).joined(separator: ", ") }
+
+    /// A rectangle as "x,y,w,h" (display points), for remembering the last region between captures.
+    public static func formatRect(_ rect: CGRect) -> String { "\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))" }
+    public static func parseRect(_ text: String) -> CGRect? {
+        let n = text.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard n.count == 4, n[2] >= 4, n[3] >= 4, n[2] <= 30_000, n[3] <= 30_000 else { return nil }
+        return CGRect(x: n[0], y: n[1], width: n[2], height: n[3])
+    }
 }

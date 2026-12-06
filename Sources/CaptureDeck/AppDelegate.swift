@@ -237,6 +237,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showMagnifier: store.bool(SettingID.magnifier),
             magnifierZoom: Int(store.string(SettingID.magnifierZoom)) ?? 8,
             lastFixedSize: FixedSizeText.parse(store.string(SettingID.fixedSizeLast)),
-            onFixedSizeChanged: { [weak store] size in store?.set(FixedSizeText.format(size), for: SettingID.fixedSizeLast) })
+            onFixedSizeChanged: { [weak store] size in store?.set(FixedSizeText.format(size), for: SettingID.fixedSizeLast) },
+            adjustsSelection: store.bool(SettingID.adjustSelection),
+            lastRegion: FixedSizeText.parseRect(store.string(SettingID.lastRegion)),
+            onRegionChosen: { [weak store] rect in store?.set(FixedSizeText.formatRect(rect), for: SettingID.lastRegion) })
     }
 }

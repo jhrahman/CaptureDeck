@@ -21,6 +21,10 @@ final class RegionOverlayView: NSView {
     private let style: OverlayStyle
     private let options: OverlayOptions
     private var mouse: CGPoint?
+    private var sizeFields: SizeFields?
+
+    /// Window and screen edges (display points) a dragged edge sticks to.
+    func setSnapEdges(x: [CGFloat], y: [CGFloat]) { model.snapX = x; model.snapY = y }
 
     var onClaim: (() -> Void)?
     var onRelease: (() -> Void)?
@@ -135,6 +139,16 @@ final class RegionOverlayView: NSView {
         window?.makeFirstResponder(self)
         onClaim?()
         let p = point(for: event)
+        if model.phase == .adjusting {
+            if let handle = model.handle(at: p) {
+                if handle == .inside, event.clickCount == 2, let rect = model.confirm() { finish(rect); return }      // double-click confirms
+                model.startAdjust(handle, at: p)
+                needsDisplay = true
+                return
+            }
+            hideSizeFields()
+            model.reset()                                  // pressed outside: start a new selection
+        }
         if freehand != nil { freehand?.begin(at: p) } else { model.begin(at: p) }
         mouse = p
         needsDisplay = true
@@ -144,6 +158,7 @@ final class RegionOverlayView: NSView {
         if finder != nil { track(point(for: event)); return }
         if fixed != nil { track(point(for: event)); return }
         let p = point(for: event)
+        if model.phase == .adjusting { model.adjust(to: p); positionSizeFields(); mouse = p; needsDisplay = true; return }
         if freehand != nil { freehand?.add(p) } else { model.drag(to: p) }
         mouse = p
         needsDisplay = true
@@ -156,12 +171,25 @@ final class RegionOverlayView: NSView {
             needsDisplay = true
             return
         }
+        if model.phase == .adjusting { model.endAdjust(); needsDisplay = true; return }
+        if options.adjustsSelection {
+            if model.endToAdjust(at: point(for: event)) { showSizeFields() } else { onRelease?() }
+            needsDisplay = true
+            return
+        }
         if let rect = model.end(at: point(for: event)) {
-            onFinish?(rect)
+            finish(rect)
         } else {
             onRelease?()  // clicked without dragging: allow selecting on any display again
         }
         needsDisplay = true
+    }
+
+    /// Reports the chosen rectangle, and remembers it for R.
+    private func finish(_ rect: CGRect) {
+        hideSizeFields()
+        options.onRegionChosen?(rect)
+        onFinish?(rect)
     }
 
     override func rightMouseDown(with event: NSEvent) {
@@ -194,6 +222,7 @@ final class RegionOverlayView: NSView {
     }
 
     private func resetSelection() {
+        hideSizeFields()
         model.reset()
         freehand?.reset()
         onRelease?()
@@ -258,16 +287,21 @@ final class RegionOverlayView: NSView {
         case 53:                       // Esc
             onCancel?()
         case 36, 76:                   // Return, keypad Enter
-            if let rect = model.confirm() { onFinish?(rect) } else { NSSound.beep() }
+            if let rect = model.confirm() { finish(rect) } else { NSSound.beep() }
         case 48:                       // Tab
-            model.switchCorner()
-        case 123: model.nudge(dx: -step, dy: 0)
-        case 124: model.nudge(dx: step, dy: 0)
-        case 125: model.nudge(dx: 0, dy: step)
-        case 126: model.nudge(dx: 0, dy: -step)
+            if model.phase == .adjusting { sizeFields?.focus() } else { model.switchCorner() }
+        case 123: if model.phase == .adjusting { model.move(dx: -step, dy: 0); positionSizeFields() } else { model.nudge(dx: -step, dy: 0) }
+        case 124: if model.phase == .adjusting { model.move(dx: step, dy: 0); positionSizeFields() } else { model.nudge(dx: step, dy: 0) }
+        case 125: if model.phase == .adjusting { model.move(dx: 0, dy: step); positionSizeFields() } else { model.nudge(dx: 0, dy: step) }
+        case 126: if model.phase == .adjusting { model.move(dx: 0, dy: -step); positionSizeFields() } else { model.nudge(dx: 0, dy: -step) }
         default:
             if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "z" {
                 resetSelection()       // Cmd+Z: choose again
+            } else if event.charactersIgnoringModifiers?.lowercased() == "r", event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                      let last = options.lastRegion {
+                model.restore(last)    // R: bring back the last selection, to adjust or confirm
+                onClaim?()
+                showSizeFields()
             } else {
                 super.keyDown(with: event)
             }
@@ -323,7 +357,7 @@ final class RegionOverlayView: NSView {
                 border.lineWidth = thickness
                 border.stroke()
             }
-            drawSizeLabel(for: selection)
+            if model.phase == .adjusting { drawHandles(for: selection) } else { drawSizeLabel(for: selection) }
         }
         if finder != nil {
             let fallback = isPinned ? "Click the window to capture it   Esc cancel"
@@ -334,6 +368,43 @@ final class RegionOverlayView: NSView {
         } else if let mouse, options.showMagnifier {
             drawLoupe(at: mouse)
         }
+    }
+
+    private func drawHandles(for r: CGRect) {
+        let points = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.midX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.midY),
+                      CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.midX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.midY)]
+        for p in points {
+            let box = CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)
+            NSColor.white.setFill(); NSBezierPath(rect: box).fill()
+            style.accent.setStroke(); let edge = NSBezierPath(rect: box); edge.lineWidth = 1; edge.stroke()
+        }
+    }
+
+    // MARK: Typed size
+
+    private func showSizeFields() {
+        if sizeFields == nil {
+            let fields = SizeFields(scale: snapshot.scale)
+            fields.onChange = { [weak self] w, h in
+                guard let self else { return }
+                self.model.setSize(width: w, height: h)
+                self.positionSizeFields(); self.needsDisplay = true
+            }
+            fields.onDone = { [weak self] in self?.window?.makeFirstResponder(self) }
+            addSubview(fields)
+            sizeFields = fields
+        }
+        positionSizeFields()
+    }
+
+    private func hideSizeFields() { sizeFields?.removeFromSuperview(); sizeFields = nil }
+
+    private func positionSizeFields() {
+        guard let fields = sizeFields, let r = model.selection else { return }
+        fields.set(width: r.width, height: r.height)
+        let below = r.maxY + 8 + fields.frame.height <= bounds.maxY
+        fields.setFrameOrigin(CGPoint(x: min(max(r.midX - fields.frame.width / 2, 4), bounds.maxX - fields.frame.width - 4),
+                                      y: below ? r.maxY + 8 : max(r.minY - fields.frame.height - 8, 4)))
     }
 
     private func drawPill(_ text: String, at origin: CGPoint) {
@@ -388,5 +459,51 @@ final class RegionOverlayView: NSView {
         frame.stroke()
 
         drawPill("\(Int(point.x)), \(Int(point.y))", at: CGPoint(x: loupe.minX, y: loupe.maxY + 4))
+    }
+}
+
+
+/// Two small boxes under an adjusted selection to type its size in pixels. Tab moves between them, Return applies.
+@MainActor
+private final class SizeFields: NSView, NSTextFieldDelegate {
+    private let widthField = NSTextField(), heightField = NSTextField()
+    private let scale: CGFloat
+    var onChange: ((CGFloat, CGFloat) -> Void)?
+    var onDone: (() -> Void)?
+
+    init(scale: CGFloat) {
+        self.scale = max(scale, 1)
+        super.init(frame: NSRect(x: 0, y: 0, width: 150, height: 26))
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.75).cgColor
+        layer?.cornerRadius = 6
+        for (field, x) in [(widthField, 6.0), (heightField, 86.0)] {
+            field.frame = NSRect(x: x, y: 3, width: 54, height: 20)
+            field.alignment = .center
+            field.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+            field.isBezeled = false; field.drawsBackground = true; field.backgroundColor = NSColor.white.withAlphaComponent(0.15)
+            field.textColor = .white; field.focusRingType = .none
+            field.delegate = self
+            addSubview(field)
+        }
+        let times = NSTextField(labelWithString: "×")
+        times.textColor = .white; times.frame = NSRect(x: 64, y: 4, width: 18, height: 18); times.alignment = .center
+        addSubview(times)
+        widthField.nextKeyView = heightField; heightField.nextKeyView = widthField
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func focus() { window?.makeFirstResponder(widthField) }
+
+    func set(width: CGFloat, height: CGFloat) {
+        if widthField.currentEditor() == nil { widthField.stringValue = "\(Int((width * scale).rounded()))" }
+        if heightField.currentEditor() == nil { heightField.stringValue = "\(Int((height * scale).rounded()))" }
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard let w = Double(widthField.stringValue), let h = Double(heightField.stringValue), w > 0, h > 0 else { return }
+        onChange?(CGFloat(w) / scale, CGFloat(h) / scale)
+        if (notification.userInfo?["NSTextMovement"] as? Int) == NSReturnTextMovement { onDone?() }
     }
 }

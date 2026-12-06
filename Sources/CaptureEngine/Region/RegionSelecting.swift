@@ -63,9 +63,18 @@ public struct OverlayOptions: Sendable {
     /// Fixed-size mode: the size to start with, and where to report changes so it is remembered.
     public var lastFixedSize: CGSize?
     public var onFixedSizeChanged: (@MainActor @Sendable (CGSize) -> Void)?
+    /// After dragging, keep the selection so it can be moved, resized, typed in and then confirmed (Return or double-click).
+    public var adjustsSelection: Bool
+    /// The last region captured, in display points; the R key brings it back.
+    public var lastRegion: CGRect?
+    public var onRegionChosen: (@MainActor @Sendable (CGRect) -> Void)?
 
     public init(dimAlpha: CGFloat = 0.4, showMagnifier: Bool = true, magnifierZoom: Int = 8,
-                lastFixedSize: CGSize? = nil, onFixedSizeChanged: (@MainActor @Sendable (CGSize) -> Void)? = nil) {
+                lastFixedSize: CGSize? = nil, onFixedSizeChanged: (@MainActor @Sendable (CGSize) -> Void)? = nil,
+                adjustsSelection: Bool = false, lastRegion: CGRect? = nil, onRegionChosen: (@MainActor @Sendable (CGRect) -> Void)? = nil) {
+        self.adjustsSelection = adjustsSelection
+        self.lastRegion = lastRegion
+        self.onRegionChosen = onRegionChosen
         self.dimAlpha = min(max(dimAlpha, 0), 0.9)
         self.showMagnifier = showMagnifier
         self.magnifierZoom = max(2, magnifierZoom)

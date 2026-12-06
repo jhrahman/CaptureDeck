@@ -43,6 +43,8 @@ enum SettingID {
     static let magnifierZoom = "capture.magnifierZoom"
     static let dimLevel = "capture.dimLevel"
     static let fixedPresets = "capture.fixedPresets"
+    static let adjustSelection = "capture.adjustSelection"
+    static let lastRegion = "capture.lastRegion"       // hidden: remembered between captures
     static let fixedSizeLast = "capture.fixedSizePx"      // hidden: remembered between captures
 
     static let saveFolder = "capture.saveFolder"
@@ -436,6 +438,10 @@ enum AppSettings {
                   help: "Shown when you right-click in fixed-size capture. Separate sizes with commas, e.g. 640x480, 1280x720.",
                   defaultValue: .string(FixedSizeText.format(FixedSizeCaptureMode.defaultPresets)), control: .sizeList),
             .init(id: SettingID.fixedSizeLast, section: .capture, title: "Last fixed size", defaultValue: .string(""), control: .hidden),
+            .init(id: SettingID.lastRegion, section: .capture, title: "Last region", defaultValue: .string(""), control: .hidden),
+            .init(id: SettingID.adjustSelection, section: .capture, group: "Selecting", title: "Adjust the selection before capturing",
+                  help: "After you drag a region it stays open: drag the corners or sides, move it, type an exact size, then press Return or double-click to capture. Snaps to window edges. Press R at any time to bring back your last region. Off: the capture is taken the moment you let go.",
+                  defaultValue: .bool(false), control: .toggle, order: 20),
         ]
 
         // Output
