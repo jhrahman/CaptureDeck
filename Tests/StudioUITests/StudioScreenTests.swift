@@ -58,6 +58,19 @@ struct StudioScreenTests {
         document.close()
     }
 
+    @Test func theTimelineShowsRowsFreezesAndZoomsIn() async throws {
+        let document = StudioDocument()
+        document.loadDemo()
+        #expect(await waitUntil(120) { document.isLoaded })
+        #expect(await waitUntil { document.thumbnails.count == 36 })
+        document.seek(toSource: 2); document.addFreeze()
+        document.seek(toSource: 1); document.addAnnotation(.text); document.addZoomAtPlayhead()
+        #expect(variety(try render(document, name: "5-timeline-rows")) > 40)
+        document.zoomTimeline(by: 3, around: 2)
+        #expect(variety(try render(document, name: "6-timeline-zoomed")) > 40)
+        document.close()
+    }
+
     @Test func theBackgroundControlsRender() async throws {
         let document = StudioDocument()
         document.loadDemo()

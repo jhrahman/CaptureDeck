@@ -221,3 +221,63 @@ struct StudioShuttleTests {
         document.close()
     }
 }
+
+@MainActor
+struct StudioTimelineViewModelTests {
+    @Test func theTimelineZoomsAroundAMomentPansStaysInsideAndFitsAgain() async throws {
+        let document = try await openDocument()
+        #expect(document.timelineZoom == 1 && document.visibleSpan == TimeSpan(0, document.timeline.sourceDuration))
+        document.zoomTimeline(by: 2, around: 3)
+        #expect(document.timelineZoom == 2 && abs(document.visibleSpan.duration - document.timeline.sourceDuration / 2) < 0.001)
+        #expect(document.visibleSpan.contains(3))
+        let before = document.visibleSpan
+        document.zoomTimeline(by: 100)
+        #expect(document.timelineZoom == StudioDocument.maximumTimelineZoom && document.visibleSpan.duration < before.duration)
+        document.panTimeline(to: -50); #expect(document.visibleSpan.start == 0)
+        document.panTimeline(to: 500); #expect(abs(document.visibleSpan.end - document.timeline.sourceDuration) < 0.001)
+        document.zoomTimeline(by: 0.001); #expect(document.timelineZoom == 1)
+        document.zoomTimeline(by: 4); document.fitTimeline()
+        #expect(document.timelineZoom == 1 && document.visibleSpan.start == 0)
+        document.close()
+    }
+
+    @Test func aVideoWithSoundGetsAWaveformAndOneWithoutDoesNot() async throws {
+        let plain = try await openDocument()
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        #expect(plain.waveform.isEmpty)
+        plain.close()
+
+        let tone = FileManager.default.temporaryDirectory.appendingPathComponent("wf-\(UUID().uuidString).wav")
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44_100, channels: 1, interleaved: false)!
+        do {                                                                  // closed when this block ends, so the file is complete
+            let file = try AVAudioFile(forWriting: tone, settings: format.settings)
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100 * 3)!
+            buffer.frameLength = buffer.frameCapacity
+            for i in 0..<Int(buffer.frameLength) { buffer.floatChannelData![0][i] = 0.4 * sin(Float(i) * 0.06) }
+            try file.write(from: buffer)
+        }
+        let withSound = FileManager.default.temporaryDirectory.appendingPathComponent("wf-\(UUID().uuidString).mp4")
+        let source = try await Footage.shared.clip()
+        try await StudioExporter.export(asset: AVURLAsset(url: source), sourceURL: source, timeline: EditTimeline(sourceDuration: 6), to: withSound, format: .mp4,
+                                        quality: .original, audio: StudioAudio(musicPath: tone.path)) { _ in }
+        let document = StudioDocument(store: StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("wf-store-\(UUID().uuidString)")))
+        document.load(url: withSound)
+        #expect(await waitUntil { document.isLoaded })
+        #expect(await waitUntil { !document.waveform.isEmpty })
+        #expect(document.waveform.count == 600 && document.waveform.max() == 1)
+        document.close()
+    }
+
+    @Test func aHeldPictureIsAddedRemovedAndUndoneFromTheWindow() async throws {
+        let document = try await openDocument()
+        document.seek(toSource: 2)
+        document.addFreeze()
+        #expect(document.timeline.freezes.count == 1 && document.freezeAtPlayhead != nil && abs(document.editedDuration - 8) < 0.2)
+        document.undo()
+        #expect(document.timeline.freezes.isEmpty && document.freezeAtPlayhead == nil)
+        document.redo()
+        document.removeFreeze(try #require(document.freezeAtPlayhead).id)
+        #expect(document.timeline.freezes.isEmpty && !document.hasEdits)
+        document.close()
+    }
+}

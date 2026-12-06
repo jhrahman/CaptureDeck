@@ -22,6 +22,12 @@ final class StudioDocument: ObservableObject {
     @Published private(set) var playhead = 0.0
     @Published private(set) var isPlaying = false
     @Published private(set) var thumbnails: [NSImage] = []
+    /// How loud the video is along its length (0...1 bars), for the timeline. Empty without sound.
+    @Published private(set) var waveform: [Float] = []
+    /// How much of the timeline is shown: 1 is all of it, more is closer. `timelineStart` is the first second in view.
+    @Published private(set) var timelineZoom = 1.0
+    @Published private(set) var timelineStart = 0.0
+    private var waveformTask: Task<Void, Never>?
     @Published private(set) var canUndo = false
     @Published private(set) var canRedo = false
     @Published private(set) var exportState = ExportState.idle
@@ -161,12 +167,14 @@ final class StudioDocument: ObservableObject {
             setTimeline(saved?.timeline ?? EditTimeline(sourceDuration: length))
             selectedClip = nil
             playhead = 0
+            timelineZoom = 1; timelineStart = 0
             // Ready means it can play: the window shows "Opening…" until the edited video is built.
             let playable = await updatePlayer(resumePlaying: false)
             try Task.checkCancellation()
             if playable {
                 phase = .ready
                 loadThumbnails(asset)
+                loadWaveform(asset)
                 if !demo, recording == nil { recents.add(url) }          // a recording is remembered once it is saved, not while it is a temporary file
             }
         } catch is CancellationError {
@@ -189,7 +197,7 @@ final class StudioDocument: ObservableObject {
 
     /// Lets go of everything: called when the window closes.
     func close() {
-        transcription?.cancel(); loadTask?.cancel(); rebuild?.cancel(); thumbnailTask?.cancel(); exportTask?.cancel()
+        waveformTask?.cancel(); transcription?.cancel(); loadTask?.cancel(); rebuild?.cancel(); thumbnailTask?.cancel(); exportTask?.cancel()
         player.pause()
         player.replaceCurrentItem(with: nil)
         if let endObserver { NotificationCenter.default.removeObserver(endObserver); self.endObserver = nil }
@@ -212,6 +220,7 @@ final class StudioDocument: ObservableObject {
     private func tick(_ time: CMTime) {
         guard isLoaded, !seeking, player.rate != 0 else { return }
         playhead = mapping.sourceTime(forEdited: max(0, time.seconds))
+        keepPlayheadInView()
     }
 
     // MARK: Playback
@@ -588,6 +597,50 @@ final class StudioDocument: ObservableObject {
             }
             self?.thumbnails = images
         }
+    }
+
+    private func loadWaveform(_ asset: AVURLAsset) {
+        waveformTask?.cancel()
+        waveform = []
+        waveformTask = Task { [weak self] in
+            let bars = await Task.detached(priority: .utility) { await Waveform.peaks(of: asset, buckets: 600) }.value
+            if !Task.isCancelled { self?.waveform = bars }
+        }
+    }
+
+    // MARK: Timeline view
+
+    static let maximumTimelineZoom = 40.0
+
+    /// The part of the video the timeline shows.
+    var visibleSpan: TimeSpan {
+        let length = timeline.sourceDuration
+        guard length > 0 else { return TimeSpan(0, 0) }
+        let span = length / timelineZoom
+        let start = min(max(0, timelineStart), max(0, length - span))
+        return TimeSpan(start, start + span)
+    }
+
+    /// Zooms the timeline by `factor` (more than 1 is closer), keeping `anchor` (a moment of the video) where it is on screen.
+    func zoomTimeline(by factor: Double, around anchor: Double? = nil) {
+        guard isLoaded else { return }
+        let before = visibleSpan
+        let point = anchor ?? playhead
+        let ratio = before.duration > 0 ? (point - before.start) / before.duration : 0.5
+        timelineZoom = min(max(timelineZoom * factor, 1), Self.maximumTimelineZoom)
+        let span = timeline.sourceDuration / timelineZoom
+        timelineStart = min(max(0, point - ratio * span), max(0, timeline.sourceDuration - span))
+    }
+
+    func fitTimeline() { timelineZoom = 1; timelineStart = 0 }
+
+    func panTimeline(to start: Double) { timelineStart = min(max(0, start), max(0, timeline.sourceDuration - timeline.sourceDuration / timelineZoom)) }
+
+    /// While playing, a zoomed timeline scrolls to keep the playhead in view.
+    private func keepPlayheadInView() {
+        guard timelineZoom > 1, isPlaying else { return }
+        let view = visibleSpan
+        if playhead < view.start || playhead > view.end - view.duration * 0.08 { panTimeline(to: playhead - view.duration * 0.1) }
     }
 
     // MARK: Saving the edits

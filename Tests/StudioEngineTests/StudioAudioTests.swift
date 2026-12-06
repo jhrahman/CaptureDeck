@@ -92,3 +92,30 @@ struct StudioFreezeExportTests {
         #expect(difference(a, later) > 1)
     }
 }
+
+struct WaveformTests {
+    @Test func aToneGivesBarsAcrossItsWholeLengthAndALongerFileGivesTheSameCount() async throws {
+        let tone = try makeTone(seconds: 3)
+        defer { try? FileManager.default.removeItem(at: tone) }
+        let peaks = await Waveform.peaks(of: AVURLAsset(url: tone), buckets: 120)
+        #expect(peaks.count == 120 && peaks.max() == 1)
+        #expect(peaks.filter { $0 > 0.5 }.count > 100, "a steady tone is loud all the way along")
+    }
+
+    @Test func musicThatEndsEarlyLeavesQuietBarsAtTheEnd() async throws {
+        let tone = try makeTone(seconds: 2)
+        defer { try? FileManager.default.removeItem(at: tone) }
+        let source = try await Fixture.shared.clip()
+        let out = temporaryURL("mp4")
+        defer { try? FileManager.default.removeItem(at: out) }
+        try await StudioExporter.export(asset: AVURLAsset(url: source), sourceURL: source, timeline: EditTimeline(sourceDuration: 6), to: out, format: .mp4,
+                                        quality: .original, audio: StudioAudio(musicPath: tone.path)) { _ in }
+        let peaks = await Waveform.peaks(of: AVURLAsset(url: out), buckets: 60)
+        #expect(peaks.count == 60 && peaks[5] > 0.5 && peaks[55] < 0.2, "loud for the first third, then quiet")
+    }
+
+    @Test func aVideoWithoutSoundHasNoWaveform() async throws {
+        #expect(await Waveform.peaks(of: AVURLAsset(url: try await Fixture.shared.clip())).isEmpty)
+        #expect(await Waveform.peaks(of: AVURLAsset(url: URL(fileURLWithPath: "/nonexistent.mov"))).isEmpty)
+    }
+}
