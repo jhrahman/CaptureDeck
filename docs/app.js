@@ -108,17 +108,24 @@
   window.addEventListener('scroll', spy, { passive: true });
   spy();
 
-  // Mobile menu.
-  var mb = document.getElementById('menuBtn'), mp = document.getElementById('menuPanel');
+  // Mobile menu: left button, animated panel, dimmed backdrop.
+  var mb = document.getElementById('menuBtn'), mp = document.getElementById('menuPanel'), scrim = document.getElementById('scrim');
+  var ICON_OPEN = 'M6 6l12 12M18 6L6 18', ICON_CLOSED = 'M4 7h16M4 12h16M4 17h16';
   function setMenu(open) {
-    mp.hidden = !open;
+    mp.classList.toggle('open', open);
+    scrim.classList.toggle('show', open);
+    mp.setAttribute('aria-hidden', String(!open));
     mb.setAttribute('aria-expanded', String(open));
     mb.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-    mb.querySelector('path').setAttribute('d', open ? 'M6 6l12 12M18 6L6 18' : 'M4 7h16M4 12h16M4 17h16');
+    mb.querySelector('path').setAttribute('d', open ? ICON_OPEN : ICON_CLOSED);
   }
-  mb.addEventListener('click', function () { setMenu(mp.hidden); });
+  var isOpen = function () { return mp.classList.contains('open'); };
+  mb.addEventListener('click', function (e) { e.stopPropagation(); setMenu(!isOpen()); });
+  scrim.addEventListener('click', function () { setMenu(false); });
   mp.querySelectorAll('a').forEach(function (l) { l.addEventListener('click', function () { setMenu(false); }); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !mp.hidden) { setMenu(false); mb.focus(); } });
-  document.addEventListener('click', function (e) { if (!mp.hidden && !mp.contains(e.target) && !mb.contains(e.target)) setMenu(false); });
-  window.addEventListener('resize', function () { if (window.innerWidth > 700) setMenu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen()) { setMenu(false); mb.focus(); } });
+  window.addEventListener('resize', function () { if (window.innerWidth > 700 && isOpen()) setMenu(false); });
+  window.addEventListener('scroll', function () { if (isOpen() && Math.abs(window.scrollY - lastY) > 60) setMenu(false); }, { passive: true });
+  var lastY = 0;
+  mb.addEventListener('click', function () { lastY = window.scrollY; });
 })();
