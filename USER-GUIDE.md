@@ -480,6 +480,8 @@ In **Settings > Output > File name**, use these codes:
 | `$D` | Day | `$s` | Second |
 | `####` | A counter: 0001, 0002… | | |
 
+You can also use `{app}` (the app you captured), `{window}` (its title), `{kind}`, `{random}` and `{uuid}`. A `/` makes a folder: `{yyyy}/{MM}/{app} $h.$m.$s` saves into year and month folders. If the app or window is not known, a neutral word is used, so a name is never empty.
+
 ---
 
 ### Keeping CaptureDeck up to date
@@ -634,6 +636,24 @@ Trimmed footage is always removed completely: anything you edit is encoded again
 
 ProRes recordings can be saved as MOV or GIF. After saving, you can **Show in Finder** or **Copy File**, then paste it into a chat or email.
 
+### Make it look good
+
+Each of these is a card on the right of the Studio window. Everything shows in the preview and in the saved file, and is remembered for the video.
+
+- **Background**: pick a look, then set padding, corners, shadow, window bar and shape.
+- **Pointer** (recordings made with **Edit in Studio before saving** on): show or hide it, make it bigger, turn the click ripple on or off. CaptureDeck records only where the pointer was and where you clicked, never what you type.
+- **Camera** (turn on **Settings > Recording > Camera**): place the bubble in a corner, pick its size and shape, mirror it or hide it. macOS asks for permission the first time.
+- **Zoom**: **Zoom on clicks** adds a zoom at every recorded click; **Add here** adds one at the playhead. Choose how much each one magnifies, or remove it.
+- **Labels and boxes**: add text or a highlight box for a few seconds, then move it with the sliders. Use **Start here** and **End here** to set when it shows.
+- **Captions**: **Make captions** listens to the video on this Mac (macOS asks to allow speech recognition the first time). Edit the lines, choose whether to show them on the video, and **Save .srt** for YouTube or a player. **Open .srt** reads one you already have.
+- **Sound**: add music or a voice-over file and set the loudness of each.
+
+### Saving
+
+Choose MP4, MOV or GIF, the quality, and a size (the original, or no taller than 1080p, 720p or 480p). The window shows the file size before you save. After saving: **Show in Finder**, **Copy** (to paste the file into a chat or email), or **Upload**.
+
+Keys: `Space` play or pause, `J` and `L` play backwards and forwards (press again for 2× and 4×), `K` stop.
+
 ### More in Studio
 
 Studio also opens any video: menu bar → **Studio (Video Editor)…**, or `⌃⇧V`. Choose **Open Video…**, drop a file on the window, or press **Try it with a sample** to explore first. Your original file is never changed, and your edits are remembered for that video.
@@ -642,7 +662,11 @@ Studio also opens any video: menu bar → **Studio (Video Editor)…**, or `⌃�
 
 ## 13. Settings
 
-Open **Settings…** from the menu bar icon.
+Open **Settings…** from the menu bar icon. **Export…** and **Import…** (bottom of the sidebar) copy your settings to another Mac; keys and passwords are never included.
+
+**Hide the menu bar icon** (Settings > General) keeps the menu bar clean. Open CaptureDeck again from Applications to bring Settings back.
+
+**Links for other apps.** Turn on **Let other apps use capturedeck:// links** (Settings > General, off by default) and Raycast, Alfred, Shortcuts or a script can start things: `capturedeck://capture` (a region), `capturedeck://capture?mode=fullScreen` (also `activeWindow`, `allDisplays`, `windowObject`, `freehand`, `fixedSize`, `scrollingWindow`), `capturedeck://ocr`, `capturedeck://capture-last`, `capturedeck://record` (start or stop; `?source=display`, `region` or `window`), `capturedeck://open?path=/full/path/to/file`, `capturedeck://history`, `capturedeck://studio`, `capturedeck://settings`. It is off by default because any web page can open a link.
 
 <p align="center">
   <img src="docs/images/settings.png" alt="CaptureDeck Settings with a sidebar and the Recording page" width="720">
@@ -722,6 +746,7 @@ Still stuck? [Open an issue](https://github.com/jhrahman/CaptureDeck/issues) and
 
 ## 16. Your privacy
 
+- The camera, the microphone and speech recognition are used only when you turn them on or ask for them (camera and microphone while recording, speech when you press **Make captions**), and macOS asks first. Captions are made on this Mac.
 - CaptureDeck works **on your Mac**. It has no account and no analytics. It goes online only when you ask: to check for a new version (if you switch on **Update CaptureDeck automatically** or press **Check Now**) and to upload a picture to imgbb (only when you press **Upload**). Nothing about you is sent.
 - Reading pictures, for **OCR**, **Hide Text**, **Auto-redact** and **Remove BG**, happens on your Mac too. An upload service's API key is kept in the Keychain, never in a settings file or a project.
 - Links in QR codes are never opened automatically.

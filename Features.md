@@ -316,9 +316,18 @@ A video editor in its own window, for any recording or video file. Open it from 
 | **Undo** | Every edit is one undo step, up to 200 |
 | **Safe** | Your original file is never changed. Edits are saved for each video and come back when you open it again |
 | **Export** | **MP4**, **MOV** or **GIF**, at original quality or as a smaller file, with progress and a cancel. An unedited video is copied as it is. Sound keeps its pitch when sped up |
-| **Keys** | `Space` play, `←` `→` one frame (`⇧` one second), `S` split, `Delete` cut out, `⌘Z` undo, `⌘E` export, `⌘O` open |
+| **Keys** | `Space` play, `J` `K` `L` play backwards, stop, play forwards (press again for 2× and 4×), `←` `→` one frame (`⇧` one second), `S` split, `Delete` cut out, `⌘Z` undo, `⌘E` export, `⌘O` open, `⌘V` paste a copied video |
+| **Background** | Put the video on a gradient, wallpaper or solid colour, with padding, rounded corners, a shadow and a Mac, Windows, Linux, browser or terminal window bar. Eight ready-made looks, and square, 16:9 or other shapes |
+| **Pointer** | With **Edit in Studio before saving** on, the pointer is recorded apart from the picture, so you can make it bigger, hide it or add a click ripple afterwards. Only where it was and where you clicked is kept, never what you typed |
+| **Zoom** | **Zoom on clicks** magnifies the screen around each recorded click and eases back out; add a zoom at the playhead by hand, and choose 1.5×, 2×, 3× or 4× for each one |
+| **Camera** | Record the camera along with the screen (Settings > Recording > Camera). It is saved as its own video, so Studio can move it to any corner, resize it, make it a circle or rounded, mirror it or hide it. It follows your cuts and speed changes |
+| **Labels** | Text labels and highlight boxes that show for a few seconds, fade in and out, zoom with the picture and follow your cuts |
+| **Captions** | **Make captions** writes down what is said, on this Mac, or open an `.srt` file. Edit any line, draw them on the picture or not, and save an `.srt` that matches the edited video (cut parts left out, speed changes followed) |
+| **Sound** | Add a music or voice-over file, and set how loud it is and how loud the video's own sound is |
+| **Size** | Save at the original size, or no taller than 1080p, 720p or 480p |
+| **After exporting** | Show in Finder, **Copy** the file (to paste into a chat or email), or **Upload** to your cloud destination |
 
-A recording you have just made opens in Studio: trim, cut and speed it up, see the file size, then **Save** it into your recordings folder, **Save As…** somewhere else, or **Delete** it. Close the window and you can keep it for later. More Studio tools (backgrounds, pointer, zoom, camera, captions) are planned.
+A recording you have just made opens in Studio: trim, cut and speed it up, see the file size, then **Save** it into your recordings folder, **Save As…** somewhere else, or **Delete** it. Close the window and you can keep it for later. Studio opens with Edit in Studio before saving on (the default); turn it off to save straight to the folder.
 
 ---
 

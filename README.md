@@ -125,7 +125,9 @@ The editor is now organized into four tabs (Annotate, Redact, Image and Beautify
 | **Adjust** | Brightness, contrast, saturation, sharpness, presets and Invert, all editable until you save |
 | **Save menu** | PNG, JPEG, TIFF, HEIC, AVIF, searchable PDF, and editable `.deck` projects that open from Finder |
 | **Pin and share** | Pin an image above all windows, drag it out of the editor, share it, or upload it to imgbb, S3-compatible storage or Google Drive |
-| **Studio** | A video editor in its own window: split, cut, speed up, trim and export MP4, MOV or GIF. Open any video, or try the sample |
+| **Studio** | A video editor in its own window: split, cut, speed up and trim; add a background, a restyled pointer, zoom on clicks, a camera bubble, labels, captions and music; export MP4, MOV or GIF at the size you choose. Recordings open in it, and any video can be opened or tried with the sample |
+| **Links and settings** | `capturedeck://` links for Raycast, Alfred and Shortcuts (off by default), settings export and import, an option to hide the menu bar icon, and file names with `{app}`, `{window}` and folders |
+| **Pin** | Pin any image above all windows from the menu bar (Pin Image from Clipboard) or from the capture preview, back where it was taken |
 | **More languages** | OCR for Thai, Arabic and Malay, with Arabic and Urdu copied right to left. An optional reader adds Bengali, Hindi, Sinhala, Tamil and exact Urdu |
 | **Automatic updates** | An option in Settings > General. Updates are verified against the release checksum and signature, and installed when the app is idle |
 
