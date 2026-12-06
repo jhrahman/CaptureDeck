@@ -654,6 +654,11 @@ enum AppSettings {
                 case .textShadow: defs.append(def("Shadow behind letters", .bool(style.textShadow), .toggle))
                 case .lineSpacing: defs.append(def("Extra space between lines", .int(Int(style.lineSpacing)), .stepper(-10...100, unit: "px")))
                 case .letterSpacing: defs.append(def("Extra space between letters", .int(Int(style.letterSpacing)), .stepper(-10...50, unit: "px")))
+                case .sketchy: defs.append(def("Hand-drawn look", .bool(style.sketchy), .toggle))
+                case .halo:
+                    defs.append(def("Outline width", .int(Int(style.outlineWidth)), .stepper(0...20, unit: "px")))
+                    defs.append(.init(id: ToolStyleSetting.haloColorID(tool), section: .drawing, group: tool.title, title: "Outline color",
+                                      defaultValue: .string(style.outlineColor.hex), control: .color, dependsOn: id, order: index))
                 }
             }
         }

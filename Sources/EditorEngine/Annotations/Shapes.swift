@@ -25,6 +25,42 @@ extension CGContext {
 
 }
 
+extension AnnotationStyle {
+    /// The same look with the stroke widened by the outline on both sides and painted in the outline color; nil when there is no outline.
+    var outlineStyle: AnnotationStyle? {
+        guard outlineWidth > 0, lineWidth > 0, strokeColor.alpha > 0 else { return nil }
+        var halo = self
+        halo.strokeColor = outlineColor
+        halo.lineWidth = lineWidth + 2 * outlineWidth
+        halo.dash = .solid
+        return halo
+    }
+}
+
+/// Small repeatable wobbles for hand-drawn lines: the same line always wobbles the same way, so redrawing never makes it shimmer.
+enum Sketch {
+    static func unit(_ a: CGPoint, _ b: CGPoint, salt: Int) -> CGFloat {
+        let v = sin(Double(a.x) * 12.9898 + Double(a.y) * 78.233 + Double(b.x) * 37.719 + Double(b.y) * 4.581 + Double(salt) * 3.17) * 43758.5453
+        return CGFloat(v - v.rounded(.down)) * 2 - 1                  // -1...1
+    }
+
+    /// A line from `a` to `b` that bows a little, as if drawn by hand. `pass` 0 is the main stroke, 1 a lighter second one.
+    static func path(from a: CGPoint, to b: CGPoint, pass: Int) -> CGPath {
+        let length = hypot(b.x - a.x, b.y - a.y)
+        let path = CGMutablePath()
+        guard length > 1 else { path.move(to: a); path.addLine(to: b); return path }
+        let nx = -(b.y - a.y) / length, ny = (b.x - a.x) / length
+        let bow = (pass == 0 ? 0.028 : -0.02) * length * (0.6 + 0.4 * abs(unit(a, b, salt: pass + 1)))
+        let wobble = unit(a, b, salt: pass + 7) * length * 0.006
+        let start = CGPoint(x: a.x + nx * wobble, y: a.y + ny * wobble)
+        let end = CGPoint(x: b.x - nx * wobble, y: b.y - ny * wobble)
+        let mid = CGPoint(x: (a.x + b.x) / 2 + nx * bow * 2, y: (a.y + b.y) / 2 + ny * bow * 2)
+        path.move(to: start)
+        path.addQuadCurve(to: end, control: mid)
+        return path
+    }
+}
+
 /// Coordinates are kept to a thousandth of a pixel, so repeated moves and resizes do not pile up floating-point noise.
 private func tidy(_ v: CGFloat) -> CGFloat { (v * 1000).rounded() / 1000 }
 private func tidy(_ p: CGPoint) -> CGPoint { CGPoint(x: tidy(p.x), y: tidy(p.y)) }
@@ -68,6 +104,11 @@ public struct RectangleShape: AnnotationShape, Codable, Equatable {
             context.addPath(path)
             context.fillPath()
         }
+        if let halo = style.outlineStyle {
+            context.applyStroke(halo)
+            context.addPath(path)
+            context.strokePath()
+        }
         if style.lineWidth > 0, style.strokeColor.alpha > 0 {
             context.applyStroke(style)
             context.addPath(path)
@@ -105,6 +146,10 @@ public struct EllipseShape: AnnotationShape, Codable, Equatable {
         if style.fillColor.alpha > 0 {
             context.setFillColor(style.fillColor.cgColor)
             context.fillEllipse(in: rect)
+        }
+        if let halo = style.outlineStyle {
+            context.applyStroke(halo)
+            context.strokeEllipse(in: rect)
         }
         if style.lineWidth > 0, style.strokeColor.alpha > 0 {
             context.applyStroke(style)
@@ -160,19 +205,35 @@ public struct LineShape: AnnotationShape, Codable, Equatable {
 
     public func draw(in context: CGContext, style: AnnotationStyle) {
         guard style.strokeColor.alpha > 0 else { return }
-        context.applyStroke(style)
-        context.move(to: start)
-        context.addLine(to: end)
-        context.strokePath()
-        Self.drawHead(at: end, from: start, kind: style.endHead, in: context, style: style)
-        Self.drawHead(at: start, from: end, kind: style.startHead, in: context, style: style)
+        if let halo = style.outlineStyle { drawBody(in: context, paint: halo, geometry: style, passes: 1) }
+        drawBody(in: context, paint: style, geometry: style, passes: style.sketchy ? 2 : 1)
+    }
+
+    /// The shaft and both ends, painted with `paint`; heads keep the size `geometry` gives them, so a halo hugs the real shape.
+    private func drawBody(in context: CGContext, paint: AnnotationStyle, geometry: AnnotationStyle, passes: Int) {
+        context.applyStroke(paint)
+        for pass in 0..<passes {
+            if passes > 1, pass == 1 {                      // a lighter, thinner second stroke; opacity is left to the caller
+                var faint = paint.strokeColor; faint.alpha *= 0.55
+                context.setStrokeColor(faint.cgColor)
+                context.setLineWidth(max(1, CGFloat(paint.lineWidth) * 0.6))
+            }
+            context.addPath(geometry.sketchy ? Sketch.path(from: start, to: end, pass: pass) : { let p = CGMutablePath(); p.move(to: start); p.addLine(to: end); return p }())
+            context.strokePath()
+        }
+        context.applyStroke(paint)
+        Self.drawHead(at: end, from: start, kind: geometry.endHead, in: context, style: paint, size: geometry)
+        Self.drawHead(at: start, from: end, kind: geometry.startHead, in: context, style: paint, size: geometry)
     }
 
     /// An arrow end at `tip`, pointing away from `tail`. Shared with the curved arrow.
-    static func drawHead(at tip: CGPoint, from tail: CGPoint, kind: ArrowHeadStyle, in context: CGContext, style: AnnotationStyle) {
+    static func drawHead(at tip: CGPoint, from tail: CGPoint, kind: ArrowHeadStyle, in context: CGContext, style: AnnotationStyle, size: AnnotationStyle? = nil) {
         guard kind != .none else { return }
-        let angle = atan2(tip.y - tail.y, tip.x - tail.x)
-        let length = Self.headLength(for: style)
+        let sizing = size ?? style
+        // A hand-drawn arrow's head sits a little crooked, always by the same amount for the same arrow.
+        let crooked = sizing.sketchy ? Sketch.unit(tip, tail, salt: 3) * 0.12 : 0
+        let angle = atan2(tip.y - tail.y, tip.x - tail.x) + crooked
+        let length = Self.headLength(for: sizing)
         let ux = cos(angle), uy = sin(angle)                  // along the line, toward the tip
         let nx = -uy, ny = ux                                 // across it
         func point(_ along: CGFloat, _ across: CGFloat) -> CGPoint {

@@ -112,6 +112,8 @@ public enum StyleProperty: String, Sendable, CaseIterable {
     /// The two ends of a line: arrowheads and so on. (Declared here so they sit next to Width in the bar.)
     case startHead, endHead
     case opacity, dash, cornerRadius
+    /// Hand-drawn look for lines and arrows, and a contrasting band around lines and shapes.
+    case sketchy, halo
     case fontName, fontSize, bold, italic, alignment
     /// Blur radius, pixel block size, or magnifier zoom.
     case strength
@@ -201,7 +203,7 @@ extension EditorToolDescriptor {
 }
 
 public enum EditorToolRegistry {
-    private static let outline: [StyleProperty] = [.stroke, .fill, .width, .opacity, .dash]
+    private static let outline: [StyleProperty] = [.stroke, .fill, .width, .opacity, .dash, .halo]
     private static let marker = RGBAColor(hex: "#FFE600FF") ?? .white
 
     public static let pointer = EditorToolDescriptor(
@@ -216,7 +218,7 @@ public enum EditorToolRegistry {
         styleProperties: outline + [.cornerRadius], defaultStyle: AnnotationStyle(strokeColor: AnnotationStyle.defaultStroke, cornerRadius: 24), iconColor: "#FF9F0A")
     public static let ellipse = EditorToolDescriptor(
         id: "ellipse", title: "Ellipse", symbol: "circle", key: "o", kind: .draw, styleProperties: outline, iconColor: "#34C759")
-    private static let lineProperties: [StyleProperty] = [.stroke, .width, .opacity, .dash, .endHead, .startHead]
+    private static let lineProperties: [StyleProperty] = [.stroke, .width, .opacity, .dash, .endHead, .startHead, .sketchy, .halo]
     private static let lineTitles: [StyleProperty: String] = [.endHead: "Head", .startHead: "Tail"]
     public static let line = EditorToolDescriptor(
         id: "line", title: "Line", symbol: "line.diagonal", key: "l", kind: .draw, styleProperties: lineProperties,
@@ -417,6 +419,8 @@ public enum ToolStyleSetting {
     public static func id(_ tool: EditorToolDescriptor, _ property: StyleProperty) -> String { "editor.tool.\(tool.id).\(property.rawValue)" }
     /// The outline's color is stored next to its width.
     public static func outlineColorID(_ tool: EditorToolDescriptor) -> String { id(tool, .textOutline) + ".color" }
+    /// The band around a line or shape keeps its color next to its width, too.
+    public static func haloColorID(_ tool: EditorToolDescriptor) -> String { id(tool, .halo) + ".color" }
 
     @MainActor
     static func style(for tool: EditorToolDescriptor, settings: SettingsStore?) -> AnnotationStyle {
@@ -449,6 +453,10 @@ public enum ToolStyleSetting {
             case .textShadow: style.textShadow = settings.bool(key)
             case .lineSpacing: style.lineSpacing = Double(settings.int(key))
             case .letterSpacing: style.letterSpacing = Double(settings.int(key))
+            case .sketchy: style.sketchy = settings.bool(key)
+            case .halo:
+                style.outlineWidth = Double(settings.int(key))
+                if settings.registry.definition(for: haloColorID(tool)) != nil { style.outlineColor = RGBAColor(hex: settings.string(haloColorID(tool))) ?? style.outlineColor }
             }
         }
         return style
@@ -484,6 +492,10 @@ public enum ToolStyleSetting {
             case .textShadow: settings.set(style.textShadow, for: key)
             case .lineSpacing: settings.set(Int(style.lineSpacing.rounded()), for: key)
             case .letterSpacing: settings.set(Int(style.letterSpacing.rounded()), for: key)
+            case .sketchy: settings.set(style.sketchy, for: key)
+            case .halo:
+                settings.set(Int(style.outlineWidth.rounded()), for: key)
+                if settings.registry.definition(for: haloColorID(tool)) != nil { settings.set(style.outlineColor.hex, for: haloColorID(tool)) }
             }
         }
     }

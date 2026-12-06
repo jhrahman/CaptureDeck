@@ -92,6 +92,11 @@ public struct AnnotationStyle: Equatable, Sendable, Codable {
     /// Extra space between lines and between letters, in image pixels.
     public var lineSpacing: Double
     public var letterSpacing: Double
+    /// Lines and arrows drawn as if by hand: a slight bend and a second pass. Off by default, so older files look as before.
+    public var sketchy: Bool
+    /// A band of `outlineColor` around lines, arrows, rectangles and ellipses, this many pixels wide (0 = none), so they stay visible on any background.
+    public var outlineWidth: Double
+    public var outlineColor: RGBAColor
 
     public static let defaultTextColor = RGBAColor(hex: "#1D1D1FFF") ?? .black
     public static let defaultFontName = "Helvetica Neue"
@@ -102,7 +107,8 @@ public struct AnnotationStyle: Equatable, Sendable, Codable {
                 alignment: TextAlignment = .left, strength: Double = 12, textColor: RGBAColor = AnnotationStyle.defaultTextColor,
                 startHead: ArrowHeadStyle = .none, endHead: ArrowHeadStyle = .none, redaction: RedactionMode = .blur,
                 underline: Bool = false, strikethrough: Bool = false, textOutlineWidth: Double = 0,
-                textOutlineColor: RGBAColor = .white, textShadow: Bool = false, lineSpacing: Double = 0, letterSpacing: Double = 0) {
+                textOutlineColor: RGBAColor = .white, textShadow: Bool = false, lineSpacing: Double = 0, letterSpacing: Double = 0,
+                sketchy: Bool = false, outlineWidth: Double = 0, outlineColor: RGBAColor = .white) {
         self.strokeColor = strokeColor
         self.fillColor = fillColor
         self.lineWidth = Self.clampWidth(lineWidth)
@@ -126,6 +132,9 @@ public struct AnnotationStyle: Equatable, Sendable, Codable {
         self.textShadow = textShadow
         self.lineSpacing = lineSpacing.isNaN ? 0 : min(max(lineSpacing, -20), 200)
         self.letterSpacing = letterSpacing.isNaN ? 0 : min(max(letterSpacing, -20), 100)
+        self.sketchy = sketchy
+        self.outlineWidth = outlineWidth.isNaN ? 0 : min(max(outlineWidth, 0), 40)
+        self.outlineColor = outlineColor
     }
 
     public static let defaultStroke = RGBAColor(hex: "#FF3B30FF") ?? .black
@@ -134,7 +143,7 @@ public struct AnnotationStyle: Equatable, Sendable, Codable {
     public static func clampWidth(_ w: Double) -> Double { w.isNaN ? 4 : min(max(w, 0), 200) }
 
     // Missing fields (from older or newer files) fall back to the defaults instead of failing to load.
-    private enum CodingKeys: String, CodingKey { case strokeColor, fillColor, lineWidth, opacity, dash, cornerRadius, fontName, fontSize, bold, italic, alignment, strength, textColor, startHead, endHead, redaction, underline, strikethrough, textOutlineWidth, textOutlineColor, textShadow, lineSpacing, letterSpacing }
+    private enum CodingKeys: String, CodingKey { case strokeColor, fillColor, lineWidth, opacity, dash, cornerRadius, fontName, fontSize, bold, italic, alignment, strength, textColor, startHead, endHead, redaction, underline, strikethrough, textOutlineWidth, textOutlineColor, textShadow, lineSpacing, letterSpacing, sketchy, outlineWidth, outlineColor }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -161,6 +170,9 @@ public struct AnnotationStyle: Equatable, Sendable, Codable {
             textOutlineColor: try c.decodeIfPresent(RGBAColor.self, forKey: .textOutlineColor) ?? .white,
             textShadow: try c.decodeIfPresent(Bool.self, forKey: .textShadow) ?? false,
             lineSpacing: try c.decodeIfPresent(Double.self, forKey: .lineSpacing) ?? 0,
-            letterSpacing: try c.decodeIfPresent(Double.self, forKey: .letterSpacing) ?? 0)
+            letterSpacing: try c.decodeIfPresent(Double.self, forKey: .letterSpacing) ?? 0,
+            sketchy: try c.decodeIfPresent(Bool.self, forKey: .sketchy) ?? false,
+            outlineWidth: try c.decodeIfPresent(Double.self, forKey: .outlineWidth) ?? 0,
+            outlineColor: try c.decodeIfPresent(RGBAColor.self, forKey: .outlineColor) ?? .white)
     }
 }

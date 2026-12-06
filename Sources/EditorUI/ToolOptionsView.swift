@@ -392,6 +392,17 @@ struct ToolOptionsView: View {
                     .accessibilityLabel(model.title(.zoom, default: "Zoom"))
                 Text("\(Int(model.style.strength))×").monospacedDigit().frame(width: 26, alignment: .trailing).font(.caption)
             }
+        case .sketchy:
+            Toggle(isOn: Binding(get: { model.style.sketchy }, set: { v in model.edit { $0.sketchy = v } })) { Image(systemName: "scribble") }
+                .toggleStyle(.button).help("Hand-drawn look").accessibilityLabel("Hand-drawn")
+        case .halo:
+            labelled("Outline") {
+                ColorSwatchButton(color: Binding(get: { model.style.outlineColor }, set: { c in model.edit { $0.outlineColor = c } }),
+                                  allowsClear: false, help: "Outline color")
+                Slider(value: Binding(get: { model.style.outlineWidth }, set: { v in model.edit { $0.outlineWidth = v.rounded() } }), in: 0...12, step: 1)
+                    .frame(width: 52).accessibilityLabel("Outline width")
+                Text("\(Int(model.style.outlineWidth))").monospacedDigit().frame(width: 18, alignment: .trailing).font(.caption)
+            }
         case .cornerRadius:
             labelled("Corners") {
                 Slider(value: Binding(get: { model.style.cornerRadius }, set: { v in model.edit { $0.cornerRadius = v.rounded() } }), in: 0...100)
