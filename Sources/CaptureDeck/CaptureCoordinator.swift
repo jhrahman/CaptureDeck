@@ -2,6 +2,7 @@ import AppKit
 import CaptureEngine
 import Cloud
 import CoreModels
+import EditorUI
 import Platform
 import Settings
 
@@ -67,6 +68,8 @@ final class CaptureCoordinator {
     var cloud: CloudUploadService?
     /// The app and window of the latest capture, kept for the file name of an upload made from its preview.
     private var lastNaming = NamingContext()
+    /// Where the last capture was taken from, in screen coordinates (origin bottom left), so Pin can put it back there.
+    private var lastPinFrame: CGRect?
 
     init(modes: [any CaptureMode], lastCapture: LastCaptureStore, store: SettingsStore, grabber: any ScreenGrabber = ScreenCaptureKitGrabber(), clipboard: ClipboardManager = ClipboardManager()) {
         self.modes = modes
@@ -84,7 +87,27 @@ final class CaptureCoordinator {
             upload: { [weak self] image, status in
                 guard let self else { return }
                 self.cloud?.upload(image, context: self.lastNaming, status: status)
-            }))
+            },
+            pin: { [weak self] image in PinBoard.pin(image, at: self?.lastPinFrame) }))
+    }
+
+    /// Where a capture came from on the screen, in Cocoa coordinates; nil when that is not known (a freehand cut-out, a window that moved).
+    static func screenFrame(of target: CaptureTarget?) -> CGRect? {
+        func screen(_ id: CGDirectDisplayID) -> NSScreen? {
+            NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id }
+        }
+        switch target {
+        case .display(let id): return screen(id)?.frame
+        case .rect(let rect, let id):
+            guard let frame = screen(id)?.frame else { return nil }
+            return CGRect(x: frame.minX + rect.minX, y: frame.maxY - rect.maxY, width: rect.width, height: rect.height)
+        case .window(let id):
+            guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
+                  let dictionary = info[kCGWindowBounds as String] as? NSDictionary, let bounds = CGRect(dictionaryRepresentation: dictionary),
+                  let primary = NSScreen.screens.first else { return nil }
+            return CGRect(x: bounds.minX, y: primary.frame.height - bounds.maxY, width: bounds.width, height: bounds.height)
+        case .polygon, nil: return nil
+        }
     }
 
     func run(modeID: String) {
@@ -136,6 +159,7 @@ final class CaptureCoordinator {
             let naming = cloud?.context(for: image.source) ?? NamingContext()
             if settings.autoSave { save(image, settings: settings, naming: naming) }
             lastNaming = naming
+            lastPinFrame = Self.screenFrame(of: image.source)
             // From here on the picture carries its history entry, so edits made in the editor are saved back to it.
             let image = recordHistory?(image).map { image.withHistoryID($0) } ?? image
             if settings.openEditor { openInEditor?(image.withSource(nil)) }

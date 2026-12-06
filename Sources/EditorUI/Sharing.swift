@@ -66,17 +66,44 @@ enum ImgbbUploader {
 
 // MARK: - Pin to screen
 
+/// Pinning from outside the editor.
+@MainActor
+public enum PinBoard {
+    /// Floats `image` above every window. `frame` (screen coordinates, origin bottom left) puts it where it was captured.
+    public static func pin(_ image: CapturedImage, at frame: CGRect? = nil) { PinnedPicture.pin(image, at: frame) }
+
+    /// Pins the picture on the clipboard. False when there is none.
+    @discardableResult
+    public static func pinClipboard() -> Bool {
+        guard let image = ImageImport.image() else { return false }
+        PinnedPicture.pin(image)
+        return true
+    }
+}
+
 /// A picture that floats above every window until closed: drag it anywhere, scroll to resize, double-click or Esc to close.
 @MainActor
 final class PinnedPicture: NSPanel {
     private static var open: [PinnedPicture] = []
 
-    static func pin(_ image: CapturedImage) {
-        let point = CGSize(width: image.pointSize.width, height: image.pointSize.height)
-        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+    /// Where a pinned picture goes: exactly where the picture was taken from when that is known (kept on screen), else the middle of the
+    /// screen, shrunk to fit. `original` and `screen` are in screen coordinates (origin bottom left).
+    static func frame(forPointSize point: CGSize, original: CGRect?, screen: CGRect) -> CGRect {
+        if let original, original.width >= 20, original.height >= 20 {
+            var frame = original
+            frame.origin.x = min(max(frame.minX, screen.minX), max(screen.minX, screen.maxX - frame.width))
+            frame.origin.y = min(max(frame.minY, screen.minY), max(screen.minY, screen.maxY - frame.height))
+            return frame
+        }
         let fit = min(1, (screen.width * 0.6) / max(point.width, 1), (screen.height * 0.6) / max(point.height, 1))
-        let size = NSSize(width: max(80, point.width * fit), height: max(60, point.height * fit))
-        let panel = PinnedPicture(contentRect: NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height),
+        let size = CGSize(width: max(80, point.width * fit), height: max(60, point.height * fit))
+        return CGRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height)
+    }
+
+    static func pin(_ image: CapturedImage, at original: CGRect? = nil) {
+        let point = CGSize(width: image.pointSize.width, height: image.pointSize.height)
+        let screen = NSScreen.screens.first { original.map($0.frame.intersects) ?? false }?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let panel = PinnedPicture(contentRect: frame(forPointSize: point, original: original, screen: screen),
                                   styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
         panel.show(image)
         open.append(panel)

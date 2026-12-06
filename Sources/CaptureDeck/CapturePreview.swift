@@ -54,6 +54,8 @@ struct CapturePreviewActions {
     var save: (CapturedImage) -> Void
     /// Uploads the picture; the second argument is told short progress text ("Uploading…", "Link copied").
     var upload: (CapturedImage, @escaping (String) -> Void) -> Void
+    /// Floats the picture where it was taken from.
+    var pin: (CapturedImage) -> Void = { _ in }
 }
 
 /// The small floating preview that appears in a corner of the screen after each capture: a flash, the picture flying into the corner,
@@ -98,6 +100,7 @@ final class CapturePreviewController {
         model.onEdit = { [weak self] in guard let self else { return }; self.actions.edit(image); self.dismiss(animated: true) }
         model.onCopy = { [weak self] in self?.actions.copy(image) }
         model.onSave = { [weak self] in self?.actions.save(image) }
+        model.onPin = { [weak self] in self?.actions.pin(image) }
         model.onUpload = { [weak self, weak model] in self?.actions.upload(image) { text in model?.confirm(text) } }
         model.onClose = { [weak self] in self?.dismiss(animated: true) }
         self.model = model
@@ -260,6 +263,7 @@ final class PreviewModel: ObservableObject {
     var onCopy: () -> Void = {}
     var onSave: () -> Void = {}
     var onUpload: () -> Void = {}
+    var onPin: () -> Void = {}
     var onClose: () -> Void = {}
     @Published var confirmation: String?
 
@@ -348,6 +352,7 @@ private struct PreviewCard: View {
                 chip("Edit", "pencil.and.outline") { model.onEdit() }
                 chip("Copy", "doc.on.doc") { model.onCopy(); model.confirm("Copied") }
                 chip("Save", "square.and.arrow.down") { model.onSave(); model.confirm("Saved") }
+                chip("Pin", "pin") { model.onPin(); model.confirm("Pinned") }
                 if model.settings.canUpload { chip("Upload", "icloud.and.arrow.up") { model.onUpload() } }
             }
             .transition(.opacity)

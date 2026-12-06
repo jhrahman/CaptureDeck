@@ -111,6 +111,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let pasteImage = NSMenuItem(title: "Edit Image from Clipboard", action: #selector(editClipboardImage), keyEquivalent: "")
         pasteImage.target = self
         menu.addItem(pasteImage)
+        let pinImage = NSMenuItem(title: "Pin Image from Clipboard", action: #selector(pinClipboardImage), keyEquivalent: "")
+        pinImage.target = self
+        menu.addItem(pinImage)
         let showEditors = NSMenuItem(title: "Show Editor", action: #selector(showOpenEditors), keyEquivalent: "")
         showEditors.target = self
         showEditors.tag = 77
@@ -326,6 +329,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func openVideoInStudio() { StudioController.shared.showOpenPanel() }
     @objc private func openImageInEditor() { editor.openDocument(nil) }
     @objc private func editClipboardImage() { editor.pasteAsNewTab(nil) }
+    @objc private func pinClipboardImage() { if !PinBoard.pinClipboard() { NSSound.beep() } }
     @objc private func showOpenEditors() { editor.showEditors() }
     @objc private func showSettings() { openSettings() }
     @objc private func togglePanel() { panel.toggle() }
