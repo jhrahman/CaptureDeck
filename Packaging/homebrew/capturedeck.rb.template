@@ -1,0 +1,24 @@
+cask "capturedeck" do
+  version "@VERSION@"
+  sha256 "@SHA256@"
+
+  url "https://github.com/jhrahman/CaptureDeck/releases/download/v#{version}/CaptureDeck.dmg"
+  name "CaptureDeck"
+  desc "Screenshots, screen recording and a video editor for the menu bar"
+  homepage "https://github.com/jhrahman/CaptureDeck"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  depends_on macos: ">= :ventura"
+
+  app "CaptureDeck.app"
+
+  zap trash: [
+    "~/Library/Application Support/CaptureDeck",
+    "~/Library/Caches/CaptureDeck",
+    "~/Library/Preferences/app.capturedeck.CaptureDeck.plist",
+  ]
+end
