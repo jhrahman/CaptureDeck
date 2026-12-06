@@ -42,8 +42,18 @@ public struct StudioProjectStore: Sendable {
         return project
     }
 
-    /// Throws away the edits kept for `source` (its recording was saved or discarded).
-    public func forget(for source: URL) { try? FileManager.default.removeItem(at: url(for: source)) }
+    /// A folder for what belongs to `source` besides its edits (cursor data, webcam, captions). Made on first use, removed with the project.
+    public func assetsDirectory(for source: URL, create: Bool = true) -> URL {
+        let folder = url(for: source).deletingPathExtension().deletingPathExtension().appendingPathExtension("assets")
+        if create { try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        return folder
+    }
+
+    /// Throws away the edits and assets kept for `source` (its recording was saved or discarded).
+    public func forget(for source: URL) {
+        try? FileManager.default.removeItem(at: url(for: source))
+        try? FileManager.default.removeItem(at: assetsDirectory(for: source, create: false))
+    }
 
     /// Saves the edits, or forgets them when there are none. Safe to call from any thread.
     public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, for source: URL) {
