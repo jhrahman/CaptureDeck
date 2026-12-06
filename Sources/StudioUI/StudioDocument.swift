@@ -230,6 +230,23 @@ final class StudioDocument: ObservableObject {
         isPlaying = false
     }
 
+    /// How fast the picture is moving now: negative runs backwards.
+    var playbackRate: Float { isPlaying ? player.rate : 0 }
+
+    /// J and L: play backwards or forwards, and press again to go faster (1x, 2x, 4x). Pressing the other way slows down and turns round.
+    func shuttle(forward: Bool) {
+        guard isLoaded, player.currentItem != nil else { return }
+        let now = isPlaying ? player.rate : 0
+        let next: Float
+        if forward { next = now < 0 ? (abs(now) > 1 ? now / 2 : 0) : (now == 0 ? 1 : min(now * 2, 4)) }
+        else { next = now > 0 ? (now > 1 ? now / 2 : 0) : (now == 0 ? -1 : max(now * 2, -4)) }
+        if next == 0 { pause(); return }
+        if next > 0, editedPlayhead >= editedDuration - 0.05 { seek(toSource: mapping.pieces.first?.source.start ?? 0) }
+        if next < 0, editedPlayhead <= 0.05 { seek(toSource: mapping.pieces.last?.source.end ?? 0) }
+        player.rate = next
+        isPlaying = true
+    }
+
     /// Moves to a moment of the original. If that moment was cut out, the picture shown is where the video resumes.
     func seek(toSource time: Double) {
         guard isLoaded else { return }

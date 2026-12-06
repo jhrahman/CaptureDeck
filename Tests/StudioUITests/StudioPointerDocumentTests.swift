@@ -202,3 +202,22 @@ struct StudioAudioDocumentTests {
         #expect(again.audio.isDefault && !again.hasEdits)
     }
 }
+
+@MainActor
+struct StudioShuttleTests {
+    @Test func jAndLPlayBackwardsAndForwardsAndFasterWithEachPressAndKStops() async throws {
+        let document = try await openDocument()
+        document.seek(toSource: 3)
+        document.shuttle(forward: true);  #expect(document.playbackRate == 1)
+        document.shuttle(forward: true);  #expect(document.playbackRate == 2)
+        document.shuttle(forward: true);  #expect(document.playbackRate == 4)
+        document.shuttle(forward: true);  #expect(document.playbackRate == 4)               // no faster than 4x
+        document.shuttle(forward: false); #expect(document.playbackRate == 2)               // the other way slows down
+        document.shuttle(forward: false); #expect(document.playbackRate == 1)
+        document.shuttle(forward: false); #expect(!document.isPlaying)                      // and stops before turning round
+        document.shuttle(forward: false); #expect(document.playbackRate == -1)
+        document.shuttle(forward: false); #expect(document.playbackRate == -2)
+        document.pause();                 #expect(document.playbackRate == 0)
+        document.close()
+    }
+}
