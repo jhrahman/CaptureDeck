@@ -245,7 +245,7 @@ private struct RibbonButton: View {
         let names = [
             "pointer": "Select", "selectRect": "Area", "selectFreehand": "Lasso", "rectangle": "Rectangle", "roundedRectangle": "Rounded",
             "ellipse": "Ellipse", "line": "Line", "arrow": "Arrow", "doubleArrow": "Double", "pencil": "Pencil", "text": "Text",
-            "callout": "Bubble", "ovalCallout": "Oval", "step": "Number", "stepLetter": "Letter", "highlighter": "Highlight",
+            "callout": "Bubble", "ovalCallout": "Oval", "step": "Number", "stepLetter": "Letter", "highlighter": "Highlight", "smartMarker": "Smart Mark",
             "redactBrush": "Redact", "hideText": "Hide Text", "extractText": "Extract", "pickColor": "Pick", "fill": "Fill",
             "blur": "Blur", "pixelate": "Pixelate", "spotlight": "Spotlight", "magnifier": "Magnify", "stamp": "Stamp",
             "measure": "Measure", "autoRedact": "Auto", "adjust": "Adjust", "removeBackground": "Remove BG",

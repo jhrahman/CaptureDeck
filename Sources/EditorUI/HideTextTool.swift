@@ -4,10 +4,20 @@ import EditorEngine
 /// Hides text with a click. The picture's text is read once (on the Mac, with Vision), every word is outlined, the word under the
 /// pointer lights up, and clicking it covers it. Dragging across several words covers them all, Option-click (or double-click)
 /// takes the whole line, and "Hide All Text" does the lot. Everything is one undo step and stays editable until saved.
+///
+/// The same tool, set to `marks`, is the Smart Marker: instead of covering the words it highlights them, one neat bar per line of
+/// words, hugging the letters rather than wandering like a hand-held pen.
 @MainActor
 final class HideTextTool: OverlayTool {
-    let descriptor = EditorToolRegistry.hideText
+    let descriptor: EditorToolDescriptor
+    /// True for the Smart Marker: highlight the words instead of hiding them.
+    private let marks: Bool
     var overlayChanged: (() -> Void)?
+
+    init(descriptor: EditorToolDescriptor = EditorToolRegistry.hideText, marks: Bool = false) {
+        self.descriptor = descriptor
+        self.marks = marks
+    }
 
     private enum Detection { case none, reading, ready }
     private var detection = Detection.none
@@ -24,11 +34,13 @@ final class HideTextTool: OverlayTool {
         switch detection {
         case .none: return ""
         case .reading: return "Reading the text in the picture…"
-        case .ready: return words.isEmpty ? "No text found in this picture" : "\(words.count) words found · click one, or drag across several"
+        case .ready: return words.isEmpty ? "No text found in this picture" : "\(words.count) words found · \(marks ? "drag across the words to highlight them" : "click one, or drag across several")"
         }
     }
 
-    var barButton: (title: String, symbol: String)? { detection == .ready && !words.isEmpty ? ("Hide All Text", "text.viewfinder") : nil }
+    var barButton: (title: String, symbol: String)? {
+        detection == .ready && !words.isEmpty ? (marks ? ("Mark All Text", "highlighter") : ("Hide All Text", "text.viewfinder")) : nil
+    }
 
     // MARK: Reading the text
 
@@ -141,6 +153,7 @@ final class HideTextTool: OverlayTool {
         for index in indices.sorted() {
             if let last = runs.last?.last, lineOf[last] == lineOf[index], index == last + 1 { runs[runs.count - 1].append(index) } else { runs.append([index]) }
         }
+        if marks { mark(runs, context: context); return }
         let annotations = runs.map { run -> Annotation in
             let box = run.map { words[$0].rect }.reduce(words[run[0]].rect) { $0.union($1) }
             var style = context.style
@@ -161,6 +174,20 @@ final class HideTextTool: OverlayTool {
         }
         context.document.clearAnnotationSelection()
         context.document.addAnnotations(annotations, name: "Hide Text")
+        hovered = nil
+    }
+
+    /// One highlighter bar per run of neighbouring words, as tall as the line and a touch wider than the letters.
+    private func mark(_ runs: [[Int]], context: ToolContext) {
+        let annotations = runs.map { run -> Annotation in
+            let box = run.map { words[$0].rect }.reduce(words[run[0]].rect) { $0.union($1) }
+            let line = words[run[0]].lineRect
+            let height = max(box.height, min(line.height, box.height * 1.4))
+            let bar = CGRect(x: box.minX - height * 0.12, y: box.midY - height / 2 - height * 0.04, width: box.width + height * 0.24, height: height * 1.08)
+            return Annotation(shape: HighlighterShape(rect: bar), style: context.style)
+        }
+        context.document.clearAnnotationSelection()
+        context.document.addAnnotations(annotations, name: "Highlight Text")
         hovered = nil
     }
 

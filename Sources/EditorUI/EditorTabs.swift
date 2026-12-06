@@ -64,7 +64,7 @@ extension EditorToolRegistry {
             return [
                 [.tool(rectangle), .tool(roundedRectangle), .tool(ellipse)],
                 [.tool(line), .tool(arrow), .tool(curvedArrow), .tool(doubleArrow), .tool(measure)],
-                [.tool(pencil), .tool(highlighter), .tool(fill)],
+                [.tool(pencil), .tool(highlighter), .tool(smartMarker), .tool(fill)],
                 [.tool(text), .tool(callout), .tool(ovalCallout), .tool(step), .tool(stepLetter), .tool(stamp)],
                 [.tool(spotlight), .tool(magnifier)],
             ]

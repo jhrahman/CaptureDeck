@@ -116,6 +116,28 @@ struct RedactToolsTests {
         #expect(doc.annotations.count == afterSweep)
     }
 
+    @Test func theSmartMarkerHighlightsWordsLineByLineWithoutCoveringThemAndHighlightsAllWithOneButton() async throws {
+        let doc = EditorDocument(original: Self.textScreenshot(), title: "t")
+        let tool = HideTextTool(descriptor: EditorToolRegistry.smartMarker, marks: true)
+        let c = context(doc, tool: EditorToolRegistry.smartMarker)
+        tool.prepare(context: c)
+        await wait { tool.barButton != nil }
+        #expect(tool.barButton?.title == "Mark All Text")
+        tool.mouseDown(at: CGPoint(x: 45, y: 100), context: c)
+        for x in stride(from: 50, through: 900, by: 20) { tool.mouseDragged(to: CGPoint(x: CGFloat(x), y: 100), context: c) }
+        tool.mouseUp(at: CGPoint(x: 900, y: 100), context: c)
+        let swept = doc.annotations.count
+        #expect(swept >= 1 && swept <= 3)
+        #expect(doc.annotations.allSatisfy { $0.shape is HighlighterShape }, "bars of marker, never a cover")
+        #expect(doc.undoNames.last == "Highlight Text")
+        let first = try #require(doc.annotations.first?.shape as? HighlighterShape)
+        #expect(first.rect.height > 30 && first.rect.height < 130, "about as tall as a line of text: \(first.rect)")
+        tool.pressBarButton(context: c)
+        #expect(doc.annotations.count > swept)
+        doc.undo()
+        #expect(doc.annotations.count == swept)
+    }
+
     @Test func aPictureWithoutTextSaysSo() async {
         let blank = CGContext(data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

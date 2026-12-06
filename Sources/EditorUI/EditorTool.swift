@@ -197,6 +197,7 @@ extension EditorToolDescriptor {
         "blur": "Drag over private info",
         "pixelate": "Drag over private info",
         "hideText": "Click the words you want to hide",
+        "smartMarker": "Drag across words to highlight them, neatly, line by line",
         "extractText": "Drag over text to copy the words",
         "pickColor": "Click any pixel to copy its color",
     ]
@@ -291,6 +292,10 @@ public enum EditorToolRegistry {
         styleProperties: [.redaction, .strength, .stroke],
         defaultStyle: AnnotationStyle(strokeColor: .black, strength: 14, redaction: .solid),
         iconColor: "#475569", propertyTitles: redactionTitles)
+    public static let smartMarker = EditorToolDescriptor(
+        id: "smartMarker", title: "Smart Marker", symbol: "highlighter", key: "⇧h", kind: .draw,
+        styleProperties: [.stroke, .opacity],
+        defaultStyle: AnnotationStyle(strokeColor: marker, lineWidth: 0, opacity: 0.6), iconColor: "#EAB308")
     public static let extractText = EditorToolDescriptor(
         id: "extractText", title: "Extract Text (OCR)", symbol: "doc.text.viewfinder", key: "j", kind: .draw, styleProperties: [],
         iconColor: "#22D3EE")
@@ -338,7 +343,7 @@ public enum EditorToolRegistry {
         [rectangle, roundedRectangle, ellipse],
         [line, arrow, curvedArrow, doubleArrow, measure, pencil],
         [text, callout, ovalCallout, step, stepLetter, stamp],
-        [highlighter, redactBrush, hideText, autoRedact, extractText, pickColor, fill, blur, pixelate, erase, spotlight, magnifier],
+        [highlighter, smartMarker, redactBrush, hideText, autoRedact, extractText, pickColor, fill, blur, pixelate, erase, spotlight, magnifier],
         [adjust, removeBackground],
     ]
 
@@ -397,6 +402,7 @@ public enum EditorToolRegistry {
             StepTool(stepLetter, letters: true),
             StampTool(),
             ShapeDragTool(highlighter) { a, b, square in HighlighterShape(rect: ShapeDragTool.rect(a, b, square: square)) },
+            HideTextTool(descriptor: smartMarker, marks: true),
             RedactBrushTool(),
             HideTextTool(),
             AutoRedactTool(),

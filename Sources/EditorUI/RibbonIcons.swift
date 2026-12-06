@@ -19,6 +19,7 @@ enum RibbonIcons {
         "measure": "M3 16L16 3l5 5L8 21zM7.5 11.5l2 2M10.5 8.5l2 2M13.5 5.5l2 2",
         "pencil": "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
         "highlighter": "M4 20h8M14 4l6 6-8 8H8l-3-3v-3z",
+        "smartMarker": "M4 20h8M14 4l6 6-8 8H8l-3-3v-3zM4 15h3M4 12h2",
         "fill": "M5 12l7-7 7 7-6 6a2 2 0 01-3 0zM20 16c1 1.5 1 3-.5 3S18 17.5 20 16z",
         "text": "M5 7V5h14v2M12 5v14M9 19h6",
         "callout": "M4 5h16v11h-8l-4 4v-4H4z",
