@@ -44,7 +44,7 @@ let package = Package(
         // App shell and composition root.
         .executableTarget(
             name: "CaptureDeck",
-            dependencies: ["CoreModels", "CaptureEngine", "Platform", "DesignSystem", "EditorUI", "Settings", "SettingsUI", "RecordingEngine", "RecordingUI", "Updates", "History", "Cloud", "StudioUI"]
+            dependencies: ["CoreModels", "CaptureEngine", "Platform", "DesignSystem", "EditorUI", "Settings", "SettingsUI", "RecordingEngine", "RecordingUI", "Updates", "History", "Cloud", "StudioUI", "StudioEngine"]
         ),
         .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
         // End-to-end checks that run the real code against stand-in servers and synthetic media. Not part of the app.

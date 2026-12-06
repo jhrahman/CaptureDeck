@@ -39,7 +39,8 @@ final class StudioEncoder: @unchecked Sendable {
         let fastest = try await videoTrack.load(.minFrameDuration)
         let steady = fastest.isValid && fastest.seconds > 0 ? min(60, max(rate, (1 / fastest.seconds).rounded())) : rate
         layout.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(24, steady)))
-        let video = AVAssetReaderVideoCompositionOutput(videoTracks: [videoTrack], videoSettings: [
+        let allVideo = try await composition.loadTracks(withMediaType: .video)
+        let video = AVAssetReaderVideoCompositionOutput(videoTracks: allVideo.isEmpty ? [videoTrack] : allVideo, videoSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
         ])
         video.videoComposition = layout

@@ -227,6 +227,7 @@ struct StudioInspector: View {
                 trimSection
                 backgroundSection
                 if document.pointerTrack != nil { pointerSection }
+                if document.hasWebcam { webcamSection }
                 zoomSection
                 exportSection
                 comingSection
@@ -316,6 +317,27 @@ struct StudioInspector: View {
             Toggle("Click effect", isOn: Binding(get: { document.pointerStyle.clickEffect }, set: { value in
                 var next = document.pointerStyle; next.clickEffect = value; document.setPointerStyle(next) }))
             Text("The pointer was recorded apart from the picture, so you can change it here.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+        }
+        .disabled(!document.isLoaded)
+    }
+
+    // Camera
+
+    private var webcamSection: some View {
+        func change(_ edit: @escaping (inout WebcamStyle) -> Void) -> (() -> Void) { { var next = document.webcamStyle; edit(&next); document.setWebcamStyle(next) } }
+        return card("Camera", symbol: "web.camera") {
+            Toggle("Show the camera", isOn: Binding(get: { document.webcamStyle.visible }, set: { value in change { $0.visible = value }() }))
+            Picker("Place", selection: Binding(get: { document.webcamStyle.corner }, set: { value in change { $0.corner = value }() })) {
+                ForEach(WebcamCorner.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Picker("Size", selection: Binding(get: { document.webcamStyle.size }, set: { value in change { $0.size = value }() })) {
+                Text("Small").tag(0.14); Text("Medium").tag(0.2); Text("Large").tag(0.3)
+            }.pickerStyle(.segmented)
+            Picker("Shape", selection: Binding(get: { document.webcamStyle.shape }, set: { value in change { $0.shape = value }() })) {
+                ForEach(WebcamShape.allCases, id: \.self) { Text($0.title).tag($0) }
+            }.pickerStyle(.segmented)
+            Toggle("Mirror", isOn: Binding(get: { document.webcamStyle.mirrored }, set: { value in change { $0.mirrored = value }() }))
+            Text("The camera was recorded as its own video, so it follows your cuts and speed changes.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
         }
         .disabled(!document.isLoaded)
     }
@@ -428,7 +450,6 @@ struct StudioInspector: View {
     }
 
     private let coming: [(String, String, String)] = [
-        ("Webcam", "web.camera", "A camera bubble you can move and reshape"),
         ("Captions", "captions.bubble", "On-device captions and an SRT file"),
         ("Audio", "waveform", "Add music or voice-over, and set each track's volume"),
     ]

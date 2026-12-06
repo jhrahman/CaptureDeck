@@ -100,6 +100,9 @@ public struct RecordingConfiguration: Sendable, Equatable {
     public var showsCursor = true
     /// Keep the pointer out of the picture and save where it went, so Studio can draw it. Only for recordings that go through Studio.
     public var recordsPointerData = false
+    /// Record the camera into its own file, to be placed over the screen in Studio. Only for recordings that go through Studio.
+    public var recordsCamera = false
+    public var cameraID: String?
     public var capturesSystemAudio = true
     public var excludesOwnAudio = true
     public var capturesMicrophone = false

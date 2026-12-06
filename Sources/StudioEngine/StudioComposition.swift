@@ -25,9 +25,10 @@ public struct StudioPlayable: @unchecked Sendable {
 }
 
 public enum StudioComposition {
-    public static func playable(asset: AVAsset, timeline: EditTimeline, framing: BeautifyStyle?, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil) async throws -> StudioPlayable {
-        let composition = try await build(asset: asset, timeline: timeline)
-        return StudioPlayable(composition: composition, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, mapping: timeline.mapping))
+    public static func playable(asset: AVAsset, timeline: EditTimeline, framing: BeautifyStyle?, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil,
+                                webcam: WebcamSetup? = nil) async throws -> StudioPlayable {
+        let composition = try await build(asset: asset, timeline: timeline, webcam: webcam)
+        return StudioPlayable(composition: composition, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, mapping: timeline.mapping))
     }
 
     /// A common clock that divides evenly into 24, 25, 30, 50 and 60 frames per second.
@@ -35,7 +36,7 @@ public enum StudioComposition {
 
     static func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: timescale) }
 
-    public static func build(asset: AVAsset, timeline: EditTimeline) async throws -> AVMutableComposition {
+    public static func build(asset: AVAsset, timeline: EditTimeline, webcam: WebcamSetup? = nil) async throws -> AVMutableComposition {
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
         guard let firstVideo = videoTracks.first else { throw StudioError.noVideo }
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
@@ -66,6 +67,23 @@ public enum StudioComposition {
             }
             cursor = CMTimeAdd(cursor, newLength)
         }
+        if let webcam, webcam.draws { try await addCamera(webcam, to: composition, pieces: pieces) }
         return composition
+    }
+
+    /// Puts the camera on a second video track, cut and retimed exactly like the screen, and lined up by its offset.
+    private static func addCamera(_ webcam: WebcamSetup, to composition: AVMutableComposition, pieces: [TimelinePiece]) async throws {
+        let camera = AVURLAsset(url: webcam.url)
+        guard let source = try await camera.loadTracks(withMediaType: .video).first,
+              let target = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return }
+        let length = try await camera.load(.duration).seconds
+        for piece in pieces {
+            let wanted = TimeSpan(piece.source.start - webcam.offset, piece.source.end - webcam.offset)      // in the camera's own time
+            guard let have = wanted.overlap(TimeSpan(0, length)), have.duration > 0.01 else { continue }
+            let retimed = abs(piece.factor - 1) > 0.0005
+            let at = time(piece.start + (have.start - wanted.start) / piece.factor)
+            do { try target.insertTimeRange(CMTimeRange(start: time(have.start), duration: time(have.duration)), of: source, at: at) } catch { continue }
+            if retimed { target.scaleTimeRange(CMTimeRange(start: at, duration: time(have.duration)), toDuration: time(have.duration / piece.factor)) }
+        }
     }
 }

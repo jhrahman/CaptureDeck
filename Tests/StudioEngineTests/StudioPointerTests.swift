@@ -8,7 +8,7 @@ import Testing
 @testable import StudioEngine
 
 /// The first frame at or after `seconds`, decoded the way a player would (AVAssetImageGenerator picks the wrong frame from these files).
-private func frame(_ asset: AVAsset, at seconds: Double) async throws -> CGImage {
+func frame(_ asset: AVAsset, at seconds: Double) async throws -> CGImage {
     let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
     let reader = try AVAssetReader(asset: asset)
     reader.timeRange = CMTimeRange(start: CMTime(seconds: max(0, seconds - 0.001), preferredTimescale: 600), duration: CMTime(seconds: 1, preferredTimescale: 600))
@@ -24,7 +24,7 @@ private func frame(_ asset: AVAsset, at seconds: Double) async throws -> CGImage
 }
 
 /// How different a rectangle (fractions of the frame, from the top left) looks between the frames of two videos at `seconds`.
-private func rectDifference(_ a: AVAsset, _ b: AVAsset, at seconds: Double, rect: CGRect) async throws -> Double {
+func rectDifference(_ a: AVAsset, _ b: AVAsset, at seconds: Double, rect: CGRect) async throws -> Double {
     func crop(_ asset: AVAsset) async throws -> [UInt8] {
         let image = try await frame(asset, at: seconds)
         let box = CGRect(x: rect.minX * CGFloat(image.width), y: rect.minY * CGFloat(image.height), width: rect.width * CGFloat(image.width), height: rect.height * CGFloat(image.height))

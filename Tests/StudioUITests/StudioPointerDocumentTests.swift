@@ -75,3 +75,41 @@ struct StudioZoomDocumentTests {
         #expect(again.zoomTrack.isEmpty && !again.hasEdits)
     }
 }
+
+@MainActor
+struct StudioWebcamDocumentTests {
+    @Test func aRecordingWithACameraShowsItEditsItSavesWithItAndLeavesNothingBehind() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("studiocam-\(UUID().uuidString)")
+        let folder = base.appendingPathComponent("out")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let master = base.appendingPathComponent("master.mov")
+        try FileManager.default.copyItem(at: try await Footage.shared.clip(), to: master)
+        let camera = CameraRecorder.file(for: master)
+        try FileManager.default.copyItem(at: try await Footage.shared.clip(), to: camera)
+        try WebcamInfo(offset: 0.2).write(forCamera: camera)
+        var savedURL: URL?
+        let document = StudioDocument(store: StudioProjectStore(directory: base.appendingPathComponent("store")))
+        document.load(recording: StudioRecording(files: [master, camera, WebcamInfo.file(forCamera: camera)], working: master, camera: camera, name: "Rec", folder: folder,
+                                                 format: .mp4, gif: GIFOptions(), summary: "", warning: nil, onSaved: { url, _ in savedURL = url }))
+        #expect(await waitUntil { document.isLoaded })
+        #expect(document.hasWebcam && document.webcamSetup?.offset == 0.2 && !document.estimateIsExact)
+        #expect(await waitUntil { document.player.currentItem?.videoComposition != nil && !document.isUpdating })
+
+        document.setWebcamStyle(WebcamStyle(visible: false))
+        #expect(await waitUntil { document.player.currentItem?.videoComposition == nil && !document.isUpdating })
+        document.setWebcamStyle(WebcamStyle(corner: .topLeft, shape: .rounded))
+        #expect(await waitUntil { document.player.currentItem?.videoComposition != nil && !document.isUpdating })
+
+        document.saveRecording()
+        #expect(await waitUntil { savedURL != nil })
+        #expect(abs(try await AVURLAsset(url: try #require(savedURL)).load(.duration).seconds - 6) < 0.3)
+        for file in [master, camera, WebcamInfo.file(forCamera: camera)] { #expect(!FileManager.default.fileExists(atPath: file.path)) }
+    }
+
+    @Test func aVideoWithoutACameraHasNoCameraControls() async throws {
+        let document = try await openDocument()
+        #expect(!document.hasWebcam)
+        document.setWebcamStyle(WebcamStyle(visible: false))
+        #expect(document.webcamStyle == WebcamStyle())
+    }
+}

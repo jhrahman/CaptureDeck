@@ -133,6 +133,30 @@ import Testing
         #expect(PointerTrack.read(from: file) == track)
     }
 
+    /// A real camera and permission to use it for the test runner (the permission cannot be asked for in a test).
+    static var cameraIsUsable: Bool { !Camera.available().isEmpty && AVCaptureDevice.authorizationStatus(for: .video) == .authorized }
+
+    @Test(.enabled(if: RecordingPipelineE2ETests.cameraIsUsable)) func theCameraIsRecordedAsItsOwnFileLinedUpWithTheScreen() async throws {
+        try Screen.requireAccess()
+        var settings = configuration(audio: false)
+        settings.recordsCamera = true
+        let url = tempURL("mov", "cam")
+        let recorder = ScreenRecorder(source: .display(Screen.main), configuration: settings)
+        try await recorder.start(writingTo: url)
+        try await Task.sleep(nanoseconds: 2_500_000_000)
+        recorder.pause()
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        recorder.resume()
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        let stats = try await recorder.stop()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let camera = try #require(recorder.cameraFile)
+        defer { try? FileManager.default.removeItem(at: camera.url) }
+        let length = try await AVURLAsset(url: camera.url).load(.duration).seconds
+        #expect(camera.offset > -0.5 && camera.offset < 3, "the camera started at about the same time as the screen: \(camera.offset)")
+        #expect(abs(length - stats.duration) < 1.0, "the pause is left out of the camera too: camera \(length) s, screen \(stats.duration) s")
+    }
+
     @Test func aMovieStillBeingRecordedIsAlreadyPlayableSoACrashLosesLittle() async throws {
         try Screen.requireAccess()
         let url = tempURL("mov", "live")

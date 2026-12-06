@@ -51,6 +51,8 @@ enum SettingID {
     static let recSource = "recording.defaultSource"
     static let recCountdown = "recording.countdownSeconds"
     static let recCursor = "recording.showCursor"
+    static let recCamera = "recording.camera"
+    static let recCameraDevice = "recording.cameraDevice"
     static let recControls = "recording.showControls"
     static let recOutline = "recording.showRegionOutline"
     static let recFrameRate = "recording.frameRate"
@@ -160,7 +162,7 @@ enum AppSettings {
         }
         let capture = "What to record", menuBar = "Menu bar" + SettingsHeading.liveSuffix
         let controls = "Floating controls" + SettingsHeading.liveSuffix, video = "Video"
-        let audio = "Audio", pointer = "Mouse pointer, clicks and keys", saving = "Saving"
+        let audio = "Audio", camera = "Camera", pointer = "Mouse pointer, clicks and keys", saving = "Saving"
         return [
             row(SettingID.recSource, capture, "The Record shortcut records", .string(RecordingSourceKind.display.rawValue),
                 choice(RecordingSourceKind.allCases.map { ($0.rawValue, $0.title) }), 0),
@@ -219,6 +221,10 @@ enum AppSettings {
             row(SettingID.recMixAudio, audio, "Combine the Mac's sound and microphone into one track", .bool(true), .toggle, 5,
                 help: "Many players play only the first track. Turn off to keep two tracks for editing."),
 
+            row(SettingID.recCamera, camera, "Record the camera", .bool(false), .toggle, 0,
+                help: "Needs \"Edit in Studio before saving\". The camera is kept as its own video, so in Studio you can move it, resize it, change its shape or hide it. macOS asks for permission the first time."),
+            row(SettingID.recCameraDevice, camera, "Camera", .string(""),
+                choice([("", "System default")] + Camera.available().map { ($0.id, $0.name) }), 1, dependsOn: SettingID.recCamera),
             row(SettingID.recCursor, pointer, "Record the mouse pointer", .bool(true), .toggle, 0, help: "With \"Edit in Studio before saving\" on, the pointer is kept apart from the picture so you can resize, hide or add click effects in Studio. Takes effect from the next recording."),
             row(SettingID.recHalo, pointer, "Show a circle around the pointer", .bool(false), .toggle, 1,
                 help: "Helps viewers follow the mouse. For window recordings, turn on a highlight before you start."),

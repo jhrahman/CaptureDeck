@@ -8,6 +8,7 @@ import Platform
 import RecordingEngine
 import RecordingUI
 import Settings
+import StudioEngine
 import StudioUI
 
 /// What a recording captures, as the user chooses it.
@@ -74,6 +75,9 @@ struct RecordingSettings {
             confirmsDiscard: store.bool(SettingID.recConfirmDiscard))
         menuBarTime = store.bool(SettingID.recMenuBarTime)
         showReview = store.bool(SettingID.recReview)
+        configuration.recordsCamera = store.bool(SettingID.recCamera) && showReview
+        let cameraDevice = store.string(SettingID.recCameraDevice)
+        configuration.cameraID = cameraDevice.isEmpty ? nil : cameraDevice
         configuration.recordsPointerData = configuration.showsCursor && showReview     // Studio draws the pointer; without Studio it stays in the picture
         format = ExportFormat(rawValue: store.string(SettingID.recFormat)) ?? .mp4
         folder = URL(fileURLWithPath: (store.string(SettingID.recFolder) as NSString).expandingTildeInPath, isDirectory: true)
@@ -504,6 +508,7 @@ final class RecordingCoordinator {
             let size = (width: recorder.geometry.width, height: recorder.geometry.height)
             let stats = try await recorder.stop()
             if let track = recorder.pointerTrack, !track.isEmpty { try? track.write(to: PointerTrack.file(for: master)) }
+            if let camera = recorder.cameraFile { try? WebcamInfo(offset: camera.offset).write(forCamera: camera.url) }
             tearDown()
             present(master: master, stats: stats, size: size, settings: settings)
         } catch {
@@ -597,8 +602,11 @@ final class RecordingCoordinator {
             let pointer = PointerTrack.file(for: master)
             let hasPointer = FileManager.default.fileExists(atPath: pointer.path)
             if hasPointer { files.append(pointer) }
+            let cameraFile = CameraRecorder.file(for: master)
+            let hasCamera = FileManager.default.fileExists(atPath: cameraFile.path)
+            if hasCamera { files += [cameraFile, WebcamInfo.file(forCamera: cameraFile)] }
             StudioController.shared.show(recording: StudioRecording(
-                files: files, working: working, pointer: hasPointer ? pointer : nil, name: name, folder: settings.folder, format: settings.format, gif: settings.gif,
+                files: files, working: working, pointer: hasPointer ? pointer : nil, camera: hasCamera ? cameraFile : nil, name: name, folder: settings.folder, format: settings.format, gif: settings.gif,
                 summary: summary, warning: warning,
                 onSaved: { [weak self] url, bytes in self?.announceSaved(url, bytes: bytes) }))
         }
@@ -662,6 +670,8 @@ final class RecordingCoordinator {
                 case .alertThirdButtonReturn:
                     try? manager.removeItem(at: url)
                     try? manager.removeItem(at: PointerTrack.file(for: url))
+                    try? manager.removeItem(at: CameraRecorder.file(for: url))
+                    try? manager.removeItem(at: WebcamInfo.file(forCamera: CameraRecorder.file(for: url)))
                 default: break
                 }
             }

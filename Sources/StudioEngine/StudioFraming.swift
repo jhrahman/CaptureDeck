@@ -35,20 +35,22 @@ public enum StudioFraming {
     }
 
     /// True when frames must be drawn on (so the original file cannot simply be copied).
-    public static func changesFrames(framing: BeautifyStyle?, pointer: PointerSetup?, zoom: ZoomTrack? = nil) -> Bool {
-        !(framing?.isPlain ?? true) || (pointer?.draws ?? false) || !(zoom?.isEmpty ?? true)
+    public static func changesFrames(framing: BeautifyStyle?, pointer: PointerSetup?, zoom: ZoomTrack? = nil, webcam: WebcamSetup? = nil) -> Bool {
+        !(framing?.isPlain ?? true) || (pointer?.draws ?? false) || !(zoom?.isEmpty ?? true) || (webcam?.draws ?? false)
     }
 
     /// A video composition that draws the background and pointer onto the frames of `composition`; nil when there is nothing to draw.
     /// `mapping` turns the edited video's time into the original's, which is the time the pointer was recorded in.
     /// Drawing the static layers is quick but not free, so call this off the main thread.
     public static func videoComposition(for composition: AVAsset, style: BeautifyStyle?, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil,
-                                        mapping: TimelineMapping? = nil) async throws -> AVVideoComposition? {
+                                        webcam: WebcamSetup? = nil, mapping: TimelineMapping? = nil) async throws -> AVVideoComposition? {
         let framed = !(style?.isPlain ?? true)
         let pointer = pointer.flatMap { $0.draws ? $0 : nil }
         let zoom = zoom.flatMap { $0.isEmpty ? nil : $0 }
-        guard framed || pointer != nil || zoom != nil else { return nil }
-        guard let track = try await composition.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
+        let tracks = try await composition.loadTracks(withMediaType: .video)
+        let camera = (webcam?.draws ?? false) && tracks.count > 1 ? tracks[1] : nil
+        guard framed || pointer != nil || zoom != nil || camera != nil else { return nil }
+        guard let track = tracks.first else { throw StudioError.noVideo }
         let natural = try await track.load(.naturalSize)
         let transform = try await track.load(.preferredTransform)
         let shown = CGRect(origin: .zero, size: natural).applying(transform)
@@ -67,7 +69,10 @@ public enum StudioFraming {
         let mapping = mapping ?? TimelineMapping(timeline: EditTimeline(sourceDuration: duration.seconds))
         let scene = StudioFrameScene(size: size, stage: stage, natural: natural, transform: transform, shown: shown, mapping: mapping, zoom: zoom)
         if let pointer { scene.pointer = StudioPointerScene(setup: pointer, picture: scene.picture, canvas: size) }
-        layout.instructions = [StudioFrameInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), trackID: track.trackID, scene: scene)]
+        if let camera, let webcam {
+            scene.webcam = StudioWebcamScene(style: webcam.style, picture: scene.picture, canvas: size, camera: try await camera.load(.naturalSize))
+        }
+        layout.instructions = [StudioFrameInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), trackID: track.trackID, cameraID: camera?.trackID, scene: scene)]
         return layout
     }
 }
@@ -161,6 +166,61 @@ final class StudioPointerScene: @unchecked Sendable {
     }
 }
 
+/// The camera bubble: where it sits, its shape and edge, made once. A camera frame is only scaled into it.
+final class StudioWebcamScene: @unchecked Sendable {
+    private let rect: CGRect              // y up, on the finished picture
+    private let mirrored: Bool
+    private let mask: CIImage
+    private let edge: CIImage
+
+    init(style: WebcamStyle, picture: CGRect, canvas: CGSize, camera: CGSize) {
+        mirrored = style.mirrored
+        let width = (picture.width * CGFloat(style.size)).rounded()
+        let aspect = camera.height > 0 ? camera.width / camera.height : 16.0 / 9
+        let height = style.shape == .circle ? width : (width / max(aspect, 0.5)).rounded()
+        let margin = (picture.width * 0.03).rounded()
+        let x = style.corner == .topLeft || style.corner == .bottomLeft ? picture.minX + margin : picture.maxX - margin - width
+        let top = style.corner == .topLeft || style.corner == .topRight ? picture.minY + margin : picture.maxY - margin - height
+        let place = CGRect(x: x, y: canvas.height - top - height, width: width, height: height)
+        rect = place
+        let radius = style.shape == .circle ? width / 2 : min(width, height) * 0.16
+        let border = max(2, (width * 0.015).rounded())
+        let path = CGPath(roundedRect: CGRect(origin: .zero, size: place.size), cornerWidth: radius, cornerHeight: radius, transform: nil)
+
+        func image(gray: Bool, _ draw: (CGContext) -> Void) -> CIImage {
+            let w = Int(canvas.width), h = Int(canvas.height)
+            let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: gray ? CGColorSpaceCreateDeviceGray() : CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: gray ? CGImageAlphaInfo.none.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.translateBy(x: place.minX, y: place.minY)
+            draw(context)
+            return CIImage(cgImage: context.makeImage()!)
+        }
+        mask = image(gray: true) { c in
+            c.setFillColor(gray: 0, alpha: 1); c.fill(CGRect(x: -place.minX, y: -place.minY, width: canvas.width, height: canvas.height))
+            c.setFillColor(gray: 1, alpha: 1); c.addPath(path); c.fillPath()
+        }
+        edge = image(gray: false) { c in
+            c.saveGState()
+            c.setShadow(offset: CGSize(width: 0, height: -width * 0.02), blur: width * 0.06, color: CGColor(gray: 0, alpha: 0.45))
+            c.setStrokeColor(CGColor(gray: 1, alpha: 0.95)); c.setLineWidth(border)
+            c.addPath(path); c.strokePath()
+            c.restoreGState()
+        }
+    }
+
+    func draw(_ camera: CIImage, over picture: CIImage) -> CIImage {
+        let size = camera.extent.size
+        guard size.width > 0, size.height > 0 else { return picture }
+        let s = max(rect.width / size.width, rect.height / size.height)
+        let placed = camera.transformed(by: CGAffineTransform(translationX: -camera.extent.midX, y: -camera.extent.midY)
+            .concatenating(CGAffineTransform(scaleX: mirrored ? -s : s, y: s))
+            .concatenating(CGAffineTransform(translationX: rect.midX, y: rect.midY)))
+        let blended = CIFilter(name: "CIBlendWithMask", parameters: [kCIInputImageKey: placed, kCIInputBackgroundImageKey: picture, kCIInputMaskImageKey: mask])?.outputImage ?? picture
+        return edge.composited(over: blended)
+    }
+}
+
 /// Everything a frame needs besides the frame itself. Made once, never changed after it is handed over, so any thread may read it.
 final class StudioFrameScene: @unchecked Sendable {
     let size: CGSize
@@ -175,6 +235,7 @@ final class StudioFrameScene: @unchecked Sendable {
     let mapping: TimelineMapping
     let zoom: ZoomTrack?
     var pointer: StudioPointerScene?
+    var webcam: StudioWebcamScene?
 
     init(size: CGSize, stage: BeautifyStage?, natural: CGSize, transform: CGAffineTransform, shown: CGRect, mapping: TimelineMapping, zoom: ZoomTrack?) {
         self.size = size
@@ -212,9 +273,12 @@ final class StudioFrameInstruction: NSObject, AVVideoCompositionInstructionProto
     let passthroughTrackID = kCMPersistentTrackID_Invalid
     let scene: StudioFrameScene
 
-    init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, scene: StudioFrameScene) {
+    let cameraID: CMPersistentTrackID?
+
+    init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, cameraID: CMPersistentTrackID? = nil, scene: StudioFrameScene) {
         self.timeRange = timeRange
-        requiredSourceTrackIDs = [NSNumber(value: trackID)]
+        self.cameraID = cameraID
+        requiredSourceTrackIDs = [NSNumber(value: trackID)] + (cameraID.map { [NSNumber(value: $0)] } ?? [])
         self.scene = scene
     }
 }
@@ -256,6 +320,9 @@ final class StudioFrameCompositor: NSObject, AVVideoCompositing, @unchecked Send
                 return
             }
             picture = blended
+        }
+        if let webcam = scene.webcam, let id = instruction.cameraID, let cameraFrame = request.sourceFrame(byTrackID: id) {
+            picture = webcam.draw(CIImage(cvPixelBuffer: cameraFrame), over: picture)
         }
         if let pointer = scene.pointer { picture = pointer.draw(on: picture, atSource: seconds, view: view) }
         let space = CVImageBufferGetColorSpace(source)?.takeUnretainedValue() ?? Self.output

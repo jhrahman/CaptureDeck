@@ -10,6 +10,8 @@ public struct StudioRecording {
     public let working: URL
     /// Where the pointer went while recording (one of `files`), if it was kept apart from the picture.
     public let pointer: URL?
+    /// The camera's own video (one of `files`), if the camera was recorded.
+    public let camera: URL?
     public let name: String
     public let folder: URL
     public let format: ExportFormat
@@ -19,9 +21,9 @@ public struct StudioRecording {
     public let warning: String?
     public let onSaved: @MainActor (URL, Int64) -> Void
 
-    public init(files: [URL], working: URL, pointer: URL? = nil, name: String, folder: URL, format: ExportFormat, gif: GIFOptions, summary: String,
+    public init(files: [URL], working: URL, pointer: URL? = nil, camera: URL? = nil, name: String, folder: URL, format: ExportFormat, gif: GIFOptions, summary: String,
                 warning: String?, onSaved: @escaping @MainActor (URL, Int64) -> Void) {
-        self.files = files; self.working = working; self.pointer = pointer; self.name = name; self.folder = folder; self.format = format
+        self.files = files; self.working = working; self.pointer = pointer; self.camera = camera; self.name = name; self.folder = folder; self.format = format
         self.gif = gif; self.summary = summary; self.warning = warning; self.onSaved = onSaved
     }
 

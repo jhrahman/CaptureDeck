@@ -36,6 +36,12 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
     private var timer: DispatchSourceTimer?
     private var follower: Task<Void, Never>?
     private var pointer: PointerRecorder?
+    private var camera: CameraRecorder?
+    private var cameraStart: Double?
+    private var cameraURL: URL?
+    private var screenStart = 0.0
+    /// The camera's own file and how it lines up with the screen, once the recording has stopped. Nil unless the camera was recorded.
+    public private(set) var cameraFile: (url: URL, offset: Double)?
     /// Where the pointer went, once the recording has stopped. Nil unless `recordsPointerData` was on.
     public private(set) var pointerTrack: PointerTrack?
     public private(set) var geometry = CaptureGeometry(sourceRect: .zero, width: 0, height: 0)
@@ -148,6 +154,16 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
             throw (error as? RecordingError) ?? RecordingError.writer(error.localizedDescription)
         }
         microphone?.start()
+        screenStart = Self.now.seconds
+        if configuration.recordsCamera, await CameraRecorder.requestAccess(), let recorder = try? CameraRecorder(deviceID: configuration.cameraID) {
+            // The camera is a bonus: if it cannot start, the screen is still recorded.
+            let file = CameraRecorder.file(for: url)
+            if let started = try? await recorder.start(to: file) {
+                camera = recorder; cameraStart = started; cameraURL = file
+            } else {
+                _ = await recorder.stop()
+            }
+        }
         if configuration.recordsPointerData, let pointerArea {
             let recorder = PointerRecorder(area: pointerArea, clock: { Self.now.seconds })
             pointer = recorder
@@ -233,8 +249,8 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
 
     // MARK: While recording
 
-    public func pause() { writer?.pause(at: Self.now); pointer?.pause() }
-    public func resume() { writer?.resume(at: Self.now); pointer?.resume() }
+    public func pause() { writer?.pause(at: Self.now); pointer?.pause(); camera?.pause() }
+    public func resume() { writer?.resume(at: Self.now); pointer?.resume(); camera?.resume() }
 
     public var isMicrophoneMuted: Bool {
         get { microphone?.isMuted ?? false }
@@ -253,6 +269,7 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
         self.writer = nil
         if let pointer { pointerTrack = pointer.stop(duration: 0) }       // stop listening whatever happens next
         pointer = nil
+        await finishCamera()
         let stats = try await writer.finish(at: end)
         pointerTrack?.duration = stats.duration
         return stats
@@ -266,6 +283,14 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
         writer?.cancel()
         _ = pointer?.stop(duration: 0)
         pointer = nil
+        await finishCamera()
+        if let url = cameraFile?.url { try? FileManager.default.removeItem(at: url); cameraFile = nil }
+    }
+
+    private func finishCamera() async {
+        guard let camera else { return }
+        self.camera = nil
+        if let url = await camera.stop(), let started = cameraStart { cameraFile = (url, started - screenStart) }
     }
 
     private func shutDown() async {
