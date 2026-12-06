@@ -67,11 +67,9 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}
 #features>div:last-child>div:hover{transform:translateY(-6px);border-color:var(--brand);box-shadow:0 20px 50px var(--glow)}
 .filmbtn{transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
 .filmimg{transition:transform .8s cubic-bezier(.2,.8,.2,1)}
-.playdot{transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s}
 .filmbtn:hover{transform:translateY(-3px)}
 .filmbtn:hover .filmimg{transform:scale(1.04)}
-.filmbtn:hover .playdot{transform:scale(1.1);box-shadow:0 0 0 12px rgba(29,135,169,.25)}
-#tabDesc,#tabTools,#tabTitle{transition:opacity .18s ease,transform .18s ease}
+.filmbtn:hover #tabDesc,#tabTools,#tabTitle{transition:opacity .18s ease,transform .18s ease}
 .tab-swap #tabDesc,.tab-swap #tabTools,.tab-swap #tabTitle{opacity:0;transform:translateY(6px)}
 #tabTools span{transition:border-color .2s,transform .2s}
 #tabTools span:hover{border-color:var(--accent)!important;transform:translateY(-2px)}
@@ -107,7 +105,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .swipe-hint{display:block}
 .film-wrap,#film{margin-top:20px!important}
 .filmbtn{border-radius:16px!important;min-height:200px!important}
-.playdot{width:72px!important;height:72px!important}
 .cta-row{flex-direction:column;align-items:stretch;width:100%}
 .cta-row>a{justify-content:center;text-align:center}
 .dl{width:100%;padding:8px 18px;gap:12px;min-height:52px}
@@ -124,7 +121,6 @@ footer{padding:24px 20px!important;line-height:1.7}
 .dl{justify-content:flex-start;padding-left:22px}
 .dl-title{font-size:17px!important;white-space:nowrap}
 .dl-sm{justify-content:center}
-.playdot+div{display:none}
 .nav .btn{padding:10px 16px!important;font-size:14px}
 .page h1{font-size:clamp(38px,11.5vw,48px)!important}
 .tabs{display:grid!important;grid-template-columns:repeat(4,1fr);gap:6px!important}
@@ -132,6 +128,17 @@ footer{padding:24px 20px!important;line-height:1.7}
 #tabTools{gap:8px!important}
 #tabTools span{padding:9px 13px!important;font-size:14px!important}
 }
+
+.skip{position:absolute;left:12px;top:-60px;z-index:200;background:var(--brand);color:var(--onbrand);font-weight:600;padding:12px 18px;border-radius:10px;transition:top .2s}
+.skip:focus{top:12px}
+.menu{border-top:1px solid var(--border);background:var(--bg);padding:8px 20px 14px;display:flex;flex-direction:column}
+.menu a{display:flex;align-items:center;min-height:48px;font-size:17px;font-weight:600;border-bottom:1px solid var(--border)}
+.menu a:last-child{border-bottom:0}
+.menu a[aria-current="true"]{color:var(--accent)}
+.hl{transition:transform .25s cubic-bezier(.2,.8,.2,1),border-color .25s,box-shadow .25s}
+.hl:hover{transform:translateY(-4px);border-color:var(--brand);box-shadow:0 20px 50px var(--glow)}
+@media(max-width:700px){#menuBtn{display:inline-flex!important}.hl h3{font-size:21px!important}.hl>div:last-child{padding:20px!important}.hl{flex-basis:100%!important}}
+@media(hover:none){.hl:hover{transform:none}}
 [hidden]{display:none!important}
 a{text-decoration:none;color:inherit}
 .nav a:hover{color:var(--text)}
@@ -146,6 +153,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-off
 </head>
 <body>
 <script>document.documentElement.classList.add("js")</script>
+<a class="skip" href="#features">Skip to content</a>
 <div class="page">
 
 <!-- NAV -->
@@ -154,15 +162,18 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-off
 <img src="images/logo.svg" width="36" height="36" alt="" style="display:block;border-radius:9px">
 CaptureDeck</a>
 <nav class="nav" style="display:flex;flex-wrap:wrap;align-items:center;gap:28px;font-size:15px;color:var(--muted)">
-<a href="#features">Features</a><a href="#editor">Editor</a><a href="#film">Film</a><a href="#open">Free &amp; private</a>
+<a href="#features">Features</a><a href="#editor">Editor</a><a href="#highlights">Highlights</a><a href="#film">Film</a><a href="#open">Free &amp; private</a>
+<button id="menuBtn" class="ghost" aria-label="Open menu" aria-expanded="false" aria-controls="menuPanel" style="cursor:pointer;display:none;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path class="m1" d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 <button id="themeToggle" class="ghost" aria-label="Switch to light mode" style="cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text)">
 <span class="ico-light"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.500 4 6.500 6.500 0 0 0 20 14.500z"/></svg></span>
 <span class="ico-dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M2 12h2M20 12h2M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400"/></svg></span>
 </button>
 <a class="btn" href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg" style="background:var(--brand);color:var(--onbrand);font-weight:600;padding:12px 20px;border-radius:10px;min-height:20px">Download<span class="hide-s">&nbsp;for Mac</span></a>
 </nav>
-</header></div>
+</header>
+<nav id="menuPanel" class="menu" aria-label="Sections" hidden><a href="#features">Features</a><a href="#editor">Editor</a><a href="#highlights">Highlights</a><a href="#film">Film</a><a href="#open">Free &amp; private</a></nav></div>
 
+<main>
 <!-- HERO -->
 <section id="top" style="max-width:1200px;margin:0 auto;padding:56px 32px 24px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:28px">
 <div style="display:inline-flex;align-items:center;gap:10px;border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:8px 16px;font-size:14px;color:var(--muted)"><span style="width:8px;height:8px;border-radius:50%;background:var(--brand);display:inline-block"></span>Native macOS · Free · Source on GitHub</div>
@@ -177,11 +188,7 @@ CaptureDeck</a>
 <!-- FILM -->
 <div id="film" style="width:100%;max-width:1040px;margin-top:40px">
 <button id="openTheater" class="filmbtn" aria-label="Play the CaptureDeck brand film in theater mode" style="cursor:pointer;position:relative;display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:16/9;min-height:220px;padding:0;border:1px solid var(--border);border-radius:22px;overflow:hidden;background:var(--surface);color:var(--text);box-shadow:0 40px 120px var(--glow)">
-<img class="filmimg" src="tvc/poster.jpg" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><div style="position:absolute;inset:0;background:rgba(2,16,20,.35)"></div>
-<div style="position:relative;display:flex;flex-direction:column;align-items:center;gap:20px">
-<div class="playdot" style="width:96px;height:96px;border-radius:50%;background:var(--brand);display:flex;align-items:center;justify-content:center"><svg width="38" height="38" viewBox="0 0 24 24" style="fill:var(--onbrand)" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></div>
-<div style="font-size:15px;font-weight:600;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.6)">Watch the brand film</div>
-</div>
+<img class="filmimg" src="tvc/poster.jpg" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
 </button>
 </div>
 
@@ -237,6 +244,27 @@ CaptureDeck</a>
 </div>
 </section>
 
+<!-- HIGHLIGHTS -->
+<section id="highlights" style="max-width:1200px;margin:0 auto;padding:96px 32px 40px">
+<div style="max-width:720px;margin-bottom:40px">
+<div style="font-size:14px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--accent);margin-bottom:14px">In the app</div>
+<h2 style="margin:0;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:clamp(34px,4.4vw,52px);line-height:1.05;letter-spacing:-0.02em">The details that save you a second app.</h2>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:20px"><article class="hl" style="flex:1 1 460px;min-width:0;border:1px solid var(--border);background:var(--surface);border-radius:18px;overflow:hidden;display:flex;flex-direction:column">
+<div style="background:var(--surface2);border-bottom:1px solid var(--border);aspect-ratio:16/10;overflow:hidden"><img src="images/auto-redact.png" alt="" width="2770" height="1680" loading="lazy" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover;object-position:top center"></div>
+<div style="padding:24px 28px 28px"><h3 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:24px">Auto-redact</h3><p style="margin:0;color:var(--muted)">Finds emails, phone numbers, card numbers, API keys and faces, then hides the ones you pick in a single undo step. Detection runs entirely on your Mac.</p></div>
+</article><article class="hl" style="flex:1 1 460px;min-width:0;border:1px solid var(--border);background:var(--surface);border-radius:18px;overflow:hidden;display:flex;flex-direction:column">
+<div style="background:var(--surface2);border-bottom:1px solid var(--border);aspect-ratio:16/10;overflow:hidden"><img src="images/beautify.png" alt="" width="2770" height="1720" loading="lazy" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover;object-position:top center"></div>
+<div style="padding:24px 28px 28px"><h3 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:24px">Beautify</h3><p style="margin:0;color:var(--muted)">Gradients, wallpapers, padding and shadow, with Mac, Windows, Linux, terminal and browser window frames. Presets size it for social posts, squares and slides.</p></div>
+</article><article class="hl" style="flex:1 1 460px;min-width:0;border:1px solid var(--border);background:var(--surface);border-radius:18px;overflow:hidden;display:flex;flex-direction:column">
+<div style="background:var(--surface2);border-bottom:1px solid var(--border);aspect-ratio:16/10;overflow:hidden"><img src="images/remove-background.png" alt="" width="2770" height="1760" loading="lazy" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover;object-position:top center"></div>
+<div style="padding:24px 28px 28px"><h3 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:24px">Remove background</h3><p style="margin:0;color:var(--muted)">Preview the cut-out, refine it with Keep and Erase brushes, soften the edge, then apply. Needs macOS 14 or later.</p></div>
+</article><article class="hl" style="flex:1 1 460px;min-width:0;border:1px solid var(--border);background:var(--surface);border-radius:18px;overflow:hidden;display:flex;flex-direction:column">
+<div style="background:var(--surface2);border-bottom:1px solid var(--border);aspect-ratio:16/10;overflow:hidden"><img src="images/measure.png" alt="" width="2770" height="1480" loading="lazy" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover;object-position:top center"></div>
+<div style="padding:24px 28px 28px"><h3 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:24px">Measure and Stamp</h3><p style="margin:0;color:var(--muted)">A ruler in px, mm, cm, in or ft with a movable label, plus stamps, emoji and rotatable objects.</p></div>
+</article></div>
+</section>
+
 <!-- WORKFLOW -->
 <section style="max-width:1200px;margin:0 auto;padding:96px 32px 40px">
 <h2 style="margin:0 0 48px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:clamp(34px,4.4vw,52px);line-height:1.05;letter-spacing:-0.02em;max-width:720px">From screen to shareable in three moves.</h2>
@@ -275,6 +303,7 @@ CaptureDeck</a>
 </div>
 </div>
 
+</main>
 <footer style="border-top:1px solid var(--border);padding:28px 32px;text-align:center;font-size:14px;color:var(--muted2)">CaptureDeck · Made for macOS · Free to use · <a href="https://github.com/jhrahman/CaptureDeck" style="text-decoration:underline">Source on GitHub</a></footer>
 </div>
 <script src="./app.js"></script>

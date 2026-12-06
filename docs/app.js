@@ -97,13 +97,28 @@
 
   // Highlight the nav link of the section in view.
   var links = {};
-  document.querySelectorAll('.nav a[href^="#"]').forEach(function (l) { links[l.getAttribute('href').slice(1)] = l; });
+  var allLinks = [];
+  document.querySelectorAll('.nav a[href^="#"], .menu a[href^="#"]').forEach(function (l) { var id = l.getAttribute('href').slice(1); (links[id] = links[id] || []).push(l); });
   var ids = Object.keys(links).filter(function (id) { return id !== 'top' && document.getElementById(id); });
   function spy() {
     var y = window.scrollY + 140, cur = null;
     ids.forEach(function (id) { if (document.getElementById(id).getBoundingClientRect().top + window.scrollY <= y) cur = id; });
-    Object.keys(links).forEach(function (id) { if (id === cur) links[id].setAttribute('aria-current', 'true'); else links[id].removeAttribute('aria-current'); });
+    Object.keys(links).forEach(function (id) { links[id].forEach(function (l) { if (id === cur) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); }); });
   }
   window.addEventListener('scroll', spy, { passive: true });
   spy();
+
+  // Mobile menu.
+  var mb = document.getElementById('menuBtn'), mp = document.getElementById('menuPanel');
+  function setMenu(open) {
+    mp.hidden = !open;
+    mb.setAttribute('aria-expanded', String(open));
+    mb.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    mb.querySelector('path').setAttribute('d', open ? 'M6 6l12 12M18 6L6 18' : 'M4 7h16M4 12h16M4 17h16');
+  }
+  mb.addEventListener('click', function () { setMenu(mp.hidden); });
+  mp.querySelectorAll('a').forEach(function (l) { l.addEventListener('click', function () { setMenu(false); }); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !mp.hidden) { setMenu(false); mb.focus(); } });
+  document.addEventListener('click', function (e) { if (!mp.hidden && !mp.contains(e.target) && !mb.contains(e.target)) setMenu(false); });
+  window.addEventListener('resize', function () { if (window.innerWidth > 700) setMenu(false); });
 })();
