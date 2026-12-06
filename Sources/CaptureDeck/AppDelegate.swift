@@ -31,11 +31,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Double-clicking a picture or an editable project (.deck) in Finder, or dropping one on the app, opens it in the editor.
     func application(_ application: NSApplication, open urls: [URL]) {
+        let links = urls.filter { $0.scheme?.lowercased() == URLCommand.scheme }
+        for link in links { handle(link) }
+        let urls = urls.filter { !links.contains($0) }
         // Videos open in Studio; pictures and projects open in the editor, as before.
         let videos = urls.filter(StudioController.canOpen)
         for video in videos { StudioController.shared.show(url: video) }
         let others = urls.filter { !StudioController.canOpen($0) }
         if !others.isEmpty { editor.open(urls: others) }
+    }
+
+    /// A capturedeck:// link. Only when the setting allows it, and only the documented commands.
+    private func handle(_ link: URL) {
+        guard store.bool(SettingID.allowLinks), let command = URLCommand.parse(link) else { return }
+        switch command {
+        case .capture(let mode): coordinator.run(modeID: mode)
+        case .recordToggle: recording.toggle()
+        case .record(let source): if let kind = RecordingSourceKind(rawValue: source) { recording.start(kind) }
+        case .open(let url):
+            if StudioController.canOpen(url) { StudioController.shared.show(url: url) } else { editor.open(urls: [url]) }
+        case .history: historyWindow.show()
+        case .studio: StudioController.shared.showNewWindow()
+        case .settings: settingsWindow.show()
+        }
     }
 
     /// Opening CaptureDeck again (from Applications or Spotlight) while it runs: with the menu bar icon hidden this is the way back to Settings.

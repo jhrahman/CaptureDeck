@@ -18,6 +18,13 @@
     <key>LSUIElement</key><true/>
     <key>CaptureDeckGoogleClientID</key><string></string>
     <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key><string>CaptureDeck links</string>
+            <key>CFBundleURLSchemes</key><array><string>capturedeck</string></array>
+        </dict>
+    </array>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

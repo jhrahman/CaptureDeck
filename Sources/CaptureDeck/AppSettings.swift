@@ -16,6 +16,7 @@ enum SettingID {
     static let updatesLastChecked = "updates.lastChecked"
     static let launchAtLogin = "general.launchAtLogin"
     static let showMenuBarIcon = "general.showMenuBarIcon"
+    static let allowLinks = "general.allowURLCommands"
     static let startMinimized = "general.startMinimized"
     static let captureSound = "general.captureSound"
     static let soundName = "general.soundName"
@@ -350,6 +351,9 @@ enum AppSettings {
             .init(id: SettingID.showMenuBarIcon, section: .general, group: "Startup", title: "Show the menu bar icon",
                   help: "Turn off to keep the menu bar clean and use the hotkeys instead. To bring the icon back, open CaptureDeck again from Applications: Settings opens.",
                   defaultValue: .bool(true), control: .toggle, order: 2),
+            .init(id: SettingID.allowLinks, section: .general, group: "Startup", title: "Let other apps use capturedeck:// links",
+                  help: "Lets Raycast, Alfred, Shortcuts and scripts start a capture or recording, for example capturedeck://capture?mode=fullScreen or capturedeck://ocr. Off by default, because any web page can open a link.",
+                  defaultValue: .bool(false), control: .toggle, order: 3),
             .init(id: SettingID.updatesAutomatic, section: .general, group: "Updates", title: "Update CaptureDeck automatically",
                   help: "Installs new releases from GitHub when CaptureDeck is idle or next quits.",
                   defaultValue: .bool(false), control: .toggle, order: 0),
