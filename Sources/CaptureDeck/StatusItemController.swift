@@ -22,8 +22,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let history: HistoryController
     private let showHistory: () -> Void
     private let openSettings: () -> Void
-    private let recentMenu = NSMenu()
-    private let recentVideosMenu = NSMenu()
+    // Made afresh each time the menu is rebuilt: a menu that is already the submenu of an old item cannot be given to a new one.
+    private var recentMenu = NSMenu()
+    private var recentVideosMenu = NSMenu()
     private var toggleItem: NSMenuItem?
     private var subscription: AnyCancellable?
     private var appearanceObservation: NSKeyValueObservation?
@@ -81,9 +82,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         item.keyEquivalentModifierMask = mask
     }
 
-    private func rebuildMenu() {
+    /// The titles in the menu now, top to bottom (for tests).
+    var menuTitles: [String] { statusItem.menu?.items.map(\.title) ?? [] }
+
+    func rebuildMenu() {
         let menu = NSMenu()
         menu.delegate = self
+        recentMenu = NSMenu(); recentMenu.delegate = self
+        recentVideosMenu = NSMenu(); recentVideosMenu.delegate = self
 
         // The app's name and version, as the first line of the menu.
         let about = NSMenuItem(title: AppInfo.nameAndVersion, action: nil, keyEquivalent: "")
