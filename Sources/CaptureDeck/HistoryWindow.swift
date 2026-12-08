@@ -106,7 +106,7 @@ struct HistoryView: View {
             Spacer(minLength: 8)
             Text(summary).font(.caption).foregroundStyle(.secondary)
             Button { controller.openFolder() } label: { Image(systemName: "folder") }.help("Show the history folder").accessibilityLabel("Show the history folder")
-            Button { confirmClear = true } label: { Image(systemName: "trash") }.help("Clear all history…").accessibilityLabel("Clear all history")
+            Button { confirmClear = true } label: { Image(systemName: "trash") }.help("Clear all history").accessibilityLabel("Clear all history")
                 .disabled(model.totalCount == 0)
         }
         .buttonStyle(.borderless)
@@ -115,7 +115,7 @@ struct HistoryView: View {
 
     private var summary: String {
         let size = ByteCountFormatter.string(fromByteCount: Int64(model.totalBytes), countStyle: .file)
-        return model.query.isEmpty ? "\(model.totalCount) captures · \(size)" : "\(model.entries.count) of \(model.totalCount)"
+        return model.query.isEmpty ? "\(model.totalCount) captures, \(size)" : "\(model.entries.count) of \(model.totalCount)"
     }
 
     private var grid: some View {
@@ -134,7 +134,7 @@ struct HistoryView: View {
             Text(entry.title).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
             HStack(spacing: 4) {
                 Text(entry.date, style: .relative).monospacedDigit()
-                Text("· \(entry.width)×\(entry.height)")
+                Text("\(entry.width)×\(entry.height)")
                 if entry.hasProject { Image(systemName: "pencil.tip.crop.circle").help("Has edits you can change") }
             }
             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -173,7 +173,7 @@ struct HistoryView: View {
         Button("Copy Text from Picture") { controller.copyText(entry) }
         Button("Pin to Screen") { controller.pin(entry) }
         Divider()
-        Button("Save As…") { controller.saveAs(entry) }
+        Button("Save As") { controller.saveAs(entry) }
         Button("Duplicate") { controller.duplicate(entry) }
         Button("Open with Default App") { controller.openWithDefaultApp(entry) }
         Button("Show in Finder") { controller.reveal(entry) }
@@ -186,7 +186,7 @@ struct HistoryView: View {
     private var empty: some View {
         VStack(spacing: 8) {
             Image(systemName: model.query.isEmpty ? "clock.arrow.circlepath" : "magnifyingglass").font(.system(size: 34)).foregroundStyle(.secondary)
-            Text(model.query.isEmpty ? (model.loaded ? "No captures yet" : "Loading…") : "Nothing matches “\(model.query)”").font(.headline)
+            Text(model.query.isEmpty ? (model.loaded ? "No captures yet" : "Loading") : "Nothing matches “\(model.query)”").font(.headline)
             if model.query.isEmpty && model.loaded {
                 Text("Screenshots you take appear here. Turn history on or off in Settings → History.").font(.subheadline)
                     .foregroundStyle(.secondary).multilineTextAlignment(.center)

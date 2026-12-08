@@ -18,7 +18,7 @@ final class EyedropperTool: OverlayTool {
     private var lastHex = ""
 
     var statusText: String {
-        lastHex.isEmpty ? "Click any pixel to pick its colour" : "\(lastHex) · click to pick it"       // the magnifier shows this live
+        lastHex.isEmpty ? "Click any pixel to pick its colour" : "\(lastHex), click to pick it"       // the magnifier shows this live
     }
 
     var overlayRect: CGRect? {

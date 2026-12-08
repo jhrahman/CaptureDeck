@@ -8,8 +8,8 @@ import Testing
 /// Draws the real Studio screens offscreen. Saved as pictures when STUDIO_SHOTS names a folder, so they can be looked at.
 @MainActor
 struct StudioScreenTests {
-    private func render(_ document: StudioDocument, name: String, dark: Bool = true) throws -> NSBitmapImageRep {
-        let view = StudioView(document: document, openFile: {}, export: {}, reveal: { _ in })
+    private func render(_ document: StudioDocument, name: String, dark: Bool = true, tab: StudioInspector.Tab = .edit) throws -> NSBitmapImageRep {
+        let view = StudioView(document: document, openFile: {}, export: {}, reveal: { _ in }, initialTab: tab)
         let host = NSHostingView(rootView: view)
         host.frame = NSRect(x: 0, y: 0, width: 1240, height: 780)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -23,6 +23,10 @@ struct StudioScreenTests {
             try? png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
         }
         return rep
+    }
+
+    static func save(_ document: StudioDocument, name: String, tab: StudioInspector.Tab, dark: Bool = true) throws {
+        _ = try StudioScreenTests().render(document, name: name, dark: dark, tab: tab)
     }
 
     /// How many different colours the picture holds, roughly: a blank or crashed view has almost none.
@@ -78,6 +82,21 @@ struct StudioScreenTests {
         document.setFraming(BeautifyStyle.looks[2].style)
         #expect(await waitUntil { !document.isUpdating })
         #expect(variety(try render(document, name: "4-background")) > 40)
+        document.close()
+    }
+
+    @Test func everyTabOfThePanelRendersWithAMessageOverThePicture() async throws {
+        let document = StudioDocument()
+        document.loadDemo()
+        #expect(await waitUntil(120) { document.isLoaded })
+        #expect(await waitUntil { document.thumbnails.count == 36 })
+        document.seek(toSource: 2); document.split(); document.seek(toSource: 4); document.split()
+        document.selectedClip = document.timeline.clip(at: 3); document.setSpeed(2)
+        for tab in StudioInspector.Tab.allCases {
+            #expect(variety(try render(document, name: "7-tab-\(tab.rawValue)", tab: tab)) > 40)
+        }
+        document.deleteSelection()
+        #expect(variety(try render(document, name: "8-after-delete")) > 40)
         document.close()
     }
 }

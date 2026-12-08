@@ -511,7 +511,7 @@ struct TranslateControls: View {
             Spacer()
             if model.isWorking {
                 ProgressView().controlSize(.small)
-                Text(model.isDownloading ? "Downloading the language…" : "Translating…").font(.caption).foregroundStyle(.secondary)
+                Text(model.isDownloading ? "Downloading the language" : "Translating").font(.caption).foregroundStyle(.secondary)
                 Button("Cancel") { model.cancel() }
             } else {
                 Button("Translate") { model.translate(original) }.keyboardShortcut("t", modifiers: .command)
@@ -569,7 +569,7 @@ struct TranslationOutput: View {
                         Button {
                             replacing = true
                             Task { await replaceInPicture(); replacing = false }
-                        } label: { Label(replacing ? "Replacing…" : "Replace Text in Picture", systemImage: "character.cursor.ibeam") }
+                        } label: { Label(replacing ? "Replacing" : "Replace Text in Picture", systemImage: "character.cursor.ibeam") }
                             .disabled(replacing)
                             .help("Erase the text in the picture and write its translation in the same place. One Undo brings it back.")
                     }
@@ -585,7 +585,7 @@ struct TranslationOutput: View {
                     if model.offersLanguageSettings {
                         HStack {
                             if !model.isOnline {
-                                Button("Translate Online Instead…") { model.requestOnline(for: original) }
+                                Button("Translate Online Instead") { model.requestOnline(for: original) }
                                     .help("Translates without downloading anything, by sending this text to a free online translator")
                             }
                             Button("Open Translation Language Settings") { model.openLanguageSettings() }
@@ -596,7 +596,7 @@ struct TranslationOutput: View {
                 placeholder {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(model.isDownloading ? "Downloading the language…" : "Translating…").foregroundStyle(.secondary)
+                        Text(model.isDownloading ? "Downloading the language" : "Translating").foregroundStyle(.secondary)
                     }
                 }
             case .idle:

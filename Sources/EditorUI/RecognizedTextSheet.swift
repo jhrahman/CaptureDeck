@@ -46,7 +46,7 @@ struct RecognizedTextSheet: View {
             originalEditor
             note
             HStack {
-                Button("Save as Text File…", action: save)
+                Button("Save as Text File", action: save)
                 Spacer()
                 Button("Close", action: close).keyboardShortcut(.cancelAction)
                 Button("Copy Text") { copy(text); close() }.buttonStyle(.borderedProminent)
@@ -80,7 +80,7 @@ struct RecognizedTextSheet: View {
             }
             Divider()
             HStack {
-                Button("Save as Text File…", action: save)
+                Button("Save as Text File", action: save)
                 Spacer()
                 Button("Close", action: close).keyboardShortcut(.cancelAction)
             }
@@ -94,7 +94,7 @@ struct RecognizedTextSheet: View {
         HStack(alignment: .firstTextBaseline) {
             Text("Text in the Picture").font(.headline)
             Spacer()
-            Text("\(TextLayout.wordCount(text))  ·  \(text.count) characters").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text("\(TextLayout.wordCount(text)), \(text.count) characters").font(.caption).foregroundStyle(.secondary).monospacedDigit()
         }
     }
 

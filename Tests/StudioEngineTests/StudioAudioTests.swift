@@ -72,7 +72,7 @@ struct StudioAudioTests {
 
     @Test func aFileWithNoSoundIsRefusedClearly() async throws {
         let source = try await Fixture.shared.clip()
-        await #expect(throws: StudioError.self) { _ = try await StudioComposition.build(asset: AVURLAsset(url: source), timeline: EditTimeline(sourceDuration: 6), music: source) }
+        await #expect(throws: StudioError.self) { _ = try await StudioComposition.build(asset: AVURLAsset(url: source), timeline: EditTimeline(sourceDuration: 6), audio: StudioAudio(musicPath: source.path)) }
     }
 }
 

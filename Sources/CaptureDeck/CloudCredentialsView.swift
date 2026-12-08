@@ -22,7 +22,7 @@ struct CloudCredentialsView: View {
                 if hasKeys {
                     Label("Access key and secret key are saved in your Keychain.", systemImage: "key.fill").font(.callout).foregroundStyle(.secondary)
                     HStack {
-                        Button(testing ? "Testing…" : "Test connection") { testS3() }.disabled(testing)
+                        Button(testing ? "Testing" : "Test connection") { testS3() }.disabled(testing)
                         Button("Remove keys", role: .destructive) { CloudCredentials.forgetS3(); hasKeys = false; message = nil }
                     }
                 } else {
@@ -42,7 +42,7 @@ struct CloudCredentialsView: View {
                     Label("Connected as \(who)", systemImage: "person.crop.circle.badge.checkmark").font(.callout)
                     Button("Disconnect") { Task { await DriveSession.shared.signOut(); signedInAs = nil; message = nil } }
                 } else {
-                    Button(signingIn ? "Waiting for Google…" : "Connect Google Drive") { signIn() }.disabled(signingIn || !GoogleAuth.isAvailable)
+                    Button(signingIn ? "Waiting for Google" : "Connect Google Drive") { signIn() }.disabled(signingIn || !GoogleAuth.isAvailable)
                     if !GoogleAuth.isAvailable {
                         Text("Google Drive is not available in this build.").font(.caption).foregroundStyle(.secondary)
                     }

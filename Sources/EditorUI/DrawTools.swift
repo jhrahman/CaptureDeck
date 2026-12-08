@@ -677,7 +677,7 @@ final class CalloutTool: EditorTool {
 @MainActor
 final class FillTool: OverlayTool {
     let descriptor = EditorToolRegistry.fill
-    let statusText = "Click an area to fill it · ⌥-click to use a color from the picture"
+    let statusText = "Click an area to fill it, or ⌥-click to use a color from the picture"
     var overlayChanged: (() -> Void)?
 
     private var previewMask: CGImage?

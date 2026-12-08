@@ -27,3 +27,5 @@ hdiutil create -volname "CaptureDeck $VERSION" -srcfolder "$STAGE" -ov -format U
 
 (cd "$OUT" && shasum -a 256 CaptureDeck.dmg CaptureDeck.zip > SHA256SUMS.txt)
 echo "Packaged:"; ls -lh "$OUT"
+
+./scripts/archive-version.sh

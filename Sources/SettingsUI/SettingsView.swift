@@ -3,7 +3,6 @@ import CoreModels
 import DesignSystem
 import Settings
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The Settings window content: the brand's sidebar with one entry per section, and that section's page beside it.
 /// Everything on the pages is generated from the registry.
@@ -181,14 +180,9 @@ private struct SettingsSidebar: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Button(action: resetAll) {
-                    Label("Reset All Settings…", systemImage: "arrow.counterclockwise").font(.system(size: 13))
+                    Label("Reset All Settings", systemImage: "arrow.counterclockwise").font(.system(size: 13))
                 }
                 .buttonStyle(.plain).foregroundStyle(Color(editor: EditorTheme.muted))
-                HStack(spacing: 14) {
-                    Button { exportSettings() } label: { Label("Export…", systemImage: "square.and.arrow.up").font(.system(size: 13)) }
-                    Button { importSettings() } label: { Label("Import…", systemImage: "square.and.arrow.down").font(.system(size: 13)) }
-                }
-                .buttonStyle(.plain).foregroundStyle(Color(editor: EditorTheme.muted)).help("Copy your settings to another Mac. Keys and passwords are not included.")
                 Text(AppInfo.nameAndVersion).font(.system(size: 12)).foregroundStyle(Color(editor: EditorTheme.muted))
             }
             .padding(.horizontal, 8)
@@ -197,23 +191,6 @@ private struct SettingsSidebar: View {
         .frame(maxHeight: .infinity)
         .background(Color(editor: EditorTheme.panel))
         .overlay(alignment: .trailing) { Rectangle().fill(Color(editor: EditorTheme.border)).frame(width: 1) }
-    }
-
-    private func exportSettings() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "CaptureDeck settings.json"
-        panel.allowedContentTypes = [.json]
-        if panel.runModal() == .OK, let url = panel.url { try? store.exportJSON().write(to: url, options: .atomic) }
-    }
-
-    private func importSettings() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
-        let count = store.importJSON(data)
-        let alert = NSAlert()
-        alert.messageText = count == 0 ? "No settings were found in that file" : "Imported \(count) setting\(count == 1 ? "" : "s")"
-        alert.runModal()
     }
 
     private var searchBox: some View {
@@ -358,6 +335,7 @@ private struct SectionPage: View {
                         let heading = SettingsHeading(entry.group)
                         SettingsCard(store: store, title: heading.title, isLive: heading.isLive, definitions: entry.definitions)
                     }
+                    if section.id == SettingsSection.general.id { SettingsTransferCard(store: store) }
                 }
                 .frame(maxWidth: 760)
                 .padding(.horizontal, 32).padding(.vertical, 24)
@@ -374,9 +352,12 @@ private struct SearchPage: View {
 
     var body: some View {
         let matches = SettingsSearch.matches(query, in: store.registry)
+        // The backup card is not a registered setting, so the search is told about it separately.
+        let transfer = SettingsTransferCard.matches(query)
+        let found = matches.count + (transfer ? 1 : 0)
         VStack(spacing: 0) {
             PageHeader(symbol: "magnifyingglass", title: "Search",
-                       summary: matches.isEmpty ? "Nothing matches “\(query)”" : "\(matches.count) \(matches.count == 1 ? "setting" : "settings") found") {
+                       summary: found == 0 ? "Nothing matches “\(query)”" : "\(found) \(found == 1 ? "setting" : "settings") found") {
                 EmptyView()
             }
             ScrollView {
@@ -388,7 +369,8 @@ private struct SearchPage: View {
                                          isLive: heading.isLive, definitions: entry.definitions)
                         }
                     }
-                    if matches.isEmpty {
+                    if transfer { SettingsTransferCard(store: store, title: "General  ›  Backup and transfer") }
+                    if found == 0 {
                         Text("Try a shorter word, such as “sound”, “color” or “folder”.").font(.callout).foregroundStyle(.secondary).padding(.top, 30)
                     }
                 }
@@ -495,7 +477,7 @@ private struct SettingRow: View {
                 Label(abbreviated(store.draftString(id)), systemImage: "folder")
                     .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).frame(minWidth: 170, maxWidth: 230, alignment: .trailing)
                     .help(store.draftString(id))
-                Button("Choose…") { chooseFolder() }.neutralButton()
+                Button("Choose") { chooseFolder() }.neutralButton()
             }
 
         case .color:

@@ -5,6 +5,29 @@ import EditorEngine
 import RecordingEngine
 import StudioEngine
 
+/// A short message about what an action just did, or why it could not. Shown over the picture for a few seconds.
+struct StudioNotice: Equatable {
+    enum Tone: Equatable { case done, info, warning }
+    let id: Int
+    let text: String
+    let symbol: String
+    let tone: Tone
+    let offersUndo: Bool
+}
+
+/// Everything the user can change about a video. One of these is one step of undo.
+struct StudioEdits: Equatable, Sendable {
+    var timeline: EditTimeline
+    var framing: BeautifyStyle?
+    var pointer: PointerStyle
+    var zoom: ZoomTrack
+    var webcam: WebcamStyle
+    var annotations: [StudioAnnotation]
+    var captions: [Caption]
+    var showsCaptions: Bool
+    var audio: StudioAudio
+}
+
 /// One video open in a Studio window: what is loaded, the edits and their undo history, playback of the edited result, and exporting.
 @MainActor
 final class StudioDocument: ObservableObject {
@@ -22,8 +45,20 @@ final class StudioDocument: ObservableObject {
     @Published private(set) var playhead = 0.0
     @Published private(set) var isPlaying = false
     @Published private(set) var thumbnails: [NSImage] = []
-    /// How loud the video is along its length (0...1 bars), for the timeline. Empty without sound.
-    @Published private(set) var waveform: [Float] = []
+    /// How loud each of the video's sound tracks is along its length (0...1 bars), for the timeline. One entry per track; a silent track's is empty.
+    @Published private(set) var trackWaveforms: [[Float]] = []
+    /// The tracks whose bars have been worked out, so a silent track can be told from one still being read.
+    @Published private(set) var readTracks: Set<Int> = []
+    /// The first track's bars. Empty without sound.
+    var waveform: [Float] { trackWaveforms.first ?? [] }
+    /// The music file's bars and length, once read.
+    @Published private(set) var musicWaveform: [Float] = []
+    @Published private(set) var musicFileDuration = 0.0
+    private var musicTask: Task<Void, Never>?
+    /// Counts presses on a sound or music lane, so the panel can show the sound controls.
+    @Published var soundPicks = 0
+    /// The sound track picked together with the clip, by clicking it on its lane; nil means all of the video's sound.
+    @Published var selectedTrack: Int?
     /// How much of the timeline is shown: 1 is all of it, more is closer. `timelineStart` is the first second in view.
     @Published private(set) var timelineZoom = 1.0
     @Published private(set) var timelineStart = 0.0
@@ -60,6 +95,14 @@ final class StudioDocument: ObservableObject {
     private(set) var webcamFile: URL?
     private var webcamOffset = 0.0
     @Published private(set) var zoomMessage: String?
+    /// What the last action did. Cleared by itself after a few seconds.
+    @Published private(set) var notice: StudioNotice?
+    private var noticeCount = 0
+    private var noticeTask: Task<Void, Never>?
+    /// Set when the chosen music file cannot be used (moved, deleted, or no sound in it). The preview plays without it.
+    @Published private(set) var musicProblem: String?
+    /// True while the pointer is over the timeline, so a two-finger scroll moves along it.
+    var pointerOverTimeline = false
     /// Set while the edited video is being rebuilt after a timing change.
     @Published private(set) var isUpdating = false
     /// Set when this window holds a fresh recording that is not saved yet.
@@ -74,8 +117,8 @@ final class StudioDocument: ObservableObject {
     private(set) var frameRate = 30.0
     private(set) var videoSize = CGSize.zero
 
-    private var undoStack: [EditTimeline] = []
-    private var redoStack: [EditTimeline] = []
+    private var undoStack: [(edits: StudioEdits, name: String)] = []
+    private var redoStack: [(edits: StudioEdits, name: String)] = []
     private let store: StudioProjectStore
     private let recents: RecentVideos
     private var timeObserver: Any?
@@ -159,6 +202,8 @@ final class StudioDocument: ObservableObject {
             showsCaptions = saved?.showsCaptions ?? true
             audio = saved?.audio ?? StudioAudio()
             captionMessage = nil
+            musicProblem = nil
+            dismissNotice()
             webcamFile = recording?.camera
             webcamOffset = recording?.camera.flatMap { WebcamInfo.read(forCamera: $0)?.offset } ?? 0
             zoomMessage = nil
@@ -173,6 +218,10 @@ final class StudioDocument: ObservableObject {
                 zoomTrack = ZoomTrack.fromMarks(track, scale: zoomScale, sourceDuration: length)
             }
             setTimeline(saved?.timeline ?? EditTimeline(sourceDuration: length))
+            let soundTracks = try await asset.loadTracks(withMediaType: .audio).count
+            trackWaveforms = Array(repeating: [], count: soundTracks)
+            loadMusicInfo()
+            selectedTrack = nil
             selectedClip = nil
             playhead = 0
             timelineZoom = 1; timelineStart = 0
@@ -197,6 +246,7 @@ final class StudioDocument: ObservableObject {
         player.pause()
         player.replaceCurrentItem(with: nil)
         isPlaying = false
+        trackWaveforms = []
         thumbnails = []
         thumbnailTask?.cancel()
         rebuild?.cancel()
@@ -205,7 +255,8 @@ final class StudioDocument: ObservableObject {
 
     /// Lets go of everything: called when the window closes.
     func close() {
-        waveformTask?.cancel(); transcription?.cancel(); loadTask?.cancel(); rebuild?.cancel(); thumbnailTask?.cancel(); exportTask?.cancel()
+        noticeTask?.cancel()
+        musicTask?.cancel(); waveformTask?.cancel(); transcription?.cancel(); loadTask?.cancel(); rebuild?.cancel(); thumbnailTask?.cancel(); exportTask?.cancel()
         player.pause()
         player.replaceCurrentItem(with: nil)
         if let endObserver { NotificationCenter.default.removeObserver(endObserver); self.endObserver = nil }
@@ -297,27 +348,81 @@ final class StudioDocument: ObservableObject {
         seek(toSource: playhead + seconds)
     }
 
+    // MARK: Feedback
+
+    func say(_ text: String, symbol: String = "checkmark.circle.fill", tone: StudioNotice.Tone = .done, offersUndo: Bool = false) {
+        noticeCount += 1
+        let shown = StudioNotice(id: noticeCount, text: text, symbol: symbol, tone: tone, offersUndo: offersUndo)
+        notice = shown
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: tone == .warning ? 5_000_000_000 : 3_000_000_000)
+            if !Task.isCancelled, self?.notice?.id == shown.id { self?.notice = nil }
+        }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    }
+
+    /// An action that could not be done: says why, so a button never seems dead.
+    private func refuse(_ why: String) { say(why, symbol: "exclamationmark.circle.fill", tone: .warning) }
+
+    func dismissNotice() { noticeTask?.cancel(); notice = nil }
+
     // MARK: Editing
 
-    /// Applies one edit as a single undo step. Returns false if it changed nothing.
+    private var edits: StudioEdits {
+        StudioEdits(timeline: timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle,
+                    annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio)
+    }
+
+    /// Applies one change as a single undo step. Returns false if it changed nothing.
     @discardableResult
-    private func edit(_ change: (inout EditTimeline) -> Void) -> Bool {
-        var next = timeline
+    private func commit(_ name: String, _ change: (inout StudioEdits) -> Void) -> Bool {
+        let now = edits
+        var next = now
         change(&next)
-        guard next != timeline else { return false }
-        undoStack.append(timeline)
+        guard next != now else { return false }
+        undoStack.append((now, name))
         if undoStack.count > 200 { undoStack.removeFirst() }
         redoStack = []
         apply(next)
         return true
     }
 
-    private func apply(_ next: EditTimeline) {
-        let timingChanged = next.mapping != mapping
-        setTimeline(next)
-        if let clip = selectedClip, !next.clips.contains(clip) { selectedClip = next.clip(at: clip.start + 0.001) ?? next.clip(at: playhead) }
+    @discardableResult
+    private func edit(_ name: String, _ change: (inout EditTimeline) -> Void) -> Bool { commit(name) { change(&$0.timeline) } }
+
+    private func apply(_ next: StudioEdits) {
+        let before = edits
+        let timingChanged = next.timeline.mapping != mapping
+        var sameTiming = before
+        sameTiming.timeline = next.timeline
+        if next.timeline != timeline { setTimeline(next.timeline) }
+        if next.framing != framing { framing = next.framing }
+        if next.pointer != pointerStyle { pointerStyle = next.pointer }
+        if next.zoom != zoomTrack { zoomTrack = next.zoom }
+        if next.webcam != webcamStyle { webcamStyle = next.webcam }
+        if next.annotations != annotations { annotations = next.annotations }
+        if next.captions != captions { captions = next.captions }
+        if next.showsCaptions != showsCaptions { showsCaptions = next.showsCaptions }
+        let placementChanged = next.audio.placementKey != before.audio.placementKey
+        if next.audio != audio {
+            let newFile = next.audio.musicPath != audio.musicPath
+            audio = next.audio
+            if placementChanged { musicProblem = nil }
+            if newFile { loadMusicInfo() }
+        }
+        if let clip = selectedClip, !next.timeline.clips.contains(clip) { selectedClip = next.timeline.clip(at: clip.start + 0.001) ?? next.timeline.clip(at: playhead) }
         publishHistory()
-        if timingChanged { Task { await updatePlayer(resumePlaying: isPlaying) } }
+        // A split alone changes nothing about the picture, so the player is left as it is. A change of loudness only swaps the mix,
+        // so the picture does not reload and playback carries on.
+        var loudnessOnly = sameTiming
+        loudnessOnly.audio = next.audio
+        if !timingChanged, loudnessOnly == next, sameTiming.audio != next.audio, !placementChanged, !isUpdating, player.currentItem != nil {
+            Task { await updateMix() }
+        } else if timingChanged || sameTiming != next {
+            Task { await updatePlayer(resumePlaying: isPlaying) }
+        }
         scheduleSave()
     }
 
@@ -326,126 +431,342 @@ final class StudioDocument: ObservableObject {
         canRedo = !redoStack.isEmpty
     }
 
+    /// What the next undo and redo would take back, for the buttons' tooltips.
+    var undoName: String? { undoStack.last?.name }
+    var redoName: String? { redoStack.last?.name }
+
     func undo() {
-        guard let previous = undoStack.popLast() else { return }
-        redoStack.append(timeline)
-        apply(previous)
+        guard let step = undoStack.popLast() else { if isLoaded { refuse("Nothing to undo.") }; return }
+        redoStack.append((edits, step.name))
+        apply(step.edits)
+        say("Undid: \(step.name)", symbol: "arrow.uturn.backward.circle.fill", tone: .info)
     }
 
     func redo() {
-        guard let next = redoStack.popLast() else { return }
-        undoStack.append(timeline)
-        apply(next)
+        guard let step = redoStack.popLast() else { if isLoaded { refuse("Nothing to redo.") }; return }
+        undoStack.append((edits, step.name))
+        apply(step.edits)
+        say("Redid: \(step.name)", symbol: "arrow.uturn.forward.circle.fill", tone: .info)
     }
+
+    /// The clip that Split, Delete and Speed act on: the picked one, or else the one under the playhead.
+    var activeClip: TimeSpan? { selectedClip ?? timeline.clip(at: playhead) }
+
+    /// "Clip 2 of 3" for the active clip.
+    var activeClipName: String? {
+        guard let clip = activeClip, let index = timeline.clips.firstIndex(of: clip) else { return nil }
+        return timeline.clips.count == 1 ? "Whole video" : "Clip \(index + 1) of \(timeline.clips.count)"
+    }
+
+    private func seconds(_ value: Double) -> String { String(format: "%.1f s", value) }
+    private var lengthNow: String { "Video is now \(Timecode.precise(editedDuration))" }
 
     /// Cuts the clip under the playhead in two.
     func split() {
         guard isLoaded else { return }
         let at = playhead
-        if edit({ $0.split(at: at) }) { selectedClip = timeline.clip(at: at + 0.001) }
+        if edit("Split", { $0.split(at: at) }) {
+            selectedClip = timeline.clip(at: at + 0.001)
+            say("Split at \(Timecode.precise(at)). \(timeline.clips.count) clips.", symbol: "scissors", offersUndo: true)
+        } else if timeline.clip(at: at) == nil {
+            refuse("The playhead is in a part that was cut out.")
+        } else {
+            refuse("Too close to the edge of a clip. Move the playhead further in to split.")
+        }
     }
 
     /// Holds the picture at the playhead for a couple of seconds. One undo step.
-    func addFreeze(seconds: Double = 2) {
+    func addFreeze(seconds length: Double = 2) {
         guard isLoaded else { return }
         let at = playhead
-        _ = edit { $0.freeze(at: at, duration: seconds) }
+        if edit("Freeze frame", { $0.freeze(at: at, duration: length) }) {
+            say("Holding this picture for \(String(format: "%g", length)) s. \(lengthNow).", symbol: "snowflake", offersUndo: true)
+        } else {
+            refuse("A picture can only be held inside the video, not at its very end or in a cut part.")
+        }
     }
 
-    func removeFreeze(_ id: UUID) { _ = edit { $0.removeFreeze(id) } }
-    func setFreezeLength(_ seconds: Double, for id: UUID) { _ = edit { $0.setFreezeLength(seconds, for: id) } }
+    func removeFreeze(_ id: UUID) {
+        if edit("Remove freeze", { $0.removeFreeze(id) }) { say("Held picture removed. \(lengthNow).", symbol: "snowflake", offersUndo: true) }
+    }
+
+    func setFreezeLength(_ length: Double, for id: UUID) {
+        if edit("Freeze length", { $0.setFreezeLength(length, for: id) }) { say("Held for \(String(format: "%g", length)) s. \(lengthNow).", symbol: "snowflake", offersUndo: true) }
+    }
 
     /// The held picture the playhead is on, if any.
     var freezeAtPlayhead: Freeze? { timeline.freezes.first { abs($0.at - playhead) < 0.12 } }
 
-    /// Takes the selected clip out, or, if none is selected, the clip under the playhead.
+    /// Takes the active clip out.
     func deleteSelection() {
-        guard isLoaded, let clip = selectedClip ?? timeline.clip(at: playhead) else { return }
-        // Never remove the last of the video: say so by doing nothing.
-        guard timeline.keptSpans.reduce(0, { $0 + $1.duration }) - clip.duration > EditTimeline.minimumPiece else { return }
+        guard isLoaded else { return }
+        guard let clip = activeClip else { return refuse("The playhead is in a part that was cut out.") }
+        // Never remove the last of the video.
+        guard timeline.keptSpans.reduce(0, { $0 + $1.duration }) - clip.duration > EditTimeline.minimumPiece else {
+            return refuse("This is the only clip. Split first (S), then delete the part you don't want.")
+        }
         let resumeAt = clip.end
-        if edit({ $0.cut(clip) }) {
+        if edit("Delete clip", { $0.cut(clip) }) {
             selectedClip = nil
-            seek(toSource: resumeAt)
+            // Where the video resumes; after the last clip there is nothing to resume, so the end of what is left.
+            let end = mapping.pieces.last?.source.end ?? 0
+            seek(toSource: min(resumeAt, end))
+            say("Removed \(seconds(clip.duration)). \(lengthNow).", symbol: "trash.fill", offersUndo: true)
         }
     }
 
     func restoreCut(at time: Double) {
-        edit { $0.restore(at: time) }
+        let length = timeline.cuts.first { $0.contains(time) }?.duration ?? 0
+        if edit("Put back cut", { $0.restore(at: time) }) { say("Put back \(seconds(length)). \(lengthNow).", symbol: "arrow.uturn.backward.circle.fill", offersUndo: true) }
     }
 
-    /// Plays the selected clip at `factor` times normal speed, or the whole video if no clip is selected.
-    func setSpeed(_ factor: Double) {
+    /// Plays the active clip, or every clip, at `factor` times normal speed.
+    func setSpeed(_ factor: Double, wholeVideo: Bool = false) {
         guard isLoaded else { return }
-        let span = selectedClip ?? timeline.trim
-        edit { $0.setSpeed(factor, over: span) }
+        guard let span = wholeVideo ? timeline.trim : activeClip else { return refuse("The playhead is in a part that was cut out.") }
+        let target = wholeVideo || timeline.clips.count == 1 ? "The whole video" : (activeClipName ?? "This clip")
+        let speed = String(format: "%g×", factor)
+        if edit("Speed \(speed)", { $0.setSpeed(factor, over: span) }) {
+            say("\(target) plays at \(speed). \(lengthNow).", symbol: "gauge.with.needle", offersUndo: true)
+        } else {
+            say("\(target) already plays at \(speed).", symbol: "info.circle.fill", tone: .info)
+        }
     }
 
-    /// The speed of the selected clip, or of the video under the playhead.
-    var currentSpeed: Double { timeline.speed(at: selectedClip.map { ($0.start + $0.end) / 2 } ?? playhead) }
+    /// The speed of the active clip.
+    var currentSpeed: Double { timeline.speed(at: activeClip.map { ($0.start + $0.end) / 2 } ?? playhead) }
 
     func setTrim(start: Double? = nil, end: Double? = nil) {
-        edit { $0.setTrim(TimeSpan(start ?? $0.trim.start, end ?? $0.trim.end)) }
+        guard isLoaded else { return }
+        let wanted = (start: start ?? timeline.trim.start, end: end ?? timeline.trim.end)
+        guard wanted.end - wanted.start >= EditTimeline.minimumPiece else {
+            return refuse(end == nil ? "The start has to be before the end. Move the playhead earlier." : "The end has to be after the start. Move the playhead later.")
+        }
+        let name = start != nil && end != nil ? "Trim" : (start != nil ? "Trim start" : "Trim end")
+        if edit(name, { $0.setTrim(TimeSpan(wanted.start, wanted.end)) }) {
+            let what: String
+            if start != nil && end == nil { what = "Video now starts at \(Timecode.precise(timeline.trim.start))" }
+            else if end != nil && start == nil { what = "Video now ends at \(Timecode.precise(timeline.trim.end))" }
+            else { what = "Trimmed" }
+            say("\(what). Length \(Timecode.precise(editedDuration)).", symbol: "arrow.left.and.right", offersUndo: true)
+        } else {
+            say("The trim is already there.", symbol: "info.circle.fill", tone: .info)
+        }
     }
 
-    func resetTrim() { edit { $0.setTrim(TimeSpan(0, $0.sourceDuration)) } }
+    var isTrimmed: Bool { timeline.trim != TimeSpan(0, timeline.sourceDuration) }
+
+    func resetTrim() {
+        if edit("Reset trim", { $0.setTrim(TimeSpan(0, $0.sourceDuration)) }) { say("Trim removed. \(lengthNow).", symbol: "arrow.left.and.right", offersUndo: true) }
+    }
 
     func resetAllEdits() {
-        edit { $0 = EditTimeline(sourceDuration: $0.sourceDuration) }
+        let changed = commit("Reset all edits") {
+            $0.timeline = EditTimeline(sourceDuration: $0.timeline.sourceDuration)
+            $0.framing = nil; $0.pointer = PointerStyle(); $0.zoom = ZoomTrack(); $0.webcam = WebcamStyle()
+            $0.annotations = []; $0.captions = []; $0.audio = StudioAudio()
+        }
         selectedClip = nil
-        setFraming(nil)
-        setPointerStyle(PointerStyle())
-        setZoomTrack(ZoomTrack())
-        setWebcamStyle(WebcamStyle())
-        setAnnotations([])
-        setCaptions([])
-        setAudio(StudioAudio())
+        if changed { say("Everything is back to the original.", symbol: "arrow.counterclockwise.circle.fill", offersUndo: true) }
     }
 
-    private func setAnnotations(_ list: [StudioAnnotation]) {
-        guard list != annotations else { return }
-        annotations = list
-        scheduleSave()
-        Task { await updatePlayer(resumePlaying: isPlaying) }
+    func setMusic(_ url: URL?) {
+        guard commit(url == nil ? "Remove music" : "Add music", {
+            $0.audio.musicPath = url?.path
+            $0.audio.musicStart = 0; $0.audio.musicOffset = 0; $0.audio.musicLength = nil; $0.audio.musicMuted = false
+        }) else { return }
+        say(url.map { "Added \($0.lastPathComponent)." } ?? "Music removed.", symbol: "music.note", offersUndo: true)
+    }
+    func setMusicVolume(_ value: Double) {
+        commit("Music volume") { $0.audio.musicVolume = StudioAudio.clamp(value); $0.audio.musicMuted = false }
+    }
+    func setOriginalVolume(_ value: Double) { commit("Video volume") { $0.audio.originalVolume = StudioAudio.clamp(value) } }
+
+    // MARK: Sound tracks
+
+    /// How many sound tracks the video itself has: a recording can keep the Mac's sound and the microphone apart.
+    var soundTrackCount: Int { trackWaveforms.count }
+
+    func trackName(_ index: Int) -> String {
+        if soundTrackCount < 2 { return "Sound" }
+        // CaptureDeck writes the Mac's sound first, then the microphone.
+        if recording != nil, soundTrackCount == 2 { return index == 0 ? "Mac sound" : "Microphone" }
+        return "Sound \(index + 1)"
     }
 
-    private func setAudio(_ next: StudioAudio) {
-        guard next != audio else { return }
-        audio = next
-        scheduleSave()
-        Task { await updatePlayer(resumePlaying: isPlaying) }
+    private var percent: (Double) -> String { { "\(Int(($0 * 100).rounded()))%" } }
+
+    func setTrackMuted(_ muted: Bool, track: Int) {
+        var mix = audio.mix(ofTrack: track)
+        mix.muted = muted
+        if commit(muted ? "Mute track" : "Unmute track", { $0.audio.setMix(mix, ofTrack: track) }) {
+            say("\(trackName(track)) \(muted ? "muted" : "unmuted").", symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill", offersUndo: true)
+        }
     }
 
-    func setMusic(_ url: URL?) { var next = audio; next.musicPath = url?.path; setAudio(next) }
-    func setMusicVolume(_ value: Double) { var next = audio; next.musicVolume = min(max(value, 0), 2); setAudio(next) }
-    func setOriginalVolume(_ value: Double) { var next = audio; next.originalVolume = min(max(value, 0), 2); setAudio(next) }
-
-    private func setCaptions(_ list: [Caption], shown: Bool? = nil) {
-        let shown = shown ?? showsCaptions
-        guard list != captions || shown != showsCaptions else { return }
-        captions = list; showsCaptions = shown
-        scheduleSave()
-        Task { await updatePlayer(resumePlaying: isPlaying) }
+    func setTrackVolume(_ value: Double, track: Int) {
+        var mix = audio.mix(ofTrack: track)
+        mix.volume = StudioAudio.clamp(value)
+        mix.muted = false
+        commit("Track volume") { $0.audio.setMix(mix, ofTrack: track) }
     }
 
-    func setShowsCaptions(_ on: Bool) { setCaptions(captions, shown: on) }
+    /// The loudness set for `clip` on one track (1 is as recorded).
+    func clipVolume(track: Int, clip: TimeSpan) -> Double { audio.sectionVolume(track: track, at: (clip.start + clip.end) / 2) }
+
+    /// The tracks a clip action applies to: the picked one, or all of them.
+    private var targetTracks: [Int] { pickedTrack.map { [$0] } ?? Array(0..<soundTrackCount) }
+    /// A track counts as picked only together with a picked clip.
+    var pickedTrack: Int? { selectedClip == nil ? nil : selectedTrack.flatMap { $0 < soundTrackCount ? $0 : nil } }
+
+    /// Makes the sound of the active clip louder or quieter, on one track or on all of them.
+    func setClipVolume(_ value: Double, track: Int? = nil) {
+        guard isLoaded else { return }
+        guard soundTrackCount > 0 else { return refuse("This video has no sound of its own.") }
+        guard let clip = activeClip else { return refuse("The playhead is in a part that was cut out.") }
+        let tracks = track.map { [$0] } ?? targetTracks
+        let volume = StudioAudio.clamp(value)
+        let what = (tracks.count == 1 && soundTrackCount > 1 ? "\(trackName(tracks[0])) in " : "Sound of ") + (timeline.clips.count == 1 ? "the whole video" : (activeClipName ?? "this clip").lowercased())
+        if commit("Clip volume", { edits in for t in tracks { edits.audio.setSectionVolume(volume, track: t, over: clip) } }) {
+            say("\(what) \(volume == 0 ? "muted" : "at \(percent(volume))").", symbol: volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill", offersUndo: true)
+        }
+    }
+
+    /// True when the active clip is silent on every track the action applies to.
+    var isActiveClipMuted: Bool {
+        guard let clip = activeClip, !targetTracks.isEmpty else { return false }
+        return targetTracks.allSatisfy { clipVolume(track: $0, clip: clip) == 0 }
+    }
+
+    func toggleClipMute() { setClipVolume(isActiveClipMuted ? 1 : 0) }
+
+    var hasClipVolumes: Bool { !audio.sections.isEmpty }
+    func clearClipVolumes() {
+        if commit("Reset clip volumes", { $0.audio.sections = [] }) { say("Every clip is back to its recorded loudness.", symbol: "speaker.wave.2.fill", offersUndo: true) }
+    }
+
+    func setFade(in fadeIn: Double? = nil, out fadeOut: Double? = nil) {
+        let value = { (v: Double) in (min(max(v, 0), StudioAudio.maximumFade) * 10).rounded() / 10 }
+        let name = fadeIn != nil ? "Fade in" : "Fade out"
+        if commit(name, { edits in
+            if let fadeIn { edits.audio.fadeIn = value(fadeIn) }
+            if let fadeOut { edits.audio.fadeOut = value(fadeOut) }
+        }) {
+            let seconds = value(fadeIn ?? fadeOut ?? 0)
+            say(seconds > 0 ? "\(name): \(String(format: "%.1f", seconds)) s." : "\(name) removed.", symbol: "waveform", offersUndo: true)
+        }
+    }
+
+    // MARK: Music
+
+    private func loadMusicInfo() {
+        musicTask?.cancel()
+        musicWaveform = []
+        musicFileDuration = 0
+        guard let url = audio.musicURL else { return }
+        musicTask = Task { [weak self] in
+            let asset = AVURLAsset(url: url)
+            let length = (try? await asset.load(.duration).seconds) ?? 0
+            if Task.isCancelled { return }
+            self?.musicFileDuration = length.isFinite ? length : 0
+            if let self, !(length >= StudioAudio.shortestMusic), self.musicProblem == nil, FileManager.default.fileExists(atPath: url.path) {
+                let problem = "\(url.lastPathComponent) is empty or too short to be heard."
+                self.musicProblem = problem
+                self.refuse(problem)
+                return
+            }
+            let bars = await Task.detached(priority: .utility) { await Waveform.peaks(of: asset, buckets: 600) }.value
+            if !Task.isCancelled { self?.musicWaveform = bars }
+        }
+    }
+
+    /// Where the music plays, in seconds of the edited video.
+    var musicSpan: TimeSpan? {
+        guard audio.musicPath != nil, musicFileDuration > 0 else { return nil }
+        return audio.musicSpan(videoDuration: editedDuration, fileDuration: musicFileDuration)
+    }
+
+    /// Moves the music to begin at `time` of the edited video, keeping what is played of the file.
+    func moveMusic(to time: Double) {
+        guard audio.musicPath != nil else { return }
+        let start = min(max(0, time), max(0, editedDuration - StudioAudio.shortestMusic))
+        if commit("Move music", { $0.audio.musicStart = (start * 100).rounded() / 100 }) {
+            say("Music starts at \(Timecode.precise(start)).", symbol: "music.note", offersUndo: true)
+        }
+    }
+
+    /// Sets where the music begins and ends, in seconds of the edited video. Dragging the beginning skips into the file, as trimming does.
+    func trimMusic(to span: TimeSpan) {
+        guard audio.musicPath != nil, musicFileDuration > 0, let now = musicSpan else { return }
+        var offset = audio.musicOffset + (span.start - now.start)
+        var start = span.start
+        if offset < 0 { start -= offset; offset = 0 }                          // there is nothing before the start of the file
+        offset = min(offset, max(0, musicFileDuration - StudioAudio.shortestMusic))
+        start = max(0, start)
+        var length = max(StudioAudio.shortestMusic, span.end - start)
+        if !audio.musicLoops { length = min(length, musicFileDuration - offset) }
+        if commit("Trim music", { $0.audio.musicStart = start; $0.audio.musicOffset = offset; $0.audio.musicLength = length }) {
+            say("Music plays from \(Timecode.precise(start)) to \(Timecode.precise(min(editedDuration, start + length))).", symbol: "music.note", offersUndo: true)
+        }
+    }
+
+    func resetMusicTiming() {
+        if commit("Reset music timing", { $0.audio.musicStart = 0; $0.audio.musicOffset = 0; $0.audio.musicLength = nil }) {
+            say("Music starts with the video again.", symbol: "music.note", offersUndo: true)
+        }
+    }
+
+    func setMusicMuted(_ muted: Bool) {
+        if commit(muted ? "Mute music" : "Unmute music", { $0.audio.musicMuted = muted }) {
+            say("Music \(muted ? "muted" : "unmuted").", symbol: muted ? "speaker.slash.fill" : "music.note", offersUndo: true)
+        }
+    }
+
+    func setMusicLoops(_ loops: Bool) {
+        // A length chosen for a single play is dropped, so a loop really does run to the end.
+        if commit(loops ? "Loop music" : "Stop looping", { $0.audio.musicLoops = loops; $0.audio.musicLength = nil }) {
+            say(loops ? "Music repeats until the video ends." : "Music plays once.", symbol: "repeat", offersUndo: true)
+        }
+    }
+
+    func setMusicFade(in fadeIn: Double? = nil, out fadeOut: Double? = nil) {
+        let value = { (v: Double) in (min(max(v, 0), StudioAudio.maximumFade) * 10).rounded() / 10 }
+        commit(fadeIn != nil ? "Music fade in" : "Music fade out") { edits in
+            if let fadeIn { edits.audio.musicFadeIn = value(fadeIn) }
+            if let fadeOut { edits.audio.musicFadeOut = value(fadeOut) }
+        }
+    }
+
+    func setShowsCaptions(_ on: Bool) { commit(on ? "Show captions" : "Hide captions") { $0.showsCaptions = on } }
     func setCaptionText(_ text: String, for id: UUID) {
-        setCaptions(captions.map { var c = $0; if c.id == id { c.text = text }; return c })
+        commit("Caption text") { $0.captions = $0.captions.map { var c = $0; if c.id == id { c.text = text }; return c } }
     }
-    func removeCaption(_ id: UUID) { setCaptions(captions.filter { $0.id != id }) }
-    func clearCaptions() { captionMessage = nil; setCaptions([]) }
+    func removeCaption(_ id: UUID) {
+        if commit("Remove caption", { $0.captions.removeAll { $0.id == id } }) { say("Caption removed.", symbol: "captions.bubble", offersUndo: true) }
+    }
+    func clearCaptions() {
+        captionMessage = nil
+        if commit("Remove all captions", { $0.captions = [] }) { say("All captions removed.", symbol: "captions.bubble", offersUndo: true) }
+    }
+
+    private func addCaptions(_ lines: [Caption], name: String) {
+        if commit(name, { $0.captions = lines }) { say("\(lines.count) caption\(lines.count == 1 ? "" : "s") added.", symbol: "captions.bubble", offersUndo: true) }
+    }
 
     /// Writes the captions of the edited video as an SRT file.
     func exportSRT(to url: URL) {
-        do { try CaptionFiles.srt(captions, mapping: mapping).write(to: url, atomically: true, encoding: .utf8) }
-        catch { captionMessage = "The captions could not be saved: \(error.localizedDescription)" }
+        do {
+            try CaptionFiles.srt(captions, mapping: mapping).write(to: url, atomically: true, encoding: .utf8)
+            captionMessage = nil
+            say("Saved \(url.lastPathComponent).")
+        } catch { captionMessage = "The captions could not be saved: \(error.localizedDescription)" }
     }
 
     func importSRT(from url: URL) {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { captionMessage = "That file could not be read."; return }
         let lines = CaptionFiles.parse(srt: text)
         captionMessage = lines.isEmpty ? "No captions were found in that file." : nil
-        if !lines.isEmpty { setCaptions(lines) }
+        if !lines.isEmpty { addCaptions(lines, name: "Open captions") }
     }
 
     /// Listens to the video's sound, on this Mac, and writes it down.
@@ -455,7 +776,7 @@ final class StudioDocument: ObservableObject {
         transcription = Task { [weak self] in
             do {
                 let lines = try await CaptionTranscriber.transcribe(url)
-                self?.setCaptions(lines)
+                self?.addCaptions(lines, name: "Make captions")
             } catch is CancellationError {
             } catch {
                 self?.captionMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -464,35 +785,36 @@ final class StudioDocument: ObservableObject {
         }
     }
 
+    /// Moves to where something just added is fully visible: at its very start it is still fading in, so nothing would seem to have happened.
+    private func show(_ span: TimeSpan, after ease: Double) {
+        pause()
+        seek(toSource: min(span.start + ease, (span.start + span.end) / 2))
+    }
+
     /// A label or box that shows for a few seconds from the playhead.
     func addAnnotation(_ kind: StudioAnnotation.Kind) {
+        guard isLoaded else { return }
         let start = min(playhead, max(0, timeline.sourceDuration - 1))
         let item = StudioAnnotation(kind: kind, span: TimeSpan(start, min(timeline.sourceDuration, start + 3)))
-        setAnnotations(annotations + [item])
+        if commit("Add \(kind.title.lowercased())", { $0.annotations.append(item) }) {
+            say("\(kind.title) added from \(Timecode.precise(item.span.start)) to \(Timecode.precise(item.span.end)).", symbol: kind == .text ? "textformat" : "rectangle.dashed", offersUndo: true)
+            show(item.span, after: StudioAnnotation.fade)
+        }
     }
 
     func updateAnnotation(_ item: StudioAnnotation) {
-        guard let index = annotations.firstIndex(where: { $0.id == item.id }) else { return }
-        var list = annotations
-        list[index] = item
-        setAnnotations(list)
+        commit("Change \(item.kind.title.lowercased())") { if let index = $0.annotations.firstIndex(where: { $0.id == item.id }) { $0.annotations[index] = item } }
     }
 
-    func removeAnnotation(_ id: UUID) { setAnnotations(annotations.filter { $0.id != id }) }
+    func removeAnnotation(_ id: UUID) {
+        let name = annotations.first { $0.id == id }?.kind.title ?? "Item"
+        if commit("Remove \(name.lowercased())", { $0.annotations.removeAll { $0.id == id } }) { say("\(name) removed.", symbol: "trash.fill", offersUndo: true) }
+    }
 
     /// Changes how the camera bubble looks.
     func setWebcamStyle(_ style: WebcamStyle) {
-        guard style != webcamStyle, hasWebcam else { return }
-        webcamStyle = style
-        scheduleSave()
-        Task { await updatePlayer(resumePlaying: isPlaying) }
-    }
-
-    private func setZoomTrack(_ track: ZoomTrack) {
-        guard track != zoomTrack else { return }
-        zoomTrack = track
-        scheduleSave()
-        Task { await updatePlayer(resumePlaying: isPlaying) }
+        guard hasWebcam else { return }
+        commit("Camera") { $0.webcam = style }
     }
 
     /// Magnifies the screen around each click that was recorded.
@@ -500,43 +822,59 @@ final class StudioDocument: ObservableObject {
         guard let pointerTrack, !pointerTrack.clicks.isEmpty else { zoomMessage = "This video has no recorded clicks to follow."; return }
         let made = ZoomTrack.fromClicks(pointerTrack, scale: zoomScale, sourceDuration: timeline.sourceDuration)
         zoomMessage = made.isEmpty ? "The clicks were too close to the start or end to zoom." : nil
-        setZoomTrack(made)
+        if commit("Zoom on clicks", { $0.zoom = made }), !made.isEmpty {
+            say("\(made.segments.count) zoom\(made.segments.count == 1 ? "" : "s") made from your clicks.", symbol: "plus.magnifyingglass", offersUndo: true)
+        }
     }
 
     /// A zoom of a few seconds from the playhead, around the pointer if it was recorded, else the middle.
     func addZoomAtPlayhead() {
+        guard isLoaded else { return }
         let start = min(playhead, max(0, timeline.sourceDuration - ZoomTrack.shortest))
         let end = min(timeline.sourceDuration, start + 2.5)
         guard end - start >= ZoomTrack.shortest else { zoomMessage = "There is no room for a zoom here."; return }
         let at = pointerTrack?.position(at: start) ?? (x: 0.5, y: 0.5)
-        var next = zoomTrack
-        next.add(ZoomSegment(span: TimeSpan(start, end), x: at.x, y: at.y, scale: zoomScale))
+        let segment = ZoomSegment(span: TimeSpan(start, end), x: at.x, y: at.y, scale: zoomScale)
+        let replaced = zoomTrack.segments.contains { $0.span.overlap(segment.span) != nil }
         zoomMessage = nil
-        setZoomTrack(next)
+        if commit("Add zoom", { $0.zoom.add(segment) }) {
+            say("\(String(format: "%g×", zoomScale)) zoom from \(Timecode.precise(start)) to \(Timecode.precise(end))" + (replaced ? ", replacing the one there." : "."), symbol: "plus.magnifyingglass", offersUndo: true)
+            show(segment.span, after: ZoomTrack.ramp)
+        }
     }
 
-    func removeZoom(_ id: UUID) { var next = zoomTrack; next.remove(id); setZoomTrack(next) }
-    func clearZooms() { zoomMessage = nil; setZoomTrack(ZoomTrack()) }
-    func setZoomScale(_ scale: Double, for id: UUID) { var next = zoomTrack; next.setScale(scale, for: id); setZoomTrack(next) }
+    func removeZoom(_ id: UUID) {
+        if commit("Remove zoom", { $0.zoom.remove(id) }) { say("Zoom removed.", symbol: "minus.magnifyingglass", offersUndo: true) }
+    }
+    func clearZooms() {
+        zoomMessage = nil
+        if commit("Remove all zooms", { $0.zoom = ZoomTrack() }) { say("All zooms removed.", symbol: "minus.magnifyingglass", offersUndo: true) }
+    }
+    func setZoomScale(_ scale: Double, for id: UUID) { commit("Zoom amount") { $0.zoom.setScale(scale, for: id) } }
 
     /// Changes how the recorded pointer looks. The picture updates at once.
     func setPointerStyle(_ style: PointerStyle) {
-        guard style != pointerStyle, pointerTrack != nil else { return }
-        pointerStyle = style
-        scheduleSave()
-        Task { await updatePlayer(resumePlaying: isPlaying) }
+        guard pointerTrack != nil else { return }
+        commit("Pointer") { $0.pointer = style }
     }
 
     /// Changes the background around the video. The picture updates at once; the edits are kept as they are.
     func setFraming(_ style: BeautifyStyle?) {
         let style = style.flatMap { $0.isPlain ? nil : $0 }
-        guard style != framing else { return }
-        framing = style
-        scheduleSave()
-        Task { await updatePlayer(resumePlaying: isPlaying) }
+        commit("Background") { $0.framing = style }
     }
 
     // MARK: Player
+
+    /// Swaps in new loudness settings without rebuilding the video.
+    private func updateMix() async {
+        guard let item = player.currentItem else { return }
+        let sound = audio, mapping = self.mapping, tracks = soundTrackCount
+        var forMix = sound
+        if musicProblem != nil { forMix.musicPath = nil }
+        let mix = try? await StudioComposition.audioMix(for: item.asset, audio: forMix, mapping: mapping, sourceTracks: tracks)
+        if sound == audio, player.currentItem === item { item.audioMix = mix }
+    }
 
     /// Rebuilds what plays after a change to the timing. The playhead stays on the same moment of the original.
     /// Returns false only if the edited video could not be built. A rebuild that was replaced by a newer one is not a failure.
@@ -545,14 +883,27 @@ final class StudioDocument: ObservableObject {
         rebuild?.cancel()
         guard let asset else { return false }
         let timeline = self.timeline, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio
-        let anchor = playhead
         let task = Task { [weak self] () -> Bool in
             self?.isUpdating = true
             defer { self?.isUpdating = false }
             do {
-                let playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound)
+                let playable: StudioPlayable
+                var badMusic: String?
+                do {
+                    playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound)
+                } catch let error where sound.musicPath != nil && !Task.isCancelled && (error as? StudioError) != .nothingLeft {
+                    // A music file that was moved or has no sound must not take the whole video down: play without it and say so.
+                    var silent = sound
+                    silent.musicPath = nil
+                    playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: silent)
+                    badMusic = sound.musicURL?.lastPathComponent
+                }
                 try Task.checkCancellation()
                 guard let self else { return false }
+                let problem = badMusic.map { "\($0) cannot be used. It may have been moved, or it has no sound." }
+                if let problem, problem != self.musicProblem { self.refuse(problem) }
+                // "Empty or too short" is found when the file is read, and must not be wiped by a rebuild that managed without it.
+                if problem != nil || self.musicFileDuration >= StudioAudio.shortestMusic || sound.musicPath == nil { self.musicProblem = problem }
                 let item = AVPlayerItem(asset: playable.composition)
                 item.audioTimePitchAlgorithm = .spectral
                 item.videoComposition = playable.videoComposition
@@ -563,9 +914,8 @@ final class StudioDocument: ObservableObject {
                     MainActor.assumeIsolated { self?.isPlaying = false }
                 }
                 self.seeking = false
-                self.pendingSeek = nil
-                self.playhead = anchor
-                self.pendingSeek = timeline.mapping.editedTime(forSource: anchor)
+                // The playhead may have moved while this was being built: go where it is now, not where it was.
+                self.pendingSeek = timeline.mapping.editedTime(forSource: self.playhead)
                 self.runSeek()
                 if resumePlaying { self.player.play(); self.isPlaying = true } else { self.isPlaying = false }
                 return true
@@ -609,10 +959,14 @@ final class StudioDocument: ObservableObject {
 
     private func loadWaveform(_ asset: AVURLAsset) {
         waveformTask?.cancel()
-        waveform = []
+        let count = soundTrackCount
+        readTracks = []
         waveformTask = Task { [weak self] in
-            let bars = await Task.detached(priority: .utility) { await Waveform.peaks(of: asset, buckets: 600) }.value
-            if !Task.isCancelled { self?.waveform = bars }
+            for number in 0..<count {
+                let bars = await Task.detached(priority: .utility) { await Waveform.peaks(of: asset, buckets: 600, track: number) }.value
+                if Task.isCancelled { return }
+                if self?.trackWaveforms.indices.contains(number) == true { self?.trackWaveforms[number] = bars; self?.readTracks.insert(number) }
+            }
         }
     }
 
@@ -624,7 +978,7 @@ final class StudioDocument: ObservableObject {
     /// Jumps to the next (or previous) marker.
     func jumpToMarker(forward: Bool) {
         let all = markers
-        guard let target = forward ? all.first(where: { $0 > playhead + 0.05 }) : all.last(where: { $0 < playhead - 0.05 }) else { NSSound.beep(); return }
+        guard let target = forward ? all.first(where: { $0 > playhead + 0.05 }) : all.last(where: { $0 < playhead - 0.05 }) else { refuse(all.isEmpty ? "This video has no markers." : "No more markers that way."); return }
         seek(toSource: target)
     }
 
@@ -688,11 +1042,17 @@ final class StudioDocument: ObservableObject {
 
     func export(to destination: URL) {
         guard let asset, canExport else { return }
+        if musicProblem != nil {
+            exportState = .failed("The music file cannot be used. Remove it under Audio, or put the file back.")
+            return
+        }
+        dismissNotice()
         let timeline = self.timeline, format = exportFormat, quality = exportQuality, scale = exportScale, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio
         exportState = .working(0)
+        let mixes = format != .gif && mixesSoundTracks
         exportTask = Task { [weak self] in
             do {
-                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound, scale: scale) { value in
+                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound, scale: scale, mixesSoundTracks: mixes) { value in
                     Task { @MainActor in if self?.isExporting == true { self?.exportState = .working(value) } }
                 }
                 let bytes = FileSizeText.size(of: destination)
@@ -701,6 +1061,7 @@ final class StudioDocument: ObservableObject {
                 self?.recordingWasSaved(destination, bytes: bytes)
             } catch is CancellationError {
                 self?.exportState = .idle
+                self?.say("Export cancelled.", symbol: "xmark.circle.fill", tone: .info)
             } catch {
                 self?.exportState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
             }
@@ -721,7 +1082,57 @@ final class StudioDocument: ObservableObject {
                                              width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio, scale: exportScale)
     }
 
-    var estimateIsExact: Bool { timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels) && audio.isDefault && exportScale == .original }
+    /// Whether saving puts the recording's two sound tracks together.
+    private var mixesSoundTracks: Bool { (recording?.mixesAudio ?? false) && soundTrackCount > 1 }
+
+    /// Whether the video file is simply copied: nothing about the picture, timing or sound was changed.
+    var isCopied: Bool { timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels) && audio.isDefault && exportScale == .original }
+    /// A copy weighs what the original does; putting two sound tracks together changes that a little.
+    var estimateIsExact: Bool { isCopied && !mixesSoundTracks }
+
+    /// The picture size a file saved now would have, for the chosen size (or the one given).
+    func exportSize(for scale: StudioScale? = nil) -> CGSize {
+        let framed = StudioFraming.outputSize(forVideo: videoSize, style: framing)
+        guard exportFormat != .gif else {
+            let factor = min(1, Double(gifOptions.maximumWidth) / max(framed.width, 1))
+            return CGSize(width: (framed.width * factor).rounded(), height: (framed.height * factor).rounded())
+        }
+        return (scale ?? exportScale).apply(to: framed)
+    }
+
+    /// Everything that decides how big the saved file is; when it changes, the size is measured again.
+    struct SizeKey: Equatable {
+        let edits: StudioEdits
+        let scale: StudioScale
+        let quality: StudioQuality
+        let format: ExportFormat
+        let gif: GIFOptions
+        let source: URL?
+    }
+
+    var sizeKey: SizeKey { SizeKey(edits: edits, scale: exportScale, quality: exportQuality, format: exportFormat, gif: gifOptions, source: sourceURL) }
+
+    /// A GIF this long is refused at export, so there is no size to give.
+    var isTooLongForGIF: Bool { exportFormat == .gif && mapping.duration > GIFOptions.maximumDuration }
+
+    /// Encodes a sample with the current choices to say what the file will weigh. Nil when it cannot be done.
+    func measureExportBytes() async -> Int64? {
+        guard let asset, isLoaded, !isExporting, mapping.duration > 0 else { return nil }
+        if exportFormat == .gif {
+            guard !isTooLongForGIF else { return nil }                              // a GIF has no sound, so a missing music file does not matter
+            return try? await StudioExporter.sampledGIFBytes(asset: asset, timeline: timeline, gif: gifOptions, framing: framing, pointer: pointerSetup,
+                                                             zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels)
+        }
+        guard musicProblem == nil else { return nil }
+        return try? await StudioExporter.sampledBytes(asset: asset, timeline: timeline, quality: exportQuality, scale: exportScale, framing: framing, pointer: pointerSetup,
+                                                      zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio)
+    }
+
+    /// Whether that size is bigger than the picture really is.
+    func enlarges(_ scale: StudioScale) -> Bool { scale.enlarges(StudioFraming.outputSize(forVideo: videoSize, style: framing)) }
+
+    /// The size on disk of the video that was opened.
+    var sourceBytes: Int64 { sourceURL.map { FileSizeText.size(of: $0) } ?? 0 }
 
     /// The videos opened or saved lately, for the empty window.
     func recentVideos() -> [RecentVideos.Item] { recents.items() }

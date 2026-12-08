@@ -185,12 +185,12 @@ public final class UpdateManager: ObservableObject {
     public var statusText: String {
         switch state {
         case .idle:
-            return "Version \(currentVersion)" + (lastChecked.map { " · checked \(Self.relative($0, now: environment.now()))" } ?? "")
-        case .checking: return "Checking for updates…"
-        case .upToDate(let date): return "Version \(currentVersion) · up to date (checked \(Self.relative(date, now: environment.now())))"
-        case .downloading(let version): return "Downloading \(version)…"
+            return "Version \(currentVersion)" + (lastChecked.map { ", checked \(Self.relative($0, now: environment.now()))" } ?? "")
+        case .checking: return "Checking for updates"
+        case .upToDate(let date): return "Version \(currentVersion), up to date (checked \(Self.relative(date, now: environment.now())))"
+        case .downloading(let version): return "Downloading \(version)"
         case .ready(let version): return "\(version) is ready. It installs when CaptureDeck restarts."
-        case .installing(let version): return "Installing \(version)…"
+        case .installing(let version): return "Installing \(version)"
         case .failed(let message): return message
         }
     }

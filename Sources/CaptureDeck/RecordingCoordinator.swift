@@ -239,6 +239,18 @@ final class RecordingCoordinator {
 
     var isRecordingNow: Bool { state == .recording || state == .paused }
 
+    /// For the menu bar panel: how long has been recorded, and what is being recorded.
+    var elapsedSeconds: Double { isRecordingNow ? elapsed : 0 }
+    var sourceSummary: String? {
+        guard isRecordingNow, let source, let recorder else { return nil }
+        let kind = switch source {
+        case .display: "Full screen"
+        case .region: "Region"
+        case .window: "Window"
+        }
+        return "\(kind)  \(recorder.geometry.width) × \(recorder.geometry.height)"
+    }
+
     func togglePause() {
         guard let recorder else { return }
         if state == .recording {
@@ -573,7 +585,7 @@ final class RecordingCoordinator {
     private func present(master: URL, stats: RecordingStats, size: (width: Int, height: Int), settings: RecordingSettings) {
         let codec = EncoderSettings.effectiveCodec(settings.configuration.codec, width: size.width, height: size.height)
         let codecName = codec == .hevc ? "HEVC" : codec == .h264 ? "H.264" : codec == .proRes422 ? "ProRes 422" : "ProRes 4444"
-        let summary = "\(size.width) × \(size.height)  ·  \(settings.configuration.frameRate.title)  ·  \(codecName)"
+        let summary = "\(size.width) × \(size.height), \(settings.configuration.frameRate.title), \(codecName)"
         var problems: [String] = []
         if let stopReason { problems.append(stopReason) }
         if stats.framesDropped > 0 { problems.append("\(stats.framesDropped) frames dropped: try a lower frame rate") }
@@ -613,17 +625,11 @@ final class RecordingCoordinator {
     /// Opens a finished recording in Studio to trim and save. Studio owns its files from here: they go away when it is saved or deleted,
     /// and stay (to be offered again at the next launch) when the user keeps it for later.
     private func openStudio(master: URL, name: String, summary: String, warning: String?, settings: RecordingSettings) {
+        // Studio opens the recording as it was made, with the Mac's sound and the microphone on their own tracks, so each can be
+        // adjusted. They are put together when the file is saved, if that setting is on.
         Task {
-            var working = master
+            let working = master
             var files = [master]
-            if settings.mixAudio {                                  // one sound track instead of two
-                let mixed = Self.workFolder.appendingPathComponent("Prepared/\(UUID().uuidString)/mixed.mov")
-                try? FileManager.default.createDirectory(at: mixed.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if let result = try? await RecordingExporter.mixingAudio(master, to: mixed, bitrate: settings.configuration.audioBitrate), result != master {
-                    working = result
-                    files.append(mixed.deletingLastPathComponent())
-                }
-            }
             let pointer = PointerTrack.file(for: master)
             let hasPointer = FileManager.default.fileExists(atPath: pointer.path)
             if hasPointer { files.append(pointer) }
@@ -632,7 +638,7 @@ final class RecordingCoordinator {
             if hasCamera { files += [cameraFile, WebcamInfo.file(forCamera: cameraFile)] }
             StudioController.shared.show(recording: StudioRecording(
                 files: files, working: working, pointer: hasPointer ? pointer : nil, camera: hasCamera ? cameraFile : nil, name: name, folder: settings.folder, format: settings.format, gif: settings.gif,
-                summary: summary, warning: warning,
+                summary: summary, warning: warning, mixesAudio: settings.mixAudio,
                 onSaved: { [weak self] url, bytes in self?.announceSaved(url, bytes: bytes) }))
         }
     }
@@ -683,7 +689,7 @@ final class RecordingCoordinator {
                 } ?? false
                 let alert = NSAlert()
                 alert.messageText = "An unsaved recording was found"
-                alert.informativeText = "\(url.deletingPathExtension().lastPathComponent)\n\(RecordingControlsModel.clock(duration)) · \(FileSizeText.text(FileSizeText.size(of: url)))"
+                alert.informativeText = "\(url.deletingPathExtension().lastPathComponent)\n\(RecordingControlsModel.clock(duration)), \(FileSizeText.text(FileSizeText.size(of: url)))"
                 alert.addButton(withTitle: "Open in Studio")
                 alert.addButton(withTitle: "Later")
                 alert.addButton(withTitle: "Delete").hasDestructiveAction = true

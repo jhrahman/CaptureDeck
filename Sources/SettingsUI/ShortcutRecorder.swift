@@ -114,7 +114,7 @@ final class RecorderField: NSView {
 
         let text: String
         let color: NSColor
-        if isRecording { text = "Type shortcut…"; color = .secondaryLabelColor }
+        if isRecording { text = "Type a shortcut"; color = .secondaryLabelColor }
         else if let shortcut { text = shortcut.displayString; color = .labelColor }
         else { text = "Click to set"; color = .tertiaryLabelColor }
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: color]

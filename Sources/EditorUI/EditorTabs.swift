@@ -77,9 +77,9 @@ extension EditorToolRegistry {
                  action("rotateRight", "Rotate R", "Rotate Right", "rotateRight:", "Rotated right"),
                  action("flipHorizontal", "Flip H", "Flip Horizontal", "flipHorizontal:", "Flipped horizontally"),
                  action("flipVertical", "Flip V", "Flip Vertical", "flipVertical:", "Flipped vertically"),
-                 action("rotateAngle", "Angle", "Rotate by Angle…", "rotateImageByAngle:", "")],
-                [action("resize", "Resize", "Resize Image…", "resizeImage:", ""),
-                 action("canvasSize", "Canvas", "Canvas Size…", "canvasSize:", "")],
+                 action("rotateAngle", "Angle", "Rotate by Angle", "rotateImageByAngle:", "")],
+                [action("resize", "Resize", "Resize Image", "resizeImage:", ""),
+                 action("canvasSize", "Canvas", "Canvas Size", "canvasSize:", "")],
                 [.tool(adjust), .tool(removeBackground)],
                 [.tool(extractText), .tool(pickColor)],
             ]

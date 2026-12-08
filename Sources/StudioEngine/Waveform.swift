@@ -4,10 +4,11 @@ import Foundation
 /// How loud a video is along its length, in a few hundred bars, for the timeline. Read once, at a low sample rate, on a background
 /// thread, and only as much as is needed; nothing but the bars is kept.
 public enum Waveform {
-    /// `buckets` values from 0 to 1, loudest = 1, or an empty list when there is no sound or it cannot be read. Cancellable.
-    public static func peaks(of asset: AVAsset, buckets: Int = 400) async -> [Float] {
-        guard buckets > 0, let track = try? await asset.loadTracks(withMediaType: .audio).first,
+    /// `buckets` values from 0 to 1, loudest = 1, for one sound track, or an empty list when there is no sound or it cannot be read. Cancellable.
+    public static func peaks(of asset: AVAsset, buckets: Int = 400, track number: Int = 0) async -> [Float] {
+        guard buckets > 0, let tracks = try? await asset.loadTracks(withMediaType: .audio), tracks.indices.contains(number),
               let length = try? await asset.load(.duration).seconds, length > 0.05 else { return [] }
+        let track = tracks[number]
         let rate = 8000.0                                                      // the lowest the reader allows: plenty to see loudness
         guard let reader = try? AVAssetReader(asset: asset) else { return [] }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
@@ -20,9 +21,12 @@ public enum Waveform {
         var peaks = [Float](repeating: 0, count: buckets)
         let total = length * rate
         var index = 0.0
-        while let sample = output.copyNextSampleBuffer() {
+        var finished = false
+        while !finished {
             if Task.isCancelled { reader.cancelReading(); return [] }
-            guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
+            autoreleasepool {
+            guard let sample = output.copyNextSampleBuffer() else { finished = true; return }
+            guard let block = CMSampleBufferGetDataBuffer(sample) else { return }
             let bytes = CMBlockBufferGetDataLength(block)
             var data = [Int16](repeating: 0, count: bytes / 2)
             data.withUnsafeMutableBytes { _ = CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: bytes, destination: $0.baseAddress!) }
@@ -31,6 +35,7 @@ public enum Waveform {
                 let level = abs(Float(value)) / 32768
                 if level > peaks[bucket] { peaks[bucket] = level }
                 index += 1
+            }
             }
         }
         guard let loudest = peaks.max(), loudest > 0.002 else { return [] }       // silence is not a picture worth drawing

@@ -93,3 +93,9 @@ DEVELOPMENT-PLAN.md
 
 # New product-page design drop (applied to docs/index.html)
 /capturedeck-tvc-page/
+
+# Local copies of released app versions
+/App Versions/
+
+# Menu bar UI redesign: kept locally, to be worked on later
+/CaptureDeck-menu-redesign/

@@ -95,7 +95,7 @@ struct ColorSwatchButton: View {
         }
         .buttonStyle(.plain)
         .overlay(RightClickCatcher { pickFromScreen() })
-        .help("\(help) · click for colors, right-click to pick one from the screen").accessibilityLabel(help)
+        .help("\(help). Click for colors, right-click to pick one from the screen").accessibilityLabel(help)
         .popover(isPresented: $open, arrowEdge: .bottom) { palettePanel }
         .onChange(of: open) { isOpen in
             if isOpen {

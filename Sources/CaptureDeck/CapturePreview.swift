@@ -312,7 +312,7 @@ private struct PreviewCard: View {
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .onTapGesture { model.onEdit() }
                 .onDrag { model.dragFile.map { NSItemProvider(object: $0 as NSURL) } ?? NSItemProvider() }
-                .help("Click to edit · drag to use the picture elsewhere")
+                .help("Click to edit, or drag to use the picture elsewhere")
         }
         .frame(width: model.thumbSize.width + model.pad * 2, height: model.thumbSize.height + model.pad * 2)
         .scaleEffect(scale)

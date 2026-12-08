@@ -151,7 +151,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
                 forceClose()
                 return
             }
-            ToastView.show("\(what) to clipboard  ·  \(Int(px.width)) × \(Int(px.height))", in: window)
+            ToastView.show("\(what) to clipboard (\(Int(px.width)) × \(Int(px.height)))", in: window)
         } catch { NSSound.beep() }
     }
 
@@ -159,7 +159,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     @objc func pinToScreen(_ sender: Any?) {
         PinnedPicture.pin(editorDocument.selectionImage() ?? editorDocument.exportImage())
-        ToastView.show("Pinned · double-click it to close", symbol: "pin", in: window)
+        ToastView.show("Pinned. Double-click it to close", symbol: "pin", in: window)
     }
 
     private func show(_ popoverContent: NSViewController, from anchor: NSView?) {
@@ -330,7 +330,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         panel.message = "The PDF looks like the picture, and its text can be searched and selected."
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
-            ToastView.show("Reading the text…", symbol: "doc.text.viewfinder", in: self.window)
+            ToastView.show("Reading the text", symbol: "doc.text.viewfinder", in: self.window)
             Task {
                 do {
                     guard let data = await self.viewController.searchablePDF() else { throw CocoaError(.fileWriteUnknown) }
@@ -461,7 +461,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
             editorDocument.title = url.deletingPathExtension().lastPathComponent
             editorDocument.markSaved()
             window?.isDocumentEdited = false
-            ToastView.show("Saved as \(format.displayName)  ·  \(url.lastPathComponent)", in: window)
+            ToastView.show("Saved as \(format.displayName): \(url.lastPathComponent)", in: window)
             completion(true)
         } catch {
             let alert = NSAlert()
@@ -488,7 +488,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         let alert = NSAlert()
         alert.messageText = "Save changes to “\(editorDocument.title)”?"
         alert.informativeText = "Your edits will be lost if you don’t save them."
-        alert.addButton(withTitle: "Save…")
+        alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Don’t Save")
         alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: sender) { [weak self] response in

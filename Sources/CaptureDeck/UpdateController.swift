@@ -67,13 +67,13 @@ private struct UpdateStatusRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(canSelfUpdate ? manager.statusText : "Version \(manager.currentVersion) · updates apply to the installed app, not a development build")
+            Text(canSelfUpdate ? manager.statusText : "Version \(manager.currentVersion). Updates apply to the installed app, not a development build")
                 .font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted))
                 .multilineTextAlignment(.trailing).frame(maxWidth: 300, alignment: .trailing).fixedSize(horizontal: false, vertical: true)
             if case .ready = manager.state {
                 Button("Restart to Update") { try? manager.restartToUpdate() }.buttonStyle(.borderedProminent).tint(Color(editor: EditorTheme.primary))
             } else {
-                Button(busy ? "Working…" : "Check Now") { Task { await manager.check(userInitiated: true) } }
+                Button(busy ? "Working" : "Check Now") { Task { await manager.check(userInitiated: true) } }
                     .disabled(busy || !canSelfUpdate)
             }
         }

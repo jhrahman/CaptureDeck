@@ -22,7 +22,7 @@
   <img alt="No analytics" src="https://img.shields.io/badge/analytics-none-informational">
 </p>
 
-> Items marked **(New)** are on the `main` branch and will arrive with the next release. Everything else is in the current download.
+> This page describes **version 0.5.0**.
 
 <p align="center">
   <img src="docs/images/annotate.png" alt="The CaptureDeck editor: tabs for Annotate, Redact, Image and Beautify, a tool ribbon, and a dashboard with numbered steps, a highlight and a speech bubble" width="900">
@@ -37,8 +37,8 @@
 | [Capture](#capture) | [Annotate](#annotate) | [Redact](#redact-and-keep-secrets-safe) |
 | [Image tools](#image-tools) | [Beautify](#beautify) | [Text recognition](#text-recognition-in-your-language) |
 | [Save, share and pin](#save-share-and-pin) | [Record](#record-your-screen) | [Settings and updates](#settings-and-updates) |
-| [Cloud upload](#cloud-upload-new) | [Studio](#studio-video-editor-new) | [Privacy](#privacy) |
-| [Shortcuts](#shortcuts) | [Requirements](#requirements) | |
+| [Cloud upload](#cloud-upload) | [Studio](#studio-video-editor) | [Privacy](#privacy) |
+| [Shortcuts](#shortcuts) | [Requirements](#requirements) | [Menu bar panel](#menu-bar-panel) |
 
 ---
 
@@ -88,24 +88,24 @@ Four tabs keep every tool in view: **Annotate**, **Redact**, **Image** and **Bea
 | **Shapes** | Rectangle, rounded rectangle, ellipse, with `⇧` for squares and circles |
 | **Lines** | Line, arrow, double arrow, with six end styles, dashes and `⇧` to snap. **Curved arrow** (New, `⇧A`): drag once to draw an already-bent arrow, then drag its middle point to shape it. Double-click any line or arrow to add more points, and double-click a point to remove it |
 | **Mark up** | Pencil (smoothed), highlighter, paint bucket. **Smart Marker** (New, `⇧H`): drag across words and they are highlighted neatly, one bar per line, hugging the letters |
-| **Text** | Text, speech bubble, oval bubble, with any installed font, sizes and alignment. **Text styling** (New): underline, strikethrough, a letter outline in any color, a shadow, and extra space between lines and letters |
+| **Text** | Text, speech bubble, oval bubble, with any installed font, sizes and alignment. **Text styling**: underline, strikethrough, a letter outline in any color, a shadow, and extra space between lines and letters |
 | **Numbering** | Step numbers 1, 2, 3 and letters A, B, C that renumber when you delete one |
 | **Focus** | Spotlight dims everything but an area. Magnifier adds a zoom lens |
-| **Stamp** (New) | A check, a flag, any of 300+ searchable emoji in 10 categories, or your own images. Recent and quick rows, skin tones, and drag, paste or add your own pictures. Click to place, drag to size |
-| **Measure** (New) | A ruler that reads distances in px, pt, mm, cm, in, ft or m |
-| **Looks for lines and shapes** (New) | A **hand-drawn** look for lines and arrows (a slight bend and a second pass, always the same for the same arrow), and an **outline band** around lines, arrows, rectangles and ellipses so they stay visible on any background |
+| **Stamp** | A check, a flag, any of 300+ searchable emoji in 10 categories, or your own images. Recent and quick rows, skin tones, and drag, paste or add your own pictures. Click to place, drag to size |
+| **Measure** | A ruler that reads distances in px, pt, mm, cm, in, ft or m |
+| **Looks for lines and shapes** | A **hand-drawn** look for lines and arrows (a slight bend and a second pass, always the same for the same arrow), and an **outline band** around lines, arrows, rectangles and ellipses so they stay visible on any background |
 
 <p align="center">
   <img src="docs/images/measure.png" alt="The Measure tool: rulers reading 90.0 mm and 186 mm, stamps, a turned rectangle, and the unit buttons in the options bar" width="900">
 </p>
 
-### Measure with real units (New)
+### Measure with real units
 
 - **Set scale.** Drag over something whose real size you know, such as a card or a ruler, and enter its length. Every ruler then reads in real units.
 - **Instant estimates.** Before you calibrate, each unit is an estimate based on your screen's resolution, shown as **≈ 1.00 in**.
 - **Movable labels.** Drag a label anywhere. A thin leader line keeps it tied to its ruler.
 
-### Rotate, resize and restyle (New)
+### Rotate, resize and restyle
 
 - **Rotate any object** with the round handle above it. `⇧` snaps to 15°. Resizing a rotated object follows its own edges.
 - **Size means size.** Changing Size on a stamp, number or text resizes the object itself, and text boxes grow to fit their content.
@@ -124,14 +124,14 @@ Four ways to hide information, from quick to thorough. For passwords, keys and a
 | **Hide Text** (`W`) | Click a word to cover it. Drag across several, or `⌥`-click a whole line |
 | **Redact brush** (`E`) | Paint over anything, with live blur, pixelate or solid |
 | **Blur** (`B`) and **Pixelate** (`X`) | Drag a box over a region |
-| **Erase** (`⇧X`) (New) | Drag over text or an object and the spot is filled with the background around it, gradients included. The Redact brush, Hide Text and Auto-redact can also hide with **Erase** |
-| **Auto-redact** (`⇧E`) (New) | Finds private details for you |
+| **Erase** (`⇧X`) | Drag over text or an object and the spot is filled with the background around it, gradients included. The Redact brush, Hide Text and Auto-redact can also hide with **Erase** |
+| **Auto-redact** (`⇧E`) | Finds private details for you |
 
 <p align="center">
   <img src="docs/images/auto-redact.png" alt="Auto-redact: an email, two keys and a phone number outlined on the picture and listed in the panel, ready to hide with a solid cover" width="900">
 </p>
 
-### Auto-redact (New)
+### Auto-redact
 
 Auto-redact reads the image on your Mac and outlines what looks private. Review the list, deselect anything you want to keep, choose **Blur**, **Pixelate** or **Solid**, and press **Hide**. The whole operation is one undo step, and every cover is a normal object you can still move or delete.
 
@@ -140,7 +140,7 @@ Auto-redact reads the image on your Mac and outlines what looks private. Review 
 | **Emails** | Pattern matching on the recognized words |
 | **Phone numbers** | Including numbers split across several words, such as `+46 70 123 45 67` |
 | **Card numbers** | Only those that pass the Luhn check, so an order number is not mistaken for a card |
-| **API keys and secrets** | Stripe-style `sk_live_…`, `nw_live_…`, `whsec_…`, AWS, GitHub, Slack and Google keys, and web tokens |
+| **API keys and secrets** | Stripe-style `sk_live_`, `nw_live_`, `whsec_`, AWS, GitHub, Slack and Google keys, and web tokens |
 | **Faces** | Apple's face detector, covered with a single round patch |
 | **Names** | Off by default, since any capitalized word can look like one |
 
@@ -158,8 +158,8 @@ The **Image** tab holds everything that changes the whole image.
 | --- | --- |
 | **Crop, rotate, flip** | Crop to a selection, rotate by 90° or any angle, or flip |
 | **Resize and canvas** | Resize by pixels or percent, or grow the canvas from any anchor |
-| **Adjust** (New) | Brightness, contrast, saturation, sharpness, presets (Vivid, Mono, Warm) and Invert, all with a live preview |
-| **Remove BG** (New) | Cut out the main subject of a photo |
+| **Adjust** | Brightness, contrast, saturation, sharpness, presets (Vivid, Mono, Warm) and Invert, all with a live preview |
+| **Remove BG** | Cut out the main subject of a photo |
 | **Extract Text** and **Pick Color** | Copy words from the image, or read any pixel's HEX and RGB value |
 
 <p align="center">
@@ -168,7 +168,7 @@ The **Image** tab holds everything that changes the whole image.
 
 **Adjust never modifies your pixels.** Changes are applied when you copy or save, sliders stay smooth even on large images, and **Compare with original** shows the before state in one click.
 
-### Remove background (New)
+### Remove background
 
 Background removal works as a session, as in photo editors: nothing changes until you press **Apply**.
 
@@ -201,7 +201,7 @@ Prepare a screenshot for sharing with a background, padding, rounded corners, a 
 | **Shadow** | Off, Soft, Medium, Strong |
 | **Shape** | As is, 1:1, 4:3, 16:9, 3:4, with the exact output size shown |
 
-### Window frames (New)
+### Window frames
 
 <p align="center">
   <img src="docs/images/window-frames.png" alt="The same screenshot in a macOS, Windows 11, Ubuntu, terminal, browser and dark macOS window frame, each on its own background" width="900">
@@ -223,14 +223,14 @@ Press `⌃⇧T`, drag a box, and the text is copied to your clipboard. You can a
 | **View and edit** | Correct the text, then copy it or save it as a text file |
 | **Searchable PDF** | Looks identical to your image, with searchable and selectable text |
 | **Respects covers** | Text under a solid cover is never read |
-| **Translate** (New) | Translate the recognised text into another language. **Automatic** by default: it uses Apple's translator on your Mac when the language is already installed, and otherwise translates online, so there is never a download to wait for. You can also choose **On this Mac only** or **Online only**. The language is detected for you, and numbers and blank lines are left as they were |
-| **Replace text in the picture** (New) | Erases each line of text and writes its translation in the same place, as normal text objects you can edit. One Undo puts the original back |
+| **Translate** | Translate the recognised text into another language. **Automatic** by default: it uses Apple's translator on your Mac when the language is already installed, and otherwise translates online, so there is never a download to wait for. You can also choose **On this Mac only** or **Online only**. The language is detected for you, and numbers and blank lines are left as they were |
+| **Replace text in the picture** | Erases each line of text and writes its translation in the same place, as normal text objects you can edit. One Undo puts the original back |
 
 <p align="center">
   <img src="docs/images/languages.png" alt="Eight languages read by CaptureDeck: Thai, Arabic, Malay, Bengali, Hindi, Urdu, Sinhala and Tamil, each shown as the picture and what was read" width="820">
 </p>
 
-### Languages (New)
+### Languages
 
 <table>
   <tr>
@@ -249,12 +249,12 @@ Press `⌃⇧T`, drag a box, and the text is copied to your clipboard. You can a
 
 ---
 
-## Capture history (New)
+## Capture history
 Every screenshot is kept, so you can find it again, search it and keep editing it.
 
 | | |
 | --- | --- |
-| **Where** | **Capture History…** in the menu bar menu (`⌃⇧H`), or **Recent Captures** for the latest few |
+| **Where** | **History** in the menu bar panel (`⌃⇧H`), or **Recent** for the latest few |
 | **Find** | A grid of thumbnails with search by name, and by the text inside the picture if you turn that on |
 | **Edit again** | Close an editor and your annotations are saved with the capture. Open it from the history and they are all still objects you can change |
 | **Use** | Right-click for Open in Editor, Copy Image, Copy File, **Copy Text from Picture**, **Pin to Screen**, Save As, **Duplicate**, Open with Default App, Show in Finder, **Copy File Path**, Upload and Delete. Or drag the picture into another app |
@@ -278,26 +278,28 @@ Every screenshot is kept, so you can find it again, search it and keep editing i
 
 | | |
 | --- | --- |
-| **Formats** | PNG, JPEG, TIFF, and **HEIC** and **AVIF** (New) where your Mac can write them |
-| **Editable projects** (New) | A `.deck` file keeps every annotation, adjustment and Beautify setting editable. Double-click it in Finder, and `⌘S` saves back to it. It also keeps the original image, so CaptureDeck warns you before you save one that hides details: share the image, not the project |
+| **Formats** | PNG, JPEG, TIFF, and **HEIC** and **AVIF** where your Mac can write them |
+| **Editable projects** | A `.deck` file keeps every annotation, adjustment and Beautify setting editable. Double-click it in Finder, and `⌘S` saves back to it. It also keeps the original image, so CaptureDeck warns you before you save one that hides details: share the image, not the project |
 | **Searchable PDF** | A page that looks like your image, with searchable text |
-| **Pin to screen** (New) | Float an image above every window. Double-click to close, scroll to resize, right-click for opacity |
-| **Drag out** (New) | Drag the finished image from the editor into Finder, Mail or any app |
-| **Share** (New) | The macOS share sheet, Show in Finder, Copy file path |
-| **Cloud upload** (New) | Upload to **Google Drive** or any **S3-compatible** storage, and copy the link. See [Cloud upload](#cloud-upload-new) |
-| **imgbb upload** (New) | Optional. Uses your own API key (stored in the Keychain) and only when you press **Upload**. You choose when the link expires |
+| **Pin to screen** | Float an image above every window. Double-click to close, scroll to resize, right-click for opacity |
+| **Drag out** | Drag the finished image from the editor into Finder, Mail or any app |
+| **Share** | The macOS share sheet, Show in Finder, Copy file path |
+| **Cloud upload** | Upload to any **S3-compatible** storage and copy the link (**Google Drive** is not switched on in this build yet). See [Cloud upload](#cloud-upload) |
+| **imgbb upload** | Optional. Uses your own API key (stored in the Keychain) and only when you press **Upload**. You choose when the link expires |
 | **Copy** | The image, or only the selected area, with Beautify and Adjust applied |
 
 ---
 
-## Cloud upload (New)
+## Cloud upload
+
+> **Google Drive is not switched on in version 0.5.0.** The code is in place and will work once the app has a Google client ID. S3-compatible storage works now.
 
 Send a screenshot to your own storage and get a link on the clipboard. Nothing is uploaded unless you press **Upload**, or turn on automatic upload yourself.
 
 | | |
 | --- | --- |
 | **Where** | **S3-compatible storage** (Amazon S3, Cloudflare R2, MinIO, DigitalOcean Spaces, Backblaze B2 and others), or **Google Drive**. Choose in **Settings → Cloud Upload** |
-| **How** | The **Upload** button on the capture preview, **Upload** in the history menu, and **Upload to…** in the editor's Share menu. Automatic upload after each capture is off by default |
+| **How** | The **Upload** button on the capture preview, **Upload** in the history menu, and **Upload to** in the editor's Share menu. Automatic upload after each capture is off by default |
 | **File names** | A template such as `{yyyy}/{MM}/{dd}/{app}-{random}`. `{date} {time} {timestamp} {unix} {app} {window} {kind} {random} {uuid}` and more. A `/` makes folders. A random part is added when a name could repeat, so an upload never replaces an earlier file |
 | **Format** | The same as saving, or choose PNG, JPEG, HEIC, AVIF or TIFF with a quality, just for uploads |
 | **S3 details** | Endpoint, region, bucket, an optional public address, an optional **public-read** setting, and **Test connection**. Keys are kept in the Keychain |
@@ -306,30 +308,36 @@ Send a screenshot to your own storage and get a link on the clipboard. Nothing i
 
 ---
 
-## Studio: video editor (New)
+## Studio: video editor
 
-A video editor in its own window, for any recording or video file. Open it from the menu bar (**Studio (Video Editor)…**), with `⌃⇧V`, by dropping a video on it, or with Finder's **Open With**. With no video open, **Try it with a sample** loads a short clip so every control can be explored.
+<p align="center">
+  <img src="docs/images/studio.png" alt="Studio with video, sound and music lanes" width="860">
+</p>
+
+A video editor in its own window, for any recording or video file. Open it from the menu bar panel (**Studio**), with `⌃⇧V`, by dropping a video on it, or with Finder's **Open With**. With no video open, **Try it with a sample** loads a short clip so every control can be explored.
 
 | | |
 | --- | --- |
-| **Timeline** | A ruler, pictures along the video, clips, what was cut out (hatched, with a button to put it back), speed changes, trim handles and a playhead |
-| **Edit** | **Split** at the playhead, **delete** a clip (later footage closes the gap), **speed** from 0.25× to 10× for a clip or the whole video, **trim** by dragging or with `I` and `O` |
-| **Undo** | Every edit is one undo step, up to 200 |
+| **Timeline** | A ruler, pictures along the video, clips, what was cut out (hatched, click to put it back), speed changes, trim handles and a playhead. Zoom in with a pinch or the buttons; drag the ruler to move along. Guides snap to cuts, splits and zooms, flags show markers, and rows show zooms, labels and captions |
+| **Freeze** | Hold a picture for two seconds or more (`F`) |
+| **Edit** | **Split**, **Delete** and **Freeze** beside Play: split at the playhead, delete a clip (later footage closes the gap), **speed** from 0.25× to 8× for a clip or every clip, **trim** by dragging or with `I` and `O` |
+| **Undo** | Every change is one undo step, up to 200: edits, zooms, labels, captions, sound and background |
+| **Feedback** | A message over the picture says what each action did, with **Undo**, or why it could not be done. The clip an action will affect is outlined on the timeline |
 | **Safe** | Your original file is never changed. Edits are saved for each video and come back when you open it again |
-| **Export** | **MP4**, **MOV** or **GIF**, at original quality or as a smaller file, with progress and a cancel. An unedited video is copied as it is. Sound keeps its pitch when sped up |
-| **Keys** | `Space` play, `J` `K` `L` play backwards, stop, play forwards (press again for 2× and 4×), `←` `→` one frame (`⇧` one second), `S` split, `Delete` cut out, `⌘Z` undo, `⌘E` export, `⌘O` open, `⌘V` paste a copied video |
+| **Export** | **MP4**, **MOV** or **GIF**, at original quality or as a smaller file, with progress and a cancel that work from any tab. An unedited video is copied as it is. Sound keeps its pitch when sped up |
+| **Keys** | `Space` play, `J` `K` `L` play backwards, stop, play forwards (press again for 2× and 4×), `←` `→` one frame (`⇧` one second), `S` split, `Delete` cut out, `M` mute the clip, `F` freeze, `Esc` unpick, `⌘Z` undo, `⌘E` export, `⌘O` open, `⌘V` paste a copied video |
 | **Background** | Put the video on a gradient, wallpaper or solid colour, with padding, rounded corners, a shadow and a Mac, Windows, Linux, browser or terminal window bar. Eight ready-made looks, and square, 16:9 or other shapes |
 | **Pointer** | With **Edit in Studio before saving** on, the pointer is recorded apart from the picture, so you can make it bigger, hide it or add a click ripple afterwards. Only where it was and where you clicked is kept, never what you typed |
 | **Zoom** | **Zoom on clicks** magnifies the screen around each recorded click and eases back out; add a zoom at the playhead by hand, and choose 1.5×, 2×, 3× or 4× for each one |
 | **Camera** | Record the camera along with the screen (Settings > Recording > Camera). It is saved as its own video, so Studio can move it to any corner, resize it, make it a circle or rounded, mirror it or hide it. It follows your cuts and speed changes |
 | **Labels** | Text labels and highlight boxes that show for a few seconds, fade in and out, zoom with the picture and follow your cuts |
 | **Captions** | **Make captions** writes down what is said, on this Mac, or open an `.srt` file. Edit any line, draw them on the picture or not, and save an `.srt` that matches the edited video (cut parts left out, speed changes followed) |
-| **Sound** | Add a music or voice-over file, and set how loud it is and how loud the video's own sound is |
-| **Size** | Save at the original size, or no taller than 1080p, 720p or 480p |
-| **Timeline** (New) | **Zoom** in and out (pinch or the buttons) and drag the ruler to move along, a **waveform** of the sound, guides that snap to cuts, splits and zooms, rows for zooms, labels and captions, flags for markers, and **Freeze** (`F`) to hold a picture for two seconds |
+| **Sound lanes** | A lane for each sound track (a recording's Mac sound and microphone separately) with mute and volume, per-clip volume and mute (`M`), and fades dragged on the timeline |
+| **Music lane** | Add music or a voice-over, drag to move it, drag its ends to trim, repeat it, set its volume and fades |
+| **Size** | Save at the original size, 480p, 720p, 1080p, 2K or 4K (a size above your video's is marked upscaled). The picture size, length and file size are shown before you save, in the Export tab and the Save dialog |
 | **After exporting** | Show in Finder, **Copy** the file (to paste into a chat or email), or **Upload** to your cloud destination |
 
-A recording you have just made opens in Studio: trim, cut and speed it up, see the file size, then **Save** it into your recordings folder, **Save As…** somewhere else, or **Delete** it. Close the window and you can keep it for later. Studio opens with Edit in Studio before saving on (the default); turn it off to save straight to the folder.
+A recording you have just made opens in Studio: trim, cut and speed it up, see the file size, then **Save** it into your recordings folder, **Save As** somewhere else, or **Delete** it. Close the window and you can keep it for later. Studio opens with Edit in Studio before saving on (the default); turn it off to save straight to the folder.
 
 ---
 
@@ -341,10 +349,10 @@ A recording you have just made opens in Studio: trim, cut and speed it up, see t
 | **Video** | Native resolution, 15 to 120 fps, in HEVC, H.264 or ProRes |
 | **Audio** | System sound and microphone, mixed into one track or recorded as two |
 | **Presentation aids** | A highlight around the pointer, click ripples and shortcut labels, in colors you choose |
-| **Trim** | A single timeline, or type exact times. **Exact cut** removes trimmed footage completely |
-| **Export** | MP4, MOV or GIF, with the file size shown before you save |
+| **Edit** | Recordings open in [Studio](#studio-video-editor): trim, cut, speed, sound and music. Cut footage is removed from the saved file |
+| **Export** | MP4, MOV or GIF, up to 4K, with the file size shown before you save |
 | **Recovery** | If the app closes unexpectedly, your recording is offered back |
-| **While recording** (New) | `⌃⇧M` adds a **marker**, `⌃⇧Z` flags **zoom here**, `⌃⇧D` turns the pointer into a **pen** (drawings fade after a few seconds), `⌃⇧S` takes a **screenshot** without stopping. Markers show as flags on Studio's timeline (`[` and `]` jump between them), each zoom flag becomes a zoom you can still change, and each drawing becomes one you can move, resize or remove. Needs Edit in Studio before saving |
+| **While recording** | `⌃⇧M` adds a **marker**, `⌃⇧Z` flags **zoom here**, `⌃⇧D` turns the pointer into a **pen** (drawings fade after a few seconds), `⌃⇧S` takes a **screenshot** without stopping. Markers show as flags on Studio's timeline (`[` and `]` jump between them), each zoom flag becomes a zoom you can still change, and each drawing becomes one you can move, resize or remove. Needs Edit in Studio before saving |
 
 <p align="center">
   <img src="docs/images/recording-controls.png" alt="Floating recording controls" width="280">&nbsp;&nbsp;&nbsp;
@@ -355,6 +363,23 @@ Compact floating controls sit beside the Dock and stay out of your video. You ca
 
 ---
 
+## Menu bar panel
+
+<p align="center">
+  <img src="docs/images/menu-panel.png" alt="The CaptureDeck menu bar panel" width="380">
+</p>
+
+| | |
+| --- | --- |
+| **Capture** | A tile for each mode with its key; with the panel open, the key alone starts it |
+| **Record** | Full screen, region, window or the last region |
+| **Recent** | Your latest captures and videos |
+| **Tools** | Editor, Studio, History, edit or pin the clipboard, and open a file |
+| **While recording** | The time, pause, stop, start over and screenshots. The panel is left out of the video |
+| **Footer** | Capture panel, capture sound, system, light or dark, Settings and Quit |
+
+---
+
 ## Settings and updates
 
 <p align="center">
@@ -362,10 +387,11 @@ Compact floating controls sit beside the Dock and stay out of your video. You ca
 </p>
 
 - **Easy to navigate.** A sidebar with one page per area, search across every page (`⌘F`), and nothing changes until you press **Apply**. Settings that can change mid-recording are marked **Applies while recording**.
+- **Backup and transfer.** Export your settings to a file and import them on another Mac. Passwords and upload keys are never in the file.
 - **Configurable.** Every shortcut, file name templates (`$Y-$M-$D`), the save folder and format, tool defaults, and light, dark or system appearance.
-- **Lightweight.** When idle, the app uses no CPU and about 20 MB of memory, and the editor redraws only the part of the image that changed.
+- **Lightweight.** When idle, the app uses no CPU and about 15 to 25 MB of memory, and the editor redraws only the part of the image that changed.
 
-### Automatic updates (New)
+### Automatic updates
 
 In **Settings > General > Updates**, enable **Update CaptureDeck automatically** (it is off by default) and the app keeps itself current from the [latest release](https://github.com/jhrahman/CaptureDeck/releases/latest).
 
@@ -404,7 +430,7 @@ In **Settings > General > Updates**, enable **Update CaptureDeck automatically**
 | `⌃⇧H` | Show the capture history | | |
 | `⌃⇧T` | Capture Text (OCR) | | |
 
-**In the editor:** `V` Select · `S` Area · `R` Rectangle · `A` Arrow · `T` Text · `N` Number · `Z` Stamp (New) · `⇧M` Measure (New) · `W` Hide Text · `E` Redact brush · `⇧E` Auto-redact (New) · `J` Extract Text · `Y` Pick Color · `⌘1`–`⌘4` Tabs (New) · `⌘S` Save · `⇧⌘S` Save As · `⌥⌘S` Save project (New) · `⇧⌘P` Pin (New).
+**In the editor:** `V` Select · `S` Area · `R` Rectangle · `A` Arrow · `T` Text · `N` Number · `Z` Stamp · `⇧M` Measure · `W` Hide Text · `E` Redact brush · `⇧E` Auto-redact · `J` Extract Text · `Y` Pick Color · `⌘1`–`⌘4` Tabs · `⌘S` Save · `⇧⌘S` Save As · `⌥⌘S` Save project · `⇧⌘P` Pin.
 
 Every capture shortcut can be changed. The [User Guide](USER-GUIDE.md#14-shortcut-cheat-sheet) has the full list.
 

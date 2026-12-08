@@ -27,7 +27,9 @@ public struct GIFOptions: Sendable, Equatable {
         self.frameRate = frameRate
         self.maximumWidth = maximumWidth
     }
-    /// GIF has no streaming writer: every frame is held until the file is written, so long recordings are refused.
+    /// How many pixels of frames are held at once while writing (about 150 MB), whatever the length.
+    static let pixelsHeld = 20_000_000
+    /// A GIF of a long video is enormous and plays badly, so long recordings are refused.
     public static let maximumDuration = 90.0
 }
 
@@ -82,7 +84,8 @@ public enum RecordingExporter {
             await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
                 input.requestMediaDataWhenReady(on: queue) { [self] in
                     while input.isReadyForMoreMediaData {
-                        guard let sample = output.copyNextSampleBuffer(), input.append(sample) else {
+                        let more = autoreleasepool { output.copyNextSampleBuffer().map { input.append($0) } ?? false }
+                        guard more else {
                             input.markAsFinished()
                             done.resume()
                             return
@@ -122,8 +125,30 @@ public enum RecordingExporter {
         try await gif(AVURLAsset(url: source), to: destination, options: options, range: range)
     }
 
+    /// What the GIF of `asset` will weigh, from a sample of it really written and scaled up. The sample is short runs of neighbouring
+    /// frames spread along the clip: neighbours, because a GIF mostly stores what changed since the frame before; spread, because its
+    /// colours are chosen from all the frames together. A clip with no more frames than the sample is written whole, so it is exact.
+    public static func gifBytes(_ asset: AVAsset, options: GIFOptions, videoComposition: AVVideoComposition? = nil) async throws -> Int64 {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("gif-sample-\(UUID().uuidString).gif")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let rate = max(1, min(options.frameRate, 50))
+        let count = max(1, Int((try await asset.load(.duration).seconds * Double(rate)).rounded(.down)))
+        let runs = 6, length = 10                                       // sixty frames: all that is held in memory
+        let sample = count <= runs * length ? Array(0..<count)
+            : (0..<runs).flatMap { run in let start = (count - length) * run / (runs - 1); return Array(start..<start + length) }
+        try await writeGIF(asset, to: file, options: options, range: nil, videoComposition: videoComposition, only: sample)
+        let bytes = FileSizeText.size(of: file)
+        guard bytes > 0 else { throw RecordingError.export("The size could not be worked out.") }
+        return Int64(Double(bytes) * Double(count) / Double(sample.count))
+    }
+
     /// The same, from any asset, such as an edited composition.
     public static func gif(_ asset: AVAsset, to destination: URL, options: GIFOptions, range: CMTimeRange? = nil, videoComposition: AVVideoComposition? = nil) async throws {
+        try await writeGIF(asset, to: destination, options: options, range: range, videoComposition: videoComposition, only: nil)
+    }
+
+    /// Writes every frame, or only those numbered in `only`.
+    private static func writeGIF(_ asset: AVAsset, to destination: URL, options: GIFOptions, range: CMTimeRange?, videoComposition: AVVideoComposition?, only: [Int]?) async throws {
         let length = try await asset.load(.duration)
         let span = range ?? CMTimeRange(start: .zero, duration: length)
         guard span.duration.seconds <= GIFOptions.maximumDuration else {
@@ -138,24 +163,41 @@ public enum RecordingExporter {
         generator.requestedTimeToleranceAfter = .zero
         generator.maximumSize = CGSize(width: options.maximumWidth, height: 100_000)
 
+        let frames = only?.filter { $0 < count } ?? Array(0..<count)
         try? FileManager.default.removeItem(at: destination)
-        guard let file = CGImageDestinationCreateWithURL(destination as CFURL, UTType.gif.identifier as CFString, count, nil) else {
-            throw RecordingError.export("The GIF could not be created.")
+        var joiner = try GIFJoiner(to: destination)
+        let piece = FileManager.default.temporaryDirectory.appendingPathComponent("gif-piece-\(UUID().uuidString).gif")
+        defer { try? FileManager.default.removeItem(at: piece) }
+        // The first frame shows how big they are, and so how many may be held at once.
+        var perPiece = 8
+        var next = 0
+        while next < frames.count {
+            var held: [(image: CGImage, delay: Double)] = []
+            while next < frames.count, held.count < perPiece {
+                try Task.checkCancellation()
+                let index = frames[next]
+                let time = span.start + CMTime(value: CMTimeValue(index), timescale: CMTimeScale(rate))
+                let image = try await generator.image(at: time).image
+                // GIF times are in hundredths of a second: round the running total, so the length does not drift.
+                let delay = Double(Int((Double(index + 1) * 100 / Double(rate)).rounded()) - Int((Double(index) * 100 / Double(rate)).rounded())) / 100
+                if held.isEmpty, next == 0 { perPiece = max(4, min(48, GIFOptions.pixelsHeld / max(1, image.width * image.height))) }
+                held.append((image, delay))
+                next += 1
+            }
+            try autoreleasepool {
+                guard let file = CGImageDestinationCreateWithURL(piece as CFURL, UTType.gif.identifier as CFString, held.count, nil) else {
+                    throw RecordingError.export("The GIF could not be created.")
+                }
+                CGImageDestinationSetProperties(file, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+                for frame in held {
+                    CGImageDestinationAddImage(file, frame.image, [kCGImagePropertyGIFDictionary:
+                        [kCGImagePropertyGIFDelayTime: frame.delay, kCGImagePropertyGIFUnclampedDelayTime: frame.delay]] as CFDictionary)
+                }
+                guard CGImageDestinationFinalize(file) else { throw RecordingError.export("The GIF could not be written.") }
+                try joiner.append(try Data(contentsOf: piece))
+            }
         }
-        CGImageDestinationSetProperties(file, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
-        // GIF times are in hundredths of a second: round the running total, so the length does not drift.
-        var shown = 0
-        for index in 0..<count {
-            try Task.checkCancellation()
-            let time = span.start + CMTime(value: CMTimeValue(index), timescale: CMTimeScale(rate))
-            let image = try await generator.image(at: time).image
-            let end = Int((Double(index + 1) * 100 / Double(rate)).rounded())
-            let delay = Double(end - shown) / 100
-            shown = end
-            CGImageDestinationAddImage(file, image, [kCGImagePropertyGIFDictionary:
-                [kCGImagePropertyGIFDelayTime: delay, kCGImagePropertyGIFUnclampedDelayTime: delay]] as CFDictionary)
-        }
-        guard CGImageDestinationFinalize(file) else { throw RecordingError.export("The GIF could not be written.") }
+        try joiner.finish()
     }
 }
 

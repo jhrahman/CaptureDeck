@@ -70,7 +70,7 @@ final class ExtractTextTool: OverlayTool {
     var statusText: String {
         switch state {
         case .none: ""
-        case .reading: "Reading the text in the picture…"
+        case .reading: "Reading the text in the picture"
         case .ready: words.isEmpty && codes.isEmpty ? "No text or codes found in this picture"
             : codes.isEmpty ? "Click a line to copy it, or drag a box around the text you want"
             : "Click a line or a code to copy it, or drag a box around what you want"

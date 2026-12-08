@@ -2,41 +2,71 @@ import AppKit
 import DesignSystem
 import StudioEngine
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// The timeline: a ruler, the video as a strip of pictures with its clips, what was cut out, the trim handles, the speed lane and the playhead.
+/// The timeline: a ruler, the video as a strip of pictures with its clips, a lane for each of its sound tracks, a lane for music, and
+/// rows for speed, zooms and labels. Names and mute buttons sit on the left, as in any video editor.
 /// It shows the ORIGINAL video's length, so a cut stays visible (and can be put back) instead of disappearing.
 struct StudioTimelineView: View {
     @ObservedObject var document: StudioDocument
 
-    private let inset: CGFloat = 16
+    /// The column of track names, and the margin on the right.
+    private let lead: CGFloat = 124
+    private let trail: CGFloat = 16
     private let rulerHeight: CGFloat = 24
-    private let laneHeight: CGFloat = 68
-    private let speedHeight: CGFloat = 22
+    private let laneHeight: CGFloat = 56
+    private let soundHeight: CGFloat = 40
+    private let speedHeight: CGFloat = 20
+    private let rowHeight: CGFloat = 16
+    private let gap: CGFloat = 4
+    private let handleReach: CGFloat = 12
 
-    private enum Drag { case none, scrub, trimStart, trimEnd, restore(Double), pan(Double) }
+    private enum Drag {
+        case none, ignored, scrub, trimStart, trimEnd, restore(Double), pan(Double)
+        case volume(track: Int, clip: TimeSpan), fadeIn, fadeOut
+        case musicMove(TimeSpan), musicStart(TimeSpan), musicEnd(TimeSpan)
+    }
+    /// Where the pointer is hovering, in seconds, for the time shown above it.
+    @State private var hover: Double?
     @State private var drag = Drag.none
-    @State private var dragStart = CGPoint.zero
     @State private var trimPreview: TimeSpan?
+    @State private var volumePreview: Double?
+    @State private var fadePreview: Double?
+    @State private var musicPreview: TimeSpan?
+    @State private var guide: Double?
+    @State private var magnifyBase: Double?
 
     private var duration: Double { max(0.001, document.timeline.sourceDuration) }
     /// What is in view: all of the video, or the part the user zoomed to.
     private var view: TimeSpan { let v = document.visibleSpan; return v.duration > 0 ? v : TimeSpan(0, duration) }
+    private func laneWidth(_ width: CGFloat) -> CGFloat { max(1, width - lead - trail) }
     private func x(_ time: Double, _ width: CGFloat) -> CGFloat {
         let v = view
-        return inset + CGFloat((min(max(time, 0), duration) - v.start) / v.duration) * (width - 2 * inset)
+        return lead + CGFloat((min(max(time, 0), duration) - v.start) / v.duration) * laneWidth(width)
     }
     private func time(_ x: CGFloat, _ width: CGFloat) -> Double {
         let v = view
-        return min(max(v.start + Double((x - inset) / max(1, width - 2 * inset)) * v.duration, 0), duration)
+        return min(max(v.start + Double((x - lead) / laneWidth(width)) * v.duration, 0), duration)
     }
+    /// Where a moment of the edited video sits on the timeline.
+    private func x(edited: Double, _ width: CGFloat) -> CGFloat { x(document.mapping.sourceTime(forEdited: edited), width) }
 
-    // The rows under the video: speed changes and held pictures, then zooms, then labels and captions (only the rows that have something).
-    private let rowHeight: CGFloat = 16
+    // MARK: Rows
+
+    private var hasSpeeds: Bool { !shownSpeeds.isEmpty || !document.timeline.freezes.isEmpty }
     private var hasZooms: Bool { !document.zoomTrack.isEmpty }
     private var hasLabels: Bool { !document.annotations.isEmpty || (document.showsCaptions && !document.captions.isEmpty) }
-    private var extraRows: Int { (hasZooms ? 1 : 0) + (hasLabels ? 1 : 0) }
-    @State private var guide: Double?
-    @State private var magnifyBase: Double?
+    // A speed on a part that is now cut out says nothing about the result, so it is not shown (putting the cut back shows it again).
+    private var shownSpeeds: [SpeedSegment] {
+        document.timeline.speeds.filter { segment in document.timeline.keptSpans.contains { $0.overlap(segment.span) != nil } }
+    }
+
+    private var speedTop: CGFloat { rulerHeight + laneHeight + gap }
+    private var soundTop: CGFloat { speedTop + (hasSpeeds ? speedHeight + gap : 0) }
+    private func soundTop(_ track: Int) -> CGFloat { soundTop + CGFloat(track) * (soundHeight + gap) }
+    private var musicTop: CGFloat { soundTop(document.soundTrackCount) }
+    private var extrasTop: CGFloat { musicTop + soundHeight + gap }
+    private var height: CGFloat { extrasTop + CGFloat((hasZooms ? 1 : 0) + (hasLabels ? 1 : 0)) * (rowHeight + 2) + 4 }
 
     var body: some View {
         GeometryReader { proxy in
@@ -45,15 +75,20 @@ struct StudioTimelineView: View {
                 if document.isLoaded {
                     ruler(width)
                     lane(width).offset(y: rulerHeight)
-                    speeds(width).offset(y: rulerHeight + laneHeight + 6)
-                    extras(width).offset(y: rulerHeight + laneHeight + 6 + speedHeight + 4)
+                    if hasSpeeds { speeds(width).offset(y: speedTop) }
+                    ForEach(0..<document.soundTrackCount, id: \.self) { track in soundLane(track, width).offset(y: soundTop(track)) }
+                    musicLane(width).offset(y: musicTop)
+                    extras(width).offset(y: extrasTop)
+                    headers
                     if let guide { snapGuide(guide, width) }
+                    if let hover, case .none = drag { hoverMark(hover, width) }
                     zoomControls(width)
                     playhead(width)
+                    dragBubble(width)
                 } else {
                     RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(Theme.raisedPanel).opacity(0.45))
-                        .frame(width: width - 2 * inset, height: laneHeight).offset(x: inset, y: rulerHeight)
-                    Text(document.phase == .loading ? "Opening…" : "Your video's timeline appears here")
+                        .frame(width: width - 2 * trail, height: laneHeight).offset(x: trail, y: rulerHeight)
+                    Text(document.phase == .loading ? "Opening" : "Your video's timeline appears here")
                         .font(.system(size: 12)).foregroundColor(Color(Theme.textSecondary))
                         .frame(width: width, height: laneHeight).offset(y: rulerHeight)
                 }
@@ -66,13 +101,61 @@ struct StudioTimelineView: View {
                 magnifyBase = base
                 document.zoomTimeline(by: base * Double(value) / document.timelineZoom, around: document.playhead)
             }.onEnded { _ in magnifyBase = nil })
+            .onContinuousHover { phase in hovering(phase, width) }
             .opacity(document.isLoaded ? 1 : 0.45)
             .allowsHitTesting(document.isLoaded)
         }
-        .frame(height: rulerHeight + laneHeight + 6 + speedHeight + 12 + CGFloat(extraRows) * (rowHeight + 2))
-        .accessibilityElement(children: .ignore)
+        .frame(height: height)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Timeline")
         .accessibilityValue("Playhead at \(Timecode.text(document.playhead)) of \(Timecode.text(document.timeline.sourceDuration))")
+    }
+
+    // MARK: Track names
+
+    private var headers: some View {
+        ZStack(alignment: .topLeading) {
+            header("Video", symbol: "film", height: laneHeight).offset(y: rulerHeight)
+            if hasSpeeds { header("Speed", symbol: "gauge.with.needle", height: speedHeight).offset(y: speedTop) }
+            ForEach(0..<document.soundTrackCount, id: \.self) { track in
+                let mix = document.audio.mix(ofTrack: track)
+                header(document.trackName(track), symbol: nil, height: soundHeight,
+                       muted: mix.muted, toggle: { document.setTrackMuted(!mix.muted, track: track) })
+                    .offset(y: soundTop(track))
+            }
+            if document.audio.musicPath != nil {
+                header("Music", symbol: nil, height: soundHeight, muted: document.audio.musicMuted,
+                       toggle: { document.setMusicMuted(!document.audio.musicMuted) })
+                    .offset(y: musicTop)
+            } else {
+                header("Music", symbol: "music.note", height: soundHeight).offset(y: musicTop)
+            }
+            if hasZooms { header("Zoom", symbol: "plus.magnifyingglass", height: rowHeight).offset(y: extrasTop) }
+            if hasLabels { header("Text", symbol: "text.bubble", height: rowHeight).offset(y: extrasTop + (hasZooms ? rowHeight + 2 : 0)) }
+        }
+    }
+
+    private func header(_ title: String, symbol: String?, height: CGFloat, muted: Bool = false, toggle: (() -> Void)? = nil) -> some View {
+        HStack(spacing: 6) {
+            if let toggle {
+                Button(action: toggle) {
+                    Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 11))
+                        .foregroundStyle(muted ? Color.orange : Color(Theme.textPrimary))
+                        .frame(width: 24, height: 22)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.1)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(muted ? "Unmute \(title.lowercased())" : "Mute \(title.lowercased())")
+                .accessibilityLabel(muted ? "Unmute \(title)" : "Mute \(title)")
+            } else if let symbol {
+                Image(systemName: symbol).font(.system(size: 10)).frame(width: 24)
+            }
+            Text(title).font(.system(size: height < 20 ? 9 : 11, weight: .medium)).lineLimit(1)
+        }
+        .foregroundStyle(Color(Theme.textSecondary))
+        .padding(.leading, 10)
+        .frame(width: lead - 8, height: height, alignment: .leading)
     }
 
     // MARK: Ruler
@@ -80,7 +163,7 @@ struct StudioTimelineView: View {
     private func ruler(_ width: CGFloat) -> some View {
         Canvas { context, size in
             let steps: [Double] = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800]
-            let perSecond = Double(width - 2 * inset) / view.duration
+            let perSecond = Double(laneWidth(width)) / view.duration
             let step = steps.first { $0 * perSecond >= 72 } ?? 3600
             var t = (view.start / step).rounded(.down) * step
             while t <= min(duration, view.end) + 0.0001 {
@@ -90,7 +173,7 @@ struct StudioTimelineView: View {
                 var tick = Path()
                 tick.move(to: CGPoint(x: px, y: size.height - 8)); tick.addLine(to: CGPoint(x: px, y: size.height))
                 context.stroke(tick, with: .color(Color(Theme.textSecondary).opacity(0.7)), lineWidth: 1)
-                if px > size.width - inset - 120 { continue }                       // the zoom buttons live in this corner
+                if px > size.width - trail - 120 { continue }                       // the zoom buttons live in this corner
                 context.draw(Text(step < 1 ? Timecode.tenths(t) : Timecode.text(t)).font(.system(size: 10, design: .monospaced)).foregroundColor(Color(Theme.textSecondary)),
                              at: CGPoint(x: px + 3, y: size.height - 15), anchor: .leading)
             }
@@ -108,84 +191,100 @@ struct StudioTimelineView: View {
 
     // MARK: The video lane
 
-    private func lane(_ width: CGFloat) -> some View {
-        let laneWidth = width - 2 * inset
-        let trim = trimPreview ?? document.timeline.trim
-        return ZStack(alignment: .topLeading) {
-            // Pictures from the video, left to right.
-            ZStack(alignment: .topLeading) {
-                ForEach(Array(document.thumbnails.enumerated()), id: \.offset) { index, image in
-                    let start = duration * Double(index) / 36, end = duration * Double(index + 1) / 36
-                    if end >= view.start, start <= view.end {                       // only the pictures in view
-                        Image(nsImage: image).resizable().scaledToFill()
-                            .frame(width: max(1, x(end, width) - x(start, width)), height: laneHeight).clipped()
-                            .offset(x: x(start, width) - inset)
-                    }
-                }
-                waveformBars(laneWidth)
+    /// The parts of a lane that were cut out: hatched, with a way back.
+    private func cutCovers(_ width: CGFloat, height: CGFloat, symbol: Bool) -> some View {
+        ForEach(document.timeline.cuts, id: \.self) { cut in
+            let w = max(2, x(cut.end, width) - x(cut.start, width))
+            Canvas { context, size in
+                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black.opacity(0.72)))
+                var lines = Path()
+                var offset: CGFloat = -size.height
+                while offset < size.width { lines.move(to: CGPoint(x: offset, y: size.height)); lines.addLine(to: CGPoint(x: offset + size.height, y: 0)); offset += 9 }
+                context.stroke(lines, with: .color(.white.opacity(0.18)), lineWidth: 1)
             }
-            .frame(width: laneWidth, height: laneHeight, alignment: .topLeading)
-            .background(Color(Theme.raisedPanel))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .offset(x: inset)
-
-            // Clips: an outline each, the picked one highlighted.
-            ForEach(document.timeline.clips, id: \.self) { clip in
-                let selected = document.selectedClip == clip
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(selected ? Color(Theme.accent) : Color.white.opacity(0.35), lineWidth: selected ? 2.5 : 1)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? Color(Theme.accent).opacity(0.14) : .clear))
-                    .frame(width: max(2, x(clip.end, width) - x(clip.start, width)), height: laneHeight)
-                    .offset(x: x(clip.start, width))
-            }
-
-            // Cut out: hatched, with a way back.
-            ForEach(document.timeline.cuts, id: \.self) { cut in
-                let w = max(2, x(cut.end, width) - x(cut.start, width))
-                Canvas { context, size in
-                    context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black.opacity(0.72)))
-                    var lines = Path()
-                    var offset: CGFloat = -size.height
-                    while offset < size.width { lines.move(to: CGPoint(x: offset, y: size.height)); lines.addLine(to: CGPoint(x: offset + size.height, y: 0)); offset += 9 }
-                    context.stroke(lines, with: .color(.white.opacity(0.18)), lineWidth: 1)
-                }
-                .frame(width: w, height: laneHeight)
-                .overlay { if w > 30 { Image(systemName: "arrow.uturn.backward.circle.fill").foregroundStyle(.white.opacity(0.85)).font(.system(size: 15)) } }
-                .offset(x: x(cut.start, width))
-                .help("Cut out. Click to put it back.")
-            }
-
-            // Outside the trim.
-            Color.black.opacity(0.62).frame(width: max(0, x(trim.start, width) - inset), height: laneHeight).offset(x: inset)
-            Color.black.opacity(0.62).frame(width: max(0, x(duration, width) - x(trim.end, width)), height: laneHeight).offset(x: x(trim.end, width))
-            trimHandle.offset(x: x(trim.start, width) - 4)
-            trimHandle.offset(x: x(trim.end, width) - 4)
+            .frame(width: w, height: height)
+            .overlay { if symbol, w > 30 { Image(systemName: "arrow.uturn.backward.circle.fill").foregroundStyle(.white.opacity(0.85)).font(.system(size: 15)) } }
+            .offset(x: x(cut.start, width))
+            .help("Cut out. Click to put it back.")
         }
-        .frame(width: width, height: laneHeight, alignment: .topLeading)
-        .mask(alignment: .topLeading) { Rectangle().frame(width: laneWidth + 8, height: laneHeight + 4).offset(x: inset - 4, y: -2) }
     }
 
-    /// The loudness along the video, drawn along the bottom of the lane.
-    private func waveformBars(_ laneWidth: CGFloat) -> some View {
-        Canvas { context, size in
-            let bars = document.waveform
-            guard !bars.isEmpty else { return }
-            let v = view
-            let first = max(0, Int((v.start / duration) * Double(bars.count)) - 1), last = min(bars.count - 1, Int((v.end / duration) * Double(bars.count)) + 1)
-            guard first <= last else { return }
-            let perBar = max(1, size.width * CGFloat(duration / Double(bars.count) / v.duration))
-            var path = Path()
-            for index in first...last {
-                let t = duration * (Double(index) + 0.5) / Double(bars.count)
-                let px = CGFloat((t - v.start) / v.duration) * size.width
-                let h = max(1, CGFloat(bars[index]) * size.height * 0.42)
-                path.addRect(CGRect(x: px - perBar / 2, y: size.height - h - 2, width: max(1, perBar - 0.5), height: h))
+    /// What is outside the trim, dimmed.
+    private func trimCovers(_ width: CGFloat, height: CGFloat) -> some View {
+        let trim = trimPreview ?? document.timeline.trim
+        return ZStack(alignment: .topLeading) {
+            Color.black.opacity(0.62).frame(width: max(0, x(trim.start, width) - lead), height: height).offset(x: lead)
+            Color.black.opacity(0.62).frame(width: max(0, x(duration, width) - x(trim.end, width)), height: height).offset(x: x(trim.end, width))
+        }
+    }
+
+    private func masked<Content: View>(_ width: CGFloat, height: CGFloat, @ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .frame(width: width, height: height, alignment: .topLeading)
+            .mask(alignment: .topLeading) { Rectangle().frame(width: laneWidth(width) + 8, height: height + 4).offset(x: lead - 4, y: -2) }
+    }
+
+    private func lane(_ width: CGFloat) -> some View {
+        let trim = trimPreview ?? document.timeline.trim
+        return masked(width, height: laneHeight) {
+            ZStack(alignment: .topLeading) {
+                // Pictures from the video, left to right.
+                filmstrip(laneWidth(width))
+                    .frame(width: laneWidth(width), height: laneHeight, alignment: .topLeading)
+                    .background(Color(Theme.raisedPanel))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .offset(x: lead)
+
+                // Clips: an outline each, the picked one highlighted.
+                ForEach(Array(document.timeline.clips.enumerated()), id: \.element) { index, clip in
+                    // With only one clip there is nothing to tell apart, so picking it is not painted over the pictures.
+                    let selected = document.selectedClip == clip && document.timeline.clips.count > 1
+                    // Not picked, but under the playhead: this is what Delete and Speed will act on, so it is marked too.
+                    let active = !selected && document.activeClip == clip && document.timeline.clips.count > 1
+                    let w = max(2, x(clip.end, width) - x(clip.start, width))
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(selected || active ? Color(Theme.accent) : Color.white.opacity(0.6),
+                                      style: StrokeStyle(lineWidth: selected ? 3 : (active ? 2 : 1), dash: active ? [6, 4] : []))
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? Color(Theme.accent).opacity(0.28) : .clear))
+                        .overlay(alignment: .topLeading) {
+                            if document.timeline.clips.count > 1, w > 34 {
+                                let speed = document.timeline.speed(at: (clip.start + clip.end) / 2)
+                                Text("\(index + 1)" + (abs(speed - 1) > 0.001 ? "  \(speedText(speed))" : ""))
+                                    .font(.system(size: 10, weight: .bold)).foregroundStyle(.white).padding(.horizontal, 5).padding(.vertical, 2)
+                                    .background(Capsule().fill(selected ? Color(Theme.accent) : Color.black.opacity(0.65)))
+                                    .padding(4)
+                            }
+                        }
+                        .frame(width: w, height: laneHeight)
+                        .offset(x: x(clip.start, width))
+                }
+
+                cutCovers(width, height: laneHeight, symbol: true)
+                trimCovers(width, height: laneHeight)
+                trimHandle.offset(x: x(trim.start, width) - 4)
+                trimHandle.offset(x: x(trim.end, width) - 4)
             }
-            context.fill(path, with: .color(.white.opacity(0.6)))
-            context.fill(path, with: .color(.black.opacity(0.0)))
+        }
+    }
+
+    /// Pictures from the video, each at its own shape, showing the nearest one taken to that moment.
+    private func filmstrip(_ laneWidth: CGFloat) -> some View {
+        let images = document.thumbnails
+        let shape = document.videoSize.height > 0 ? document.videoSize.width / document.videoSize.height : 16.0 / 9
+        let tile = max(24, laneHeight * shape)
+        return Canvas { context, size in
+            guard !images.isEmpty else { return }
+            let v = view
+            var left: CGFloat = 0
+            while left < size.width {
+                defer { left += tile }
+                let moment = v.start + Double(min(left + tile / 2, size.width) / size.width) * v.duration
+                let index = min(images.count - 1, max(0, Int(moment / duration * 36)))
+                context.draw(Image(nsImage: images[index]), in: CGRect(x: left, y: 0, width: tile, height: size.height))
+                context.fill(Path(CGRect(x: left + tile - 1, y: 0, width: 1, height: size.height)), with: .color(.black.opacity(0.35)))
+            }
         }
         .frame(width: laneWidth, height: laneHeight)
-        .allowsHitTesting(false)
     }
 
     private var trimHandle: some View {
@@ -195,30 +294,220 @@ struct StudioTimelineView: View {
             .help("Drag to trim")
     }
 
+    // MARK: Sound lanes
+
+    private let soundTint = Color(red: 0.25, green: 0.7, blue: 0.62)
+    private let musicTint = Color(red: 0.6, green: 0.48, blue: 0.9)
+
+    /// The volume line: silence at the bottom, as recorded in the middle, twice as loud at the top.
+    private func lineY(_ volume: Double) -> CGFloat { 4 + CGFloat(1 - volume / StudioAudio.maximumVolume) * (soundHeight - 8) }
+    private func volume(atLine y: CGFloat) -> Double {
+        let value = Double(1 - (y - 4) / (soundHeight - 8)) * StudioAudio.maximumVolume
+        if abs(value - 1) < 0.1 { return 1 }                                   // easy to put back
+        if value < 0.08 { return 0 }
+        return (StudioAudio.clamp(value) * 20).rounded() / 20
+    }
+
+    private var shownFadeIn: Double { if case .fadeIn = drag, let fadePreview { fadePreview } else { document.audio.fadeIn } }
+    private var shownFadeOut: Double { if case .fadeOut = drag, let fadePreview { fadePreview } else { document.audio.fadeOut } }
+
+    /// How loud a moment of the original is heard on one track, for drawing: its volume, its clip's volume and the fades.
+    private func gain(track: Int, at source: Double) -> Double {
+        let audio = document.audio, mix = audio.mix(ofTrack: track)
+        if mix.muted { return 0 }
+        var section = audio.sectionVolume(track: track, at: source)
+        if case .volume(let dragged, let clip) = drag, dragged == track, clip.contains(source), let volumePreview { section = volumePreview }
+        var value = audio.originalVolume * mix.volume * section
+        let edited = document.mapping.editedTime(forSource: source), length = document.editedDuration
+        let up = min(shownFadeIn, length / 2), down = min(shownFadeOut, length / 2)
+        if up > 0, edited < up { value *= edited / up }
+        if down > 0, edited > length - down { value *= max(0, (length - edited) / down) }
+        return value
+    }
+
+    private func soundLane(_ track: Int, _ width: CGFloat) -> some View {
+        let bars = document.trackWaveforms.indices.contains(track) ? document.trackWaveforms[track] : []
+        let muted = document.audio.mix(ofTrack: track).muted
+        return masked(width, height: soundHeight) {
+            ZStack(alignment: .topLeading) {
+                Canvas { context, size in
+                    let v = view
+                    context.fill(Path(roundedRect: CGRect(x: lead, y: 0, width: laneWidth(width), height: size.height), cornerRadius: 6),
+                                 with: .color((muted ? Color.gray : soundTint).opacity(0.16)))
+                    guard !bars.isEmpty else { return }
+                    let first = max(0, Int(v.start / duration * Double(bars.count)) - 1), last = min(bars.count - 1, Int(v.end / duration * Double(bars.count)) + 1)
+                    guard first <= last else { return }
+                    let perBar = max(1, laneWidth(width) * CGFloat(duration / Double(bars.count) / v.duration))
+                    var path = Path()
+                    for index in first...last {
+                        let t = duration * (Double(index) + 0.5) / Double(bars.count)
+                        // The bars follow the loudness that will be heard; a muted track keeps its shape, in grey.
+                        let heard = muted ? 1 : gain(track: track, at: t)
+                        let h = max(1, CGFloat(bars[index]) * CGFloat(min(heard, 1.5)) * (size.height - 6) * 0.66)
+                        path.addRect(CGRect(x: x(t, width) - perBar / 2, y: (size.height - h) / 2, width: max(1, perBar - 0.5), height: h))
+                    }
+                    context.fill(path, with: .color((muted ? Color.gray : soundTint).opacity(muted ? 0.45 : 0.9)))
+                }
+                .frame(width: width, height: soundHeight)
+
+                if bars.isEmpty {
+                    Text(document.readTracks.contains(track) ? "Silent" : "Reading the sound").font(.system(size: 10)).foregroundStyle(Color(Theme.textSecondary))
+                        .frame(height: soundHeight).offset(x: lead + 8)
+                }
+
+                // Each clip with its volume line, which can be dragged up and down.
+                ForEach(document.timeline.clips, id: \.self) { clip in
+                    let picked = document.selectedClip == clip && (document.selectedTrack == nil || document.selectedTrack == track)
+                    var volume = document.clipVolume(track: track, clip: clip)
+                    if case .volume(let dragged, let moving) = drag, dragged == track, moving == clip, let volumePreview { volume = volumePreview }
+                    let w = max(2, x(clip.end, width) - x(clip.start, width))
+                    return ZStack(alignment: .topLeading) {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(picked && (document.selectedTrack == track || document.timeline.clips.count > 1) ? Color(Theme.accent) : Color.primary.opacity(0.18),
+                                          lineWidth: picked && (document.selectedTrack == track || document.timeline.clips.count > 1) ? 2 : 1)
+                        if !muted {
+                            Rectangle().fill(volume == 1 ? Color.primary.opacity(0.4) : Color.orange)
+                                .frame(width: w, height: volume == 1 ? 1 : 2).offset(y: lineY(volume))
+                            if volume != 1, w > 46 {
+                                Text("\(Int((volume * 100).rounded()))%").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 4).background(Capsule().fill(.black.opacity(0.7))).offset(x: 4, y: 2)
+                            }
+                        }
+                    }
+                    .frame(width: w, height: soundHeight, alignment: .topLeading)
+                    .offset(x: x(clip.start, width))
+                }
+
+                cutCovers(width, height: soundHeight, symbol: false)
+                trimCovers(width, height: soundHeight)
+                if !muted { fadeMarks(width) }
+            }
+        }
+        .help("Drag the line to change a clip's volume, and the dots to fade in or out. Click to pick the clip.")
+    }
+
+    private func fadeInX(_ width: CGFloat) -> CGFloat { x(edited: min(shownFadeIn, document.editedDuration / 2), width) }
+    private func fadeOutX(_ width: CGFloat) -> CGFloat { x(edited: document.editedDuration - min(shownFadeOut, document.editedDuration / 2), width) }
+
+    /// The two fades: a sloping line from each end, with a dot to drag.
+    private func fadeMarks(_ width: CGFloat) -> some View {
+        let start = x(edited: 0, width), end = x(edited: document.editedDuration, width)
+        let up = fadeInX(width), down = fadeOutX(width)
+        return ZStack(alignment: .topLeading) {
+            Path { path in
+                if shownFadeIn > 0 { path.move(to: CGPoint(x: start, y: soundHeight - 2)); path.addLine(to: CGPoint(x: up, y: 3)) }
+                if shownFadeOut > 0 { path.move(to: CGPoint(x: down, y: 3)); path.addLine(to: CGPoint(x: end, y: soundHeight - 2)) }
+            }
+            .stroke(Color.primary.opacity(0.85), lineWidth: 1.5)
+            Circle().fill(Color.white).overlay(Circle().strokeBorder(.black.opacity(0.6))).frame(width: 9, height: 9).offset(x: up - 4.5, y: 0)
+            Circle().fill(Color.white).overlay(Circle().strokeBorder(.black.opacity(0.6))).frame(width: 9, height: 9).offset(x: down - 4.5, y: 0)
+        }
+        .allowsHitTesting(false)
+    }
+
+    // MARK: Music lane
+
+    /// Where the music is drawn, in seconds of the edited video: as dragged, or as it is.
+    private var shownMusic: TimeSpan? { musicPreview ?? document.musicSpan }
+
+    private func musicLane(_ width: CGFloat) -> some View {
+        masked(width, height: soundHeight) {
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(Theme.raisedPanel).opacity(0.4))
+                    .frame(width: laneWidth(width), height: soundHeight).offset(x: lead)
+                if document.audio.musicPath == nil {
+                    Button { StudioMusic.choose(for: document) } label: {
+                        Label("Add music or voice-over", systemImage: "plus").font(.system(size: 11, weight: .medium))
+                            .frame(width: laneWidth(width), height: soundHeight).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Color(Theme.textSecondary)).offset(x: lead)
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                        .frame(width: laneWidth(width), height: soundHeight).offset(x: lead).allowsHitTesting(false), alignment: .topLeading)
+                } else if let problem = document.musicProblem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(.orange).lineLimit(1)
+                        .frame(height: soundHeight).offset(x: lead + 8)
+                } else if let span = shownMusic {
+                    musicBlock(span, width)
+                } else {
+                    Text("Reading the music").font(.system(size: 10)).foregroundStyle(Color(Theme.textSecondary)).frame(height: soundHeight).offset(x: lead + 8)
+                }
+                cutCovers(width, height: soundHeight, symbol: false).opacity(0.8).allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func musicBlock(_ span: TimeSpan, _ width: CGFloat) -> some View {
+        let left = x(edited: span.start, width), right = x(edited: span.end, width)
+        let muted = document.audio.musicMuted
+        let tint = muted ? Color.gray : musicTint
+        let audio = document.audio, bars = document.musicWaveform, file = document.musicFileDuration
+        // While the beginning is dragged, the file is skipped into by the same amount, as it will be when let go.
+        var offset = audio.musicOffset
+        if case .musicStart(let original) = drag { offset += span.start - original.start }
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint.opacity(0.22))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(tint, lineWidth: 1.5))
+                .frame(width: max(4, right - left), height: soundHeight).offset(x: left)
+            Canvas { context, size in
+                guard !bars.isEmpty, file > 0 else { return }
+                var path = Path()
+                var px = max(left, lead)
+                while px < min(right, lead + laneWidth(width)) {
+                    let source = time(px, width)
+                    guard document.mapping.isKept(source: source) else { px += 2.5; continue }          // nothing plays in a part that was cut out
+                    let edited = document.mapping.editedTime(forSource: source)
+                    var position = offset + (edited - span.start)
+                    if audio.musicLoops, position >= file { position = (position - file).truncatingRemainder(dividingBy: file) }
+                    if position >= 0, position < file {
+                        let level = bars[min(bars.count - 1, Int(position / file * Double(bars.count)))]
+                        var heard = muted ? 1 : audio.musicVolume
+                        let into = edited - span.start, left = span.end - edited
+                        if !muted, audio.musicFadeIn > 0 { heard *= min(1, max(0, into / min(audio.musicFadeIn, span.duration / 2))) }
+                        if !muted, audio.musicFadeOut > 0 { heard *= min(1, max(0, left / min(audio.musicFadeOut, span.duration / 2))) }
+                        let h = max(1, CGFloat(level) * CGFloat(min(heard, 1.5)) * (size.height - 6) * 0.66)
+                        path.addRect(CGRect(x: px, y: (size.height - h) / 2, width: 1.5, height: h))
+                    }
+                    px += 2.5
+                }
+                context.fill(path, with: .color(tint.opacity(0.95)))
+            }
+            .frame(width: width, height: soundHeight)
+            Text(audio.musicURL?.deletingPathExtension().lastPathComponent ?? "Music").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                .lineLimit(1).truncationMode(.middle).padding(.horizontal, 5).background(Capsule().fill(.black.opacity(0.65)))
+                .frame(maxWidth: max(0, right - left - 16), alignment: .leading).offset(x: left + 8, y: 2)
+                .opacity(right - left > 50 ? 1 : 0)
+            // Handles to trim it.
+            Capsule().fill(Color.primary.opacity(0.9)).frame(width: 4, height: soundHeight - 14).offset(x: left + 2, y: 7)
+            Capsule().fill(Color.primary.opacity(0.9)).frame(width: 4, height: soundHeight - 14).offset(x: right - 6, y: 7)
+        }
+        .help("Drag to move the music, or drag its ends to trim it")
+    }
+
     // MARK: Speed lane
 
     private func speeds(_ width: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(Theme.raisedPanel).opacity(0.5))
-                .frame(width: width - 2 * inset, height: speedHeight).offset(x: inset)
-            ForEach(document.timeline.speeds) { segment in
-                let w = max(14, x(segment.span.end, width) - x(segment.span.start, width))
-                Text(speedText(segment.factor)).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                    .frame(width: w, height: speedHeight - 4)
-                    .background(Capsule().fill(segment.factor > 1 ? Color(red: 0.2, green: 0.62, blue: 0.4) : Color(red: 0.25, green: 0.5, blue: 0.85)))
-                    .offset(x: x(segment.span.start, width), y: 2)
-            }
-            ForEach(document.timeline.freezes) { freeze in
-                Label(String(format: "%g s", freeze.duration), systemImage: "snowflake").labelStyle(.titleAndIcon)
-                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                    .frame(width: 46, height: speedHeight - 4)
-                    .background(Capsule().fill(Color(red: 0.2, green: 0.55, blue: 0.7)))
-                    .offset(x: min(x(freeze.at, width), width - inset - 46), y: 2)
-                    .opacity(freeze.at >= view.start && freeze.at <= view.end ? 1 : 0)
-                    .help("A held picture. Press F on it, or Unfreeze, to remove it.")
+        masked(width, height: speedHeight) {
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(Theme.raisedPanel).opacity(0.5))
+                    .frame(width: laneWidth(width), height: speedHeight).offset(x: lead)
+                ForEach(shownSpeeds) { segment in
+                    let w = max(14, x(segment.span.end, width) - x(segment.span.start, width))
+                    Text(speedText(segment.factor)).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                        .frame(width: w, height: speedHeight - 4)
+                        .background(Capsule().fill(segment.factor > 1 ? Color(red: 0.2, green: 0.62, blue: 0.4) : Color(red: 0.25, green: 0.5, blue: 0.85)))
+                        .offset(x: x(segment.span.start, width), y: 2)
+                }
+                ForEach(document.timeline.freezes) { freeze in
+                    Label(String(format: "%g s", freeze.duration), systemImage: "snowflake").labelStyle(.titleAndIcon)
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                        .frame(width: 46, height: speedHeight - 4)
+                        .background(Capsule().fill(Color(red: 0.2, green: 0.55, blue: 0.7)))
+                        .offset(x: min(x(freeze.at, width), width - trail - 46), y: 2)
+                        .opacity(freeze.at >= view.start && freeze.at <= view.end ? 1 : 0)
+                        .help("A held picture. Press F on it, or Unfreeze, to remove it.")
+                }
             }
         }
-        .frame(width: width, height: speedHeight, alignment: .topLeading)
     }
 
     // MARK: Zooms, labels and captions
@@ -241,10 +530,10 @@ struct StudioTimelineView: View {
     private func chips(_ width: CGFloat, tint: Color, symbol: String, spans: [(TimeSpan, String)]) -> some View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(Theme.raisedPanel).opacity(0.35))
-                .frame(width: width - 2 * inset, height: rowHeight).offset(x: inset)
+                .frame(width: laneWidth(width), height: rowHeight).offset(x: lead)
             ForEach(Array(spans.enumerated()), id: \.offset) { _, item in
                 if item.0.end >= view.start, item.0.start <= view.end {
-                    let left = max(x(item.0.start, width), inset), right = min(x(item.0.end, width), width - inset)
+                    let left = max(x(item.0.start, width), lead), right = min(x(item.0.end, width), width - trail)
                     Text(item.1).font(.system(size: 9, weight: .medium)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 4)
                         .frame(width: max(6, right - left), height: rowHeight - 2, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(tint.opacity(0.85)))
@@ -256,7 +545,7 @@ struct StudioTimelineView: View {
     }
 
     private func snapGuide(_ time: Double, _ width: CGFloat) -> some View {
-        Rectangle().fill(Color.white.opacity(0.85)).frame(width: 1, height: rulerHeight + laneHeight + 6).offset(x: x(time, width), y: 4)
+        Rectangle().fill(Color.primary.opacity(0.85)).frame(width: 1, height: height - 8).offset(x: x(time, width), y: 4)
             .allowsHitTesting(false)
     }
 
@@ -273,7 +562,7 @@ struct StudioTimelineView: View {
                 .disabled(document.timelineZoom >= StudioDocument.maximumTimelineZoom).help("Zoom the timeline in")
         }
         .buttonStyle(.plain).foregroundStyle(Color(Theme.textSecondary)).font(.system(size: 12))
-        .frame(width: width - 2 * inset - 4, height: rulerHeight - 4, alignment: .trailing).offset(x: inset, y: 0)
+        .frame(width: laneWidth(width) - 4, height: rulerHeight - 4, alignment: .trailing).offset(x: lead, y: 0)
     }
 
     /// `time` pulled onto a nearby edge (a cut, a split, the ends, a held picture, the playhead) when it is within a few pixels.
@@ -283,7 +572,7 @@ struct StudioTimelineView: View {
             + t.speeds.flatMap { [$0.span.start, $0.span.end] } + t.freezes.map(\.at)
             + document.zoomTrack.segments.flatMap { [$0.span.start, $0.span.end] }
         if includingPlayhead { edges.append(document.playhead) }
-        let reach = Double(7) * view.duration / Double(max(1, width - 2 * inset))
+        let reach = Double(7) * view.duration / Double(laneWidth(width))
         guard let near = edges.filter({ $0 != excluding }).min(by: { abs($0 - time) < abs($1 - time) }), abs(near - time) <= reach else { return (time, nil) }
         return (near, near)
     }
@@ -292,12 +581,111 @@ struct StudioTimelineView: View {
         factor == factor.rounded() ? "\(Int(factor))×" : String(format: "%g×", factor)
     }
 
+    // MARK: Hover and drag feedback
+
+    private func inLane(_ y: CGFloat) -> Bool { y >= rulerHeight && y <= rulerHeight + laneHeight }
+    private func soundTrack(at y: CGFloat) -> Int? { (0..<document.soundTrackCount).first { y >= soundTop($0) && y <= soundTop($0) + soundHeight } }
+    private func inMusic(_ y: CGFloat) -> Bool { y >= musicTop && y <= musicTop + soundHeight }
+
+    /// What a press at `point` would take hold of.
+    private func target(_ point: CGPoint, _ width: CGFloat) -> Drag {
+        if point.x < lead - 8 { return .ignored }                                           // the names
+        let moment = time(point.x, width)
+        if point.y < rulerHeight { return document.timelineZoom > 1 ? .pan(view.start) : .scrub }
+        if inLane(point.y) {
+            let trim = document.timeline.trim
+            let toStart = abs(point.x - x(trim.start, width)), toEnd = abs(point.x - x(trim.end, width))
+            if min(toStart, toEnd) < handleReach { return toStart <= toEnd ? .trimStart : .trimEnd }
+        }
+        if let track = soundTrack(at: point.y), !document.audio.mix(ofTrack: track).muted {
+            let y = point.y - soundTop(track)
+            if y < 14, abs(point.x - fadeInX(width)) < 9 { return .fadeIn }
+            if y < 14, abs(point.x - fadeOutX(width)) < 9 { return .fadeOut }
+            if let clip = document.timeline.clip(at: moment), abs(y - lineY(document.clipVolume(track: track, clip: clip))) < 6 { return .volume(track: track, clip: clip) }
+        }
+        if inMusic(point.y), document.musicProblem == nil, let span = document.musicSpan {
+            let left = x(edited: span.start, width), right = x(edited: span.end, width)
+            if abs(point.x - left - 3) < 8 { return .musicStart(span) }
+            if abs(point.x - right + 3) < 8 { return .musicEnd(span) }
+            if point.x > left, point.x < right { return .musicMove(span) }
+        }
+        if inLane(point.y) || soundTrack(at: point.y) != nil, let cut = document.timeline.cuts.first(where: { $0.contains(moment) }) {
+            return .restore((cut.start + cut.end) / 2)
+        }
+        return .scrub
+    }
+
+    private func hovering(_ phase: HoverPhase, _ width: CGFloat) {
+        switch phase {
+        case .active(let point):
+            document.pointerOverTimeline = true
+            guard document.isLoaded, case .none = drag else { return }
+            let found = target(point, width)
+            switch found {
+            case .trimStart, .trimEnd, .fadeIn, .fadeOut, .musicStart, .musicEnd: NSCursor.resizeLeftRight.set()
+            case .volume: NSCursor.resizeUpDown.set()
+            case .musicMove: NSCursor.openHand.set()
+            case .restore: NSCursor.pointingHand.set()
+            default: NSCursor.arrow.set()
+            }
+            if case .scrub = found { hover = time(point.x, width) } else { hover = nil }
+        case .ended:
+            document.pointerOverTimeline = false
+            hover = nil
+            NSCursor.arrow.set()
+        }
+    }
+
+    private func bubble(_ text: String, atX position: CGFloat, y: CGFloat, _ width: CGFloat) -> some View {
+        let wide = CGFloat(text.count) * 6.6 + 14
+        return Text(text).font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(.white).lineLimit(1)
+            .frame(width: wide, height: 17)
+            .background(Capsule().fill(.black.opacity(0.88)))
+            .offset(x: min(max(position - wide / 2, lead), width - trail - wide), y: y)
+            .allowsHitTesting(false)
+    }
+
+    private func hoverMark(_ moment: Double, _ width: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(Color.primary.opacity(0.4)).frame(width: 1, height: extrasTop - rulerHeight - gap).offset(x: x(moment, width), y: rulerHeight)
+            bubble(Timecode.precise(moment), atX: x(moment, width), y: 2, width)
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// While something is dragged: what it will be when let go.
+    @ViewBuilder private func dragBubble(_ width: CGFloat) -> some View {
+        switch drag {
+        case .trimStart, .trimEnd:
+            if let preview = trimPreview {
+                let start: Bool = { if case .trimStart = drag { true } else { false } }()
+                let edge = start ? preview.start : preview.end
+                bubble("\(start ? "Start" : "End") \(Timecode.precise(edge))   Length \(Timecode.precise(trimmedLength(preview)))", atX: x(edge, width), y: 2, width)
+            }
+        case .volume(_, let clip):
+            if let volumePreview {
+                bubble(volumePreview == 0 ? "Muted" : "Volume \(Int((volumePreview * 100).rounded()))%", atX: (x(clip.start, width) + x(clip.end, width)) / 2, y: 2, width)
+            }
+        case .fadeIn: if let fadePreview { bubble("Fade in \(String(format: "%.1f", fadePreview)) s", atX: fadeInX(width), y: 2, width) }
+        case .fadeOut: if let fadePreview { bubble("Fade out \(String(format: "%.1f", fadePreview)) s", atX: fadeOutX(width), y: 2, width) }
+        case .musicMove, .musicStart, .musicEnd:
+            if let span = musicPreview { bubble("Music \(Timecode.precise(span.start)) to \(Timecode.precise(span.end))", atX: x(edited: span.start, width) + 80, y: 2, width) }
+        default: EmptyView()
+        }
+    }
+
+    private func trimmedLength(_ preview: TimeSpan) -> Double {
+        var after = document.timeline
+        after.setTrim(preview)
+        return after.editedDuration
+    }
+
     // MARK: Playhead
 
     private func playhead(_ width: CGFloat) -> some View {
         let px = x(document.playhead, width)
         return ZStack(alignment: .top) {
-            Rectangle().fill(Color(Theme.accent)).frame(width: 2, height: rulerHeight + laneHeight + 6 + speedHeight + 4).offset(y: 4)
+            Rectangle().fill(Color(Theme.accent)).frame(width: 2, height: height - 8).offset(y: 4)
             Triangle().fill(Color(Theme.accent)).frame(width: 12, height: 9)
         }
         .frame(width: 12).offset(x: px - 6).allowsHitTesting(false)
@@ -313,28 +701,37 @@ struct StudioTimelineView: View {
 
     // MARK: Touch
 
-    private func inLane(_ y: CGFloat) -> Bool { y >= rulerHeight && y <= rulerHeight + laneHeight }
-
     private func handleChange(_ value: DragGesture.Value, _ width: CGFloat) {
         let point = value.location
-        if value.translation == .zero, case .none = drag {
-            dragStart = value.startLocation
-            let trim = document.timeline.trim
-            if value.startLocation.y < rulerHeight, document.timelineZoom > 1 {
-                drag = .pan(view.start)                                         // drag the ruler to move along a zoomed timeline
-            } else if inLane(value.startLocation.y), abs(value.startLocation.x - x(trim.start, width)) < 9 {
-                drag = .trimStart
-            } else if inLane(value.startLocation.y), abs(value.startLocation.x - x(trim.end, width)) < 9 {
-                drag = .trimEnd
-            } else if inLane(value.startLocation.y), let cut = document.timeline.cuts.first(where: { $0.contains(time(value.startLocation.x, width)) }) {
-                drag = .restore((cut.start + cut.end) / 2)
-            } else {
-                drag = .scrub
+        // Decided from where the press began. A quick drag can arrive already moved, and must not be ignored.
+        if case .none = drag {
+            NSApp.keyWindow?.makeFirstResponder(nil)                     // a text field being typed in lets go, so the keys work again
+            hover = nil
+            let begin = value.startLocation, moment = time(begin.x, width)
+            drag = target(begin, width)
+            // Pressing a sound or music lane shows its controls, as picking something in an editor does.
+            if case .ignored = drag {} else if soundTrack(at: begin.y) != nil || inMusic(begin.y) { document.soundPicks += 1 }
+            switch drag {
+            case .scrub:
                 document.pause()
-                if inLane(value.startLocation.y) { document.selectedClip = document.timeline.clip(at: time(value.startLocation.x, width)) }
-                document.seek(toSource: time(value.startLocation.x, width))
+                if inLane(begin.y) {
+                    document.selectedClip = document.timeline.clip(at: moment); document.selectedTrack = nil
+                } else if let track = soundTrack(at: begin.y) {
+                    document.selectedClip = document.timeline.clip(at: moment); document.selectedTrack = track
+                } else if let picked = document.selectedClip, !picked.contains(moment) {
+                    document.selectedClip = nil; document.selectedTrack = nil
+                }
+                document.seek(toSource: moment)
+            case .volume(let track, let clip):
+                document.selectedClip = clip; document.selectedTrack = track
+            case .trimStart, .trimEnd:
+                document.pause()
+            default: break
             }
         }
+        let moved = abs(value.translation.width) + abs(value.translation.height) > 2
+        // How far along the edited video the pointer has travelled since the press.
+        var travelled: Double { document.mapping.editedTime(forSource: time(point.x, width)) - document.mapping.editedTime(forSource: time(value.startLocation.x, width)) }
         switch drag {
         case .scrub:
             let near = snapped(time(point.x, width), width, includingPlayhead: false)
@@ -343,26 +740,76 @@ struct StudioTimelineView: View {
         case .trimStart:
             let near = snapped(time(point.x, width), width, excluding: document.timeline.trim.start)
             guide = near.guide
-            trimPreview = TimeSpan(min(near.time, (trimPreview ?? document.timeline.trim).end - EditTimeline.minimumPiece), (trimPreview ?? document.timeline.trim).end)
+            let now = trimPreview ?? document.timeline.trim
+            trimPreview = TimeSpan(min(near.time, now.end - EditTimeline.minimumPiece), now.end)
+            document.seek(toSource: trimPreview?.start ?? near.time)             // show the frame the video will start on
         case .trimEnd:
             let near = snapped(time(point.x, width), width, excluding: document.timeline.trim.end)
             guide = near.guide
-            trimPreview = TimeSpan((trimPreview ?? document.timeline.trim).start, max(near.time, (trimPreview ?? document.timeline.trim).start + EditTimeline.minimumPiece))
+            let now = trimPreview ?? document.timeline.trim
+            trimPreview = TimeSpan(now.start, max(near.time, now.start + EditTimeline.minimumPiece))
+            document.seek(toSource: trimPreview?.end ?? near.time)
         case .pan(let origin):
-            document.panTimeline(to: origin - Double(value.translation.width) / Double(max(1, width - 2 * inset)) * view.duration)
-        case .restore, .none: break
+            document.panTimeline(to: origin - Double(value.translation.width) / Double(laneWidth(width)) * view.duration)
+        case .volume(let track, _):
+            if moved { volumePreview = volume(atLine: point.y - soundTop(track)) }
+        case .fadeIn:
+            if moved { fadePreview = min(max(0, document.mapping.editedTime(forSource: time(point.x, width))), min(StudioAudio.maximumFade, document.editedDuration / 2)) }
+        case .fadeOut:
+            if moved { fadePreview = min(max(0, document.editedDuration - document.mapping.editedTime(forSource: time(point.x, width))), min(StudioAudio.maximumFade, document.editedDuration / 2)) }
+        case .musicMove(let span):
+            if moved {
+                let start = min(max(0, span.start + travelled), max(0, document.editedDuration - StudioAudio.shortestMusic))
+                musicPreview = TimeSpan(start, min(document.editedDuration, start + span.duration))
+            }
+        case .musicStart(let span):
+            if moved {
+                let earliest = max(0, span.start - document.audio.musicOffset)
+                musicPreview = TimeSpan(min(max(earliest, span.start + travelled), span.end - StudioAudio.shortestMusic), span.end)
+            }
+        case .musicEnd(let span):
+            if moved {
+                let longest = document.audio.musicLoops ? document.editedDuration : min(document.editedDuration, span.start + document.musicFileDuration - document.audio.musicOffset)
+                musicPreview = TimeSpan(span.start, max(span.start + StudioAudio.shortestMusic, min(longest, span.end + travelled)))
+            }
+        case .restore, .ignored, .none: break
         }
     }
 
     private func handleEnd(_ value: DragGesture.Value, _ width: CGFloat) {
-        defer { drag = .none; trimPreview = nil; guide = nil }
+        defer { drag = .none; trimPreview = nil; volumePreview = nil; fadePreview = nil; musicPreview = nil; guide = nil }
+        let still = hypot(value.translation.width, value.translation.height) < 4
         switch drag {
         case .trimStart, .trimEnd:
-            if let trimPreview { document.setTrim(start: trimPreview.start, end: trimPreview.end) }
+            if let trimPreview, trimPreview != document.timeline.trim {
+                // Name the one edge that moved, so the message and undo say which it was.
+                if case .trimStart = drag { document.setTrim(start: trimPreview.start) } else { document.setTrim(end: trimPreview.end) }
+            }
         case .restore(let inside):
-            if hypot(value.translation.width, value.translation.height) < 4 { document.restoreCut(at: inside) }
-        case .scrub, .pan, .none: break
+            if still { document.restoreCut(at: inside) }
+        case .volume(let track, let clip):
+            if let volumePreview { document.setClipVolume(volumePreview, track: track) }
+            else if still { document.seek(toSource: min(max(time(value.startLocation.x, width), clip.start), clip.end)) }
+        case .fadeIn: if let fadePreview { document.setFade(in: fadePreview) }
+        case .fadeOut: if let fadePreview { document.setFade(out: fadePreview) }
+        case .musicMove(let span):
+            if let musicPreview, abs(musicPreview.start - span.start) > 0.02 { document.moveMusic(to: musicPreview.start) }
+            else if still { document.seek(toSource: time(value.startLocation.x, width)) }
+        case .musicStart, .musicEnd:
+            if let musicPreview { document.trimMusic(to: musicPreview) }
+        case .scrub, .pan, .ignored, .none: break
         }
+    }
+}
+
+/// Choosing a music or voice-over file, from the timeline or the Audio panel.
+@MainActor
+enum StudioMusic {
+    static func choose(for document: StudioDocument) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        panel.message = "Choose a music or voice-over file"
+        if panel.runModal() == .OK, let url = panel.url { document.setMusic(url) }
     }
 }
 

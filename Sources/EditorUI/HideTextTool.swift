@@ -33,8 +33,8 @@ final class HideTextTool: OverlayTool {
     var statusText: String {
         switch detection {
         case .none: return ""
-        case .reading: return "Reading the text in the picture…"
-        case .ready: return words.isEmpty ? "No text found in this picture" : "\(words.count) words found · \(marks ? "drag across the words to highlight them" : "click one, or drag across several")"
+        case .reading: return "Reading the text in the picture"
+        case .ready: return words.isEmpty ? "No text found in this picture" : "\(words.count) words found. \(marks ? "Drag across the words to highlight them" : "Click one, or drag across several")"
         }
     }
 

@@ -60,3 +60,16 @@ struct StudioCaptionTests {
         #expect(labels.count == 1 && labels[0].y == 0.9 && labels[0].kind == .text)
     }
 }
+
+struct StudioSilentCaptionTests {
+    /// This crashed the app: the sample clip has no sound track.
+    @Test func makingCaptionsForAVideoWithoutSoundSaysSoInsteadOfCrashing() async throws {
+        let silent = temporaryURL("mp4")
+        defer { try? FileManager.default.removeItem(at: silent) }
+        try await DemoClip.generate(to: silent, seconds: 2)
+        do {
+            _ = try await CaptionTranscriber.transcribe(silent)
+            Issue.record("a video without sound cannot have captions")
+        } catch CaptionTranscriber.Failure.noSound {}
+    }
+}

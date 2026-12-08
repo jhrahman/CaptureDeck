@@ -27,7 +27,7 @@ struct ToolRibbonView: View {
     /// The tooltip (and VoiceOver label) of a tool's button. The picked tool says how to put it down.
     static func tooltip(_ tool: EditorToolDescriptor, selected: Bool) -> String {
         let name = tool.key.isEmpty ? tool.title : "\(tool.title)  (\(tool.key.uppercased()))"
-        return selected && !EditorToolRegistry.pinned.contains { $0.id == tool.id } ? name + " · click again to deselect" : name
+        return selected && !EditorToolRegistry.pinned.contains { $0.id == tool.id } ? name + ", click again to deselect" : name
     }
 
     @ObservedObject var model: ToolRibbonModel
@@ -71,7 +71,7 @@ struct ToolRibbonView: View {
             if model.showsProjectNote && stripWidth > 860 {
                 HStack(spacing: 8) {
                     Circle().fill(Color(red: 0.18, green: 0.75, blue: 0.44)).frame(width: 7, height: 7)
-                    Text("Editable project · every annotation stays editable").font(.system(size: 12)).lineLimit(1)
+                    Text("Editable project: every annotation stays editable").font(.system(size: 12)).lineLimit(1)
                 }
                 .foregroundStyle(Color(editor: EditorTheme.muted))
                 .padding(.horizontal, 12).padding(.vertical, 4)

@@ -127,7 +127,7 @@ struct ToolOptionsView: View {
         HStack(spacing: 10) {
             Text(model.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text)).lineLimit(1).fixedSize()
             if !model.toolHint.isEmpty, model.selectionCount == 0 {
-                Text("·  \(model.toolHint)").font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted)).lineLimit(1).fixedSize()
+                Text(model.toolHint).font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted)).lineLimit(1).fixedSize()
             }
             ForEach(model.properties, id: \.self) { control(for: $0) }
             toolExtras
@@ -152,7 +152,7 @@ struct ToolOptionsView: View {
                              : "Show distances in \(unit.longName.lowercased()), estimated from the screen. Use Set scale for an exact reading."))
             }
             Button { model.onSetScale?() } label: {
-                Label(model.isCalibrating ? "Now drag over something of known size" : "Set scale…", systemImage: "ruler").font(.system(size: 12))
+                Label(model.isCalibrating ? "Now drag over something of known size" : "Set scale", systemImage: "ruler").font(.system(size: 12))
             }
             .buttonStyle(.bordered).controlSize(.small)
             .help("Draw over something whose real size you know (a ruler, a 100 mm card), then say how long it is.")
@@ -189,7 +189,7 @@ struct ToolOptionsView: View {
                     Circle().fill(swiftUIColor(swatch)).frame(width: 16, height: 16)
                         .overlay(Circle().stroke(Color.primary.opacity(0.3), lineWidth: 1))
                 }
-                .buttonStyle(.plain).help("\(ColorText.hex(swatch)) · click to use it").accessibilityLabel(ColorText.hex(swatch))
+                .buttonStyle(.plain).help("\(ColorText.hex(swatch)), click to use it").accessibilityLabel(ColorText.hex(swatch))
             }
         }
     }
@@ -199,8 +199,8 @@ struct ToolOptionsView: View {
         HStack(spacing: 10) {
             Text(model.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text)).lineLimit(1).fixedSize()
             actionButton("doc.on.doc", "Copy All Text") { model.onAction?(.copyAllText) }.disabled(!model.hasRecognizedText)
-            actionButton("text.alignleft", "View & Edit…") { model.onAction?(.showText) }.disabled(!model.hasRecognizedText)
-            actionButton("doc.richtext", "Save PDF…") { model.onAction?(.savePDF) }
+            actionButton("text.alignleft", "View & Edit") { model.onAction?(.showText) }.disabled(!model.hasRecognizedText)
+            actionButton("doc.richtext", "Save PDF") { model.onAction?(.savePDF) }
             if let status = model.toolStatus { Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize() }
         }
     }

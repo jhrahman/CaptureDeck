@@ -39,12 +39,16 @@ public struct ActiveWindowCaptureMode: CaptureMode {
 }
 
 public enum WindowLocator {
-    /// The frontmost window of the frontmost app (never CaptureDeck itself).
+    /// The frontmost window of the frontmost app (never CaptureDeck itself). When CaptureDeck is in front (its menu or one of its
+    /// windows was just used), the topmost window of another app is meant.
     @Sendable public static func frontmostWindowID() async -> CGWindowID? {
         let pid = await MainActor.run { NSWorkspace.shared.frontmostApplication?.processIdentifier }
-        guard let pid, pid != ProcessInfo.processInfo.processIdentifier else { return nil }
+        let own = ProcessInfo.processInfo.processIdentifier
         let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        return pickWindow(from: info, ownerPID: pid)
+        if let pid, pid != own, let found = pickWindow(from: info, ownerPID: pid) { return found }
+        guard pid == own || pid == nil else { return nil }
+        let others = info.compactMap { $0[kCGWindowOwnerPID as String] as? Int32 }.filter { $0 != own }
+        return others.lazy.compactMap { pickWindow(from: info, ownerPID: $0) }.first
     }
 
     /// The window's frame in global display coordinates (top-left origin), or nil if it is gone.

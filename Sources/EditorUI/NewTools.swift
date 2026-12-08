@@ -220,7 +220,7 @@ final class AutoRedactTool: OverlayTool {
 
     var statusText: String {
         switch model?.phase {
-        case .scanning?: "Looking for private details…"
+        case .scanning?: "Looking for private details"
         case .done?: model?.visible.isEmpty == true ? "Nothing private found" : "\(model?.visible.count ?? 0) found"
         default: ""
         }

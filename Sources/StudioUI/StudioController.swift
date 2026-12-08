@@ -119,10 +119,25 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
             let used = MainActor.assumeIsolated { self?.handle(pressed) == true }
             return used ? nil : event
         }
+        // A two-finger scroll over a zoomed-in timeline moves along it.
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            nonisolated(unsafe) let scrolled = event
+            let used = MainActor.assumeIsolated { self?.scroll(scrolled) == true }
+            return used ? nil : event
+        }
         titleObserver = document.$title.sink { [weak self] title in self?.window?.title = title }
     }
 
     private var titleObserver: Any?
+    private var scrollMonitor: Any?
+
+    private func scroll(_ event: NSEvent) -> Bool {
+        guard let window, event.window === window, document.pointerOverTimeline, document.timelineZoom > 1 else { return false }
+        let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
+        let visible = document.visibleSpan
+        document.panTimeline(to: visible.start - Double(delta) / Double(max(1, window.frame.width)) * visible.duration)
+        return true
+    }
 
     // MARK: Keys
 
@@ -145,6 +160,10 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
         guard flags.isEmpty || flags == .shift else { return false }
         switch event.keyCode {
         case 49: document.togglePlay()                                                              // space
+        case 53:                                                                                    // escape
+            guard document.selectedClip != nil else { return false }
+            document.selectedClip = nil
+            document.selectedTrack = nil
         case 123: flags == .shift ? document.step(seconds: -1) : document.step(frames: -1)         // left
         case 124: flags == .shift ? document.step(seconds: 1) : document.step(frames: 1)           // right
         case 115: document.seek(toSource: 0)                                                        // home
@@ -154,6 +173,7 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
             guard flags.isEmpty else { return false }
             switch key {
             case "s": document.split()
+            case "m": document.toggleClipMute()
             case "f": if let held = document.freezeAtPlayhead { document.removeFreeze(held.id) } else { document.addFreeze() }
             case "i": document.setTrim(start: document.playhead)
             case "o": document.setTrim(end: document.playhead)
@@ -188,6 +208,10 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
         let format = document.exportFormat
         if let type = UTType(filenameExtension: format.fileExtension) { panel.allowedContentTypes = [type] }
         panel.nameFieldStringValue = document.suggestedFileName + "." + format.fileExtension
+        // The size can still be changed here, and the dialog shows what the file will be.
+        let options = NSHostingView(rootView: ExportSettings(document: document).padding(14).frame(width: 380))
+        options.setFrameSize(NSSize(width: 380, height: format == .gif ? 175 : 190))
+        panel.accessoryView = options
         if let folder = document.sourceURL?.deletingLastPathComponent(), !document.isDemo { panel.directoryURL = folder }
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
@@ -231,6 +255,7 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
+        if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor); self.scrollMonitor = nil }
         titleObserver = nil
         document.close()
         ActivationPolicyManager.shared.release(self)

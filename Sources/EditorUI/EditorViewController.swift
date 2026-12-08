@@ -265,7 +265,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
             }
         }
         inspector.autoRedact.onHidden = { [weak self] count in
-            ToastView.show("Hid \(count) item\(count == 1 ? "" : "s") · ⌘Z to undo", symbol: "eye.slash", in: self?.view.window)
+            ToastView.show("Hid \(count) item\(count == 1 ? "" : "s"). Press ⌘Z to undo", symbol: "eye.slash", in: self?.view.window)
         }
         inspector.adjust.$comparing.dropFirst().receive(on: DispatchQueue.main)
             .sink { [weak self] comparing in
@@ -392,7 +392,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
     /// Delete the selected area: those pixels become transparent, and the area stays selected so it can be filled next.
     func eraseArea() {
         guard document.selection != nil, document.eraseSelection() else { return }
-        ToastView.show("Area deleted · choose a color next to Fill to paint it", symbol: "trash", in: view.window)
+        ToastView.show("Area deleted. Choose a color next to Fill to paint it", symbol: "trash", in: view.window)
     }
 
     /// Paint the selected area with the Paint Bucket's colour (shown next to the Fill button). Transparent erases it.
@@ -468,7 +468,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
 
     /// The menu commands and the "Copy Text" button: read, then copy or show.
     func extractText(show: Bool) {
-        ToastView.show("Reading the text…", symbol: "doc.text.viewfinder", in: view.window)
+        ToastView.show("Reading the text", symbol: "doc.text.viewfinder", in: view.window)
         Task {
             let text = await readText()
             if show, !text.isEmpty { onShowText?(text) } else { copyText(text) }
@@ -602,7 +602,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         let cutout = inspector.removeBackground
         if id == EditorToolRegistry.pickColor.id, activeTool is CutoutTool, cutout.isEditing {
             cutout.beginPickQuietly()
-            ToastView.show("Click a color in the picture to put behind the subject · Esc to go back", symbol: "eyedropper", in: view.window)
+            ToastView.show("Click a color in the picture to put behind the subject. Press Esc to go back", symbol: "eyedropper", in: view.window)
         } else if cutout.isPicking, id != EditorToolRegistry.removeBackground.id {
             if id == EditorToolRegistry.pointer.id || id == (settings?.string("editor.defaultTool") ?? "") {
                 cutout.endPick(); activateTool(id: EditorToolRegistry.removeBackground.id); return       // Esc: back to the cut-out
@@ -666,7 +666,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
         guard document.beautify == nil, !inspector.beautify.offeredDefaultLook else { return }
         inspector.beautify.offeredDefaultLook = true
         inspector.beautify.apply(look: BeautifyStyle.looks[1])
-        ToastView.show("Added the Clean look · choose another, or Plain to remove it", symbol: "sparkles", in: view.window)
+        ToastView.show("Added the Clean look. Choose another, or Plain to remove it", symbol: "sparkles", in: view.window)
     }
 
     /// The inspector's SwiftUI view exists only while a panel is showing, so a plain editing session holds none of its memory.
@@ -838,7 +838,7 @@ final class EditorViewController: NSViewController, ToolHost, NSTextViewDelegate
             }
             self.calibratedScale = scale
             self.document.setMeasurementScale(scale)
-            ToastView.show("Scale set · \(scale.label(forPixels: pixels))", symbol: "ruler", in: window)
+            ToastView.show("Scale set: \(scale.label(forPixels: pixels))", symbol: "ruler", in: window)
         }
     }
 

@@ -28,8 +28,9 @@ public struct StudioPlayable: @unchecked Sendable {
 public enum StudioComposition {
     public static func playable(asset: AVAsset, timeline: EditTimeline, framing: BeautifyStyle?, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil,
                                 webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], audio: StudioAudio? = nil) async throws -> StudioPlayable {
-        let composition = try await build(asset: asset, timeline: timeline, webcam: webcam, music: audio?.musicURL)
-        return StudioPlayable(composition: composition, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping), audioMix: try await audioMix(for: composition, audio: audio))
+        let composition = try await build(asset: asset, timeline: timeline, webcam: webcam, audio: audio)
+        let sourceTracks = try await asset.loadTracks(withMediaType: .audio).count
+        return StudioPlayable(composition: composition, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping), audioMix: try await audioMix(for: composition, audio: audio, mapping: timeline.mapping, sourceTracks: sourceTracks))
     }
 
     /// A common clock that divides evenly into 24, 25, 30, 50 and 60 frames per second.
@@ -37,7 +38,7 @@ public enum StudioComposition {
 
     static func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: timescale) }
 
-    public static func build(asset: AVAsset, timeline: EditTimeline, webcam: WebcamSetup? = nil, music: URL? = nil) async throws -> AVMutableComposition {
+    public static func build(asset: AVAsset, timeline: EditTimeline, webcam: WebcamSetup? = nil, audio: StudioAudio? = nil) async throws -> AVMutableComposition {
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
         guard let firstVideo = videoTracks.first else { throw StudioError.noVideo }
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
@@ -71,7 +72,7 @@ public enum StudioComposition {
             cursor = CMTimeAdd(cursor, newLength)
         }
         if let webcam, webcam.draws { try await addCamera(webcam, to: composition, pieces: pieces) }
-        if let music { try await addMusic(music, to: composition) }
+        if let audio { try await addMusic(audio, to: composition) }
         return composition
     }
 

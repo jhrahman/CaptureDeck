@@ -18,6 +18,12 @@ Contributions are welcome: bug reports, ideas, fixes, features and better docume
    ./scripts/build-app.sh
    ```
 
+   The video tests encode real files and can stall when run in parallel. Run them one at a time:
+
+   ```sh
+   ./scripts/test.sh --no-parallel --filter "Studio|SaveOrder|RecentVideos|Waveform|RecordingEngineTests|RecordingPipelineE2ETests"
+   ```
+
 4. Update the [User Guide](USER-GUIDE.md) if people will see the difference.
 5. Open a pull request that explains what changed and why.
 

@@ -394,7 +394,7 @@ struct SaveMenuView: View {
                 }
             }
             HStack(spacing: 8) {
-                SecondaryButton(title: "Save As…") { close(); model.onSaveAs?(model.choice, model.quality(for: model.format), model.alsoSaveProject) }
+                SecondaryButton(title: "Save As") { close(); model.onSaveAs?(model.choice, model.quality(for: model.format), model.alsoSaveProject) }
                     .frame(width: 112)
                 PrimaryButton(title: saveTitle, height: 36) { close(); model.onSave?(model.choice, model.quality(for: model.format), model.alsoSaveProject) }
             }
@@ -424,17 +424,17 @@ struct ShareMenuView: View {
     }
 
     @ViewBuilder private var menu: some View {
-        row("Share…", "macOS share sheet") { close(); model.onShareSheet?(NSApp.keyWindow?.contentView ?? NSView()) }
+        row("Share", "macOS share sheet") { close(); model.onShareSheet?(NSApp.keyWindow?.contentView ?? NSView()) }
         Divider().padding(.vertical, 2)
         row("Show in Finder", enabled: model.currentFileURL() != nil) { close(); model.onReveal?() }
         row("Copy file path", enabled: model.currentFileURL() != nil) { close(); model.onCopyPath?() }
         Divider().padding(.vertical, 2)
         if let destination = model.cloudDestination {
-            row("Upload to \(destination.title)…") { model.uploadState = .idle; model.showCloud = true }
+            row("Upload to \(destination.title)") { model.uploadState = .idle; model.showCloud = true }
         } else {
-            row("Set up cloud upload…", "Drive or S3") { close(); model.onOpenSettings?() }
+            row("Set up cloud upload", "Drive or S3") { close(); model.onOpenSettings?() }
         }
-        row("Upload to imgbb…", model.hasKey ? nil : "Needs your key") { model.showImgbb = true }
+        row("Upload to imgbb", model.hasKey ? nil : "Needs your key") { model.showImgbb = true }
         Text("Uploads only happen when you press Upload. Save the picture first to use Finder actions.").font(.system(size: 11))
             .foregroundStyle(Color(editor: EditorTheme.muted)).padding(.horizontal, 10).padding(.vertical, 4)
     }
@@ -447,7 +447,7 @@ struct ShareMenuView: View {
                 .foregroundStyle(Color(editor: EditorTheme.muted)).fixedSize(horizontal: false, vertical: true)
             switch model.uploadState {
             case .idle: Button("Upload") { model.uploadToCloud() }.buttonStyle(.borderedProminent)
-            case .working: HStack { ProgressView().controlSize(.small); Text("Uploading…").font(.system(size: 12)) }
+            case .working: HStack { ProgressView().controlSize(.small); Text("Uploading").font(.system(size: 12)) }
             case .failed(let why): Text(why).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 Button("Try again") { model.uploadToCloud() }
             case .done(let result):
@@ -472,7 +472,7 @@ struct ShareMenuView: View {
                 }.pickerStyle(.segmented)
                 switch model.uploadState {
                 case .idle: Button("Upload") { model.upload() }.buttonStyle(.borderedProminent)
-                case .working: HStack { ProgressView().controlSize(.small); Text("Uploading…").font(.system(size: 12)) }
+                case .working: HStack { ProgressView().controlSize(.small); Text("Uploading").font(.system(size: 12)) }
                 case .failed(let why): Text(why).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                     Button("Try again") { model.upload() }
                 case .done(let result):

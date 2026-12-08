@@ -4,7 +4,7 @@
 
 <h1 align="center">CaptureDeck User Guide</h1>
 
-<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.4.5</b>, the latest release, on macOS 13 or later.<br>For a short overview, see <a href="Features.md"><b>Features</b></a>.</p>
+<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.5.0</b>, on macOS 13 or later.<br>For a short overview, see <a href="Features.md"><b>Features</b></a>.</p>
 
 ---
 
@@ -21,7 +21,7 @@
 9. [Picking colors and filling areas](#9-picking-colors-and-filling-areas)
 10. [Saving and sharing images](#10-saving-and-sharing-images)
 11. [Recording your screen](#11-recording-your-screen)
-12. [Reviewing and trimming a recording (Studio)](#12-reviewing-and-trimming-a-recording)
+12. [Editing a video in Studio](#12-editing-a-video-in-studio)
 13. [Settings](#13-settings)
 14. [Shortcut cheat sheet](#14-shortcut-cheat-sheet)
 15. [If something goes wrong](#15-if-something-goes-wrong)
@@ -69,7 +69,19 @@ The picture is now **on your clipboard** and **open in the editor**. Paste it an
 
 ## 3. Where to find things
 
-**The menu bar icon** is home base. Click it to take any kind of capture, start a recording, open an image, show the capture panel or open **Settings…**.
+**The menu bar icon** is home base. Click it to open its panel:
+
+- **Capture**: a button for each kind of screenshot, each marked with its key. While the panel is open you can press just that key (`2` for Region).
+- **Record**: the full screen, a region, a window, or the last region again.
+- **Recent**: your latest captures and videos, one click to reopen.
+- **Editor, Studio, History, Clipboard, Pin clip, Open**: **Open** takes images or videos.
+- Along the bottom: the capture panel, capture sound, light or dark, **Settings** (`⌘,`) and **Quit** (`⌘Q`).
+
+While recording, the panel shows the time, with **Pause**, **Stop**, **Discard and start over**, and screenshot buttons. `Esc` or a click elsewhere closes it.
+
+<p align="center">
+  <img src="docs/images/menu-panel.png" alt="The menu bar panel" width="340">
+</p>
 
 <p align="center">
   <img src="docs/images/menubar.png" alt="The menu bar icon when ready, when recording with a red dot and timer, and when paused" width="480">
@@ -200,7 +212,7 @@ The title bar has **Undo**, **Redo**, **Copy**, **Pin**, **Share** and **Save**.
   - **Emoji:** search by name or word (Return picks the first match), browse 10 categories, or use the Recent and Quick rows. Choose a skin tone for hands and people.
   - **Mine:** add pictures with the button, drop picture files on the panel, or paste one from the clipboard. They are kept in a folder in Application Support, and large ones are scaled down.
   - **Settings → Editor → Stamps:** how many recents and quick emoji to show (0 hides them), the skin tone, and the largest side of your own pictures.
-- **Measure (`⇧M`).** Drag between two points to read the distance, then choose px, pt, mm, cm, in, ft or m. Before you calibrate, real units are an estimate from your screen's resolution, shown as **≈ 1.00 in**. Press **Set scale…**, drag over something whose real size you know, and enter its length to make every ruler exact. Drag a ruler's label anywhere you like; a thin leader line ties it back.
+- **Measure (`⇧M`).** Drag between two points to read the distance, then choose px, pt, mm, cm, in, ft or m. Before you calibrate, real units are an estimate from your screen's resolution, shown as **≈ 1.00 in**. Press **Set scale**, drag over something whose real size you know, and enter its length to make every ruler exact. Drag a ruler's label anywhere you like; a thin leader line ties it back.
 
 ### Auto-redact (`⇧E`)
 
@@ -351,13 +363,13 @@ Choose the **Extract Text** tool. Every line it finds is outlined, and codes are
 | Copy one line or code | Click it |
 | Copy part of the picture | Drag a box around it |
 | Copy everything | **Copy All Text** |
-| Read it over and correct it | **View & Edit…**, then **Copy Text** (`⌘↩`) or **Save as Text File…** |
-| Make a PDF you can search | **Save PDF…** |
+| Read it over and correct it | **View & Edit**, then **Copy Text** (`⌘↩`) or **Save as Text File** |
+| Make a PDF you can search | **Save PDF** |
 
 ### Other ways
 
 - **A selected area:** select it, then click **Copy Text** in the options bar.
-- **Menu:** **Image > Copy Text from Picture** (`⇧⌘T`), **View Text in Picture…** or **Save as Searchable PDF…**. The first two use your selection if you have one.
+- **Menu:** **Image > Copy Text from Picture** (`⇧⌘T`), **View Text in Picture** or **Save as Searchable PDF**. The first two use your selection if you have one.
 - **An image file:** open it in the editor, then use any of the ways above.
 
 A **searchable PDF** looks just like your picture, but you can search, select and copy its words.
@@ -465,11 +477,11 @@ While using a drawing tool, you can also hold `⌥` and click the picture to bor
 | Save | `⌘S` |
 | Save as a new file or another format | `⇧⌘S` |
 | Open an image file | `⌘O`, or drop it onto the capture panel |
-| Edit an image from the clipboard | Menu bar icon > **Edit Image from Clipboard**, or `⌘V` in the editor |
+| Edit an image from the clipboard | Menu bar icon > **Clipboard**, or `⌘V` in the editor |
 | Close the current tab | `⌘W` |
 
 - Images can be saved as **PNG**, **JPEG**, **HEIC**, **AVIF** or **TIFF** (HEIC and AVIF where your Mac can write them). The arrow beside **Save** shows each file's real size and a quality slider.
-- **Editable project:** switch on *Also save an editable project*, or choose **Project** in the Save menu (or **File > Save Editable Project…**), to get a `.deck` file. Open it later from **File > Open** or by double-clicking it, and every annotation, adjustment and Beautify setting is still editable; `⌘S` saves back to it. **A project keeps the original picture**, so anything you blurred, pixelated or covered can be recovered from it. CaptureDeck warns you before saving one that hides details. Share the picture, not the project.
+- **Editable project:** switch on *Also save an editable project*, or choose **Project** in the Save menu (or **File > Save Editable Project**), to get a `.deck` file. Open it later from **File > Open** or by double-clicking it, and every annotation, adjustment and Beautify setting is still editable; `⌘S` saves back to it. **A project keeps the original picture**, so anything you blurred, pixelated or covered can be recovered from it. CaptureDeck warns you before saving one that hides details. Share the picture, not the project.
 - **Pin** keeps the picture floating above every window. Double-click it to close, scroll to resize, right-click for opacity.
 - **Share** opens the macOS share sheet, shows the file in Finder, copies its path, or uploads to **imgbb** with your own API key (kept in the Keychain, used only when you press Upload).
 - Each capture opens in its own tab.
@@ -477,7 +489,7 @@ While using a drawing tool, you can also hold `⌥` and click the picture to bor
 - Choose the folder, format and file names in **Settings > Output**.
 - A file you opened from your disk is not overwritten unless you turn that on in **Settings > Editor**.
 
-**Capture sound.** The menu bar menu has a **Capture Sound** checkbox for turning the shutter sound on and off without opening Settings.
+**Capture sound.** The **Sound** switch at the bottom of the menu bar panel turns the shutter sound on and off without opening Settings.
 
 ### Name your files your way
 
@@ -488,7 +500,7 @@ In **Settings > Output > File name**, use these codes:
 | `$Y` | Year | `$h` | Hour |
 | `$M` | Month | `$m` | Minute |
 | `$D` | Day | `$s` | Second |
-| `####` | A counter: 0001, 0002… | | |
+| `####` | A counter: 0001, 0002 | | |
 
 You can also use `{app}` (the app you captured), `{window}` (its title), `{kind}`, `{random}` and `{uuid}`. A `/` makes a folder: `{yyyy}/{MM}/{app} $h.$m.$s` saves into year and month folders. If the app or window is not known, a neutral word is used, so a name is never empty.
 
@@ -506,9 +518,11 @@ Only a standard web request goes to GitHub: no information about you is sent. Be
 
 Send a picture to your own storage and copy the link. Choose where in **Settings → Cloud Upload**: **S3-compatible storage** (Amazon S3, Cloudflare R2, MinIO and others) or **Google Drive**.
 
+> **Google Drive is not switched on in version 0.5.0**, so its **Connect** button cannot be used yet. S3-compatible storage works.
+
 1. **S3:** enter the endpoint, bucket and (if needed) region, then save your access key and secret key. They are kept in your Keychain. Press **Test connection**, which writes and removes a tiny file, to check everything is right.
 2. **Google Drive:** press **Connect Google Drive** and sign in. CaptureDeck can only see files it creates itself, in a folder you name. **Disconnect** removes the saved sign-in from your Mac.
-3. Press **Upload** on the capture preview, in the editor's **Share** menu (**Upload to…**), or in the history menu. The link is copied, and clicking the message opens it.
+3. Press **Upload** on the capture preview, in the editor's **Share** menu (**Upload to**), or in the history menu. The link is copied, and clicking the message opens it.
 
 The file name is a template, such as `{yyyy}/{MM}/{dd}/{app}-{random}` (a `/` makes folders), and you can upload in a different format from the one you save in. If a name could repeat, a random part is added, so an upload never replaces an earlier file. Automatic upload after every capture is available and **off** by default.
 
@@ -516,10 +530,10 @@ The file name is a template, such as `{yyyy}/{MM}/{dd}/{app}-{random}` (a `/` ma
 
 CaptureDeck keeps your screenshots so you do not have to save each one.
 
-- **Open it.** Menu bar icon → **Capture History…** (`⌃⇧H`). **Recent Captures** in the same menu reopens one of the latest few at once.
+- **Open it.** Menu bar icon → **History** (`⌃⇧H`). **Recent** in the same panel reopens one of the latest few at once.
 - **Find one.** Type in the search box. By default it searches the names. Turn on **Settings → History → Read the text in captures** to search the words in the pictures too.
 - **Open and edit.** Double-click a capture to open it in the editor. Close the editor and your changes are saved with it. A small pencil on a thumbnail means it has edits you can still change.
-- **Other actions.** Right-click for Copy Image, Save As…, Show in Finder and Delete. Drag a thumbnail into any app to use it.
+- **Other actions.** Right-click for Copy Image, Save As, Show in Finder and Delete. Drag a thumbnail into any app to use it.
 - **How much it keeps.** Settings → History sets the most captures (100), how long (30 days) and the most disk space (500 MB). The newest capture is always kept. Use 0 for no limit.
 - **Private by design.** Everything stays on your Mac. If you blurred, covered or erased something, only the finished picture is kept, not the original under it (switch this off in Settings if you want the editable version). Turn the history off entirely, or clear it with the trash button in the history window.
 
@@ -529,20 +543,20 @@ CaptureDeck keeps your screenshots so you do not have to save each one.
 
 1. Press `⌃⇧R`. A 3-second countdown starts.
 2. Do what you want to show.
-3. Press `⌃⇧R` again to stop. The recording opens in [Studio](#12-reviewing-and-trimming-a-recording) to trim and save.
+3. Press `⌃⇧R` again to stop. The recording opens in [Studio](#12-editing-a-video-in-studio) to trim and save.
 
 To call it off during the countdown, click the countdown, press `Esc` or press `⌃⇧R`.
 
 ### Choose what to record
 
-From the menu bar icon, choose:
+In the menu bar panel, under **Record**, choose:
 
 | Choice | What gets recorded |
 | --- | --- |
-| **Record Full Screen** | The screen your pointer is on |
-| **Record Region** | A box you drag |
-| **Record Window** | A window you click |
-| **Record Last Region** | The same box as last time |
+| **Screen** | The screen your pointer is on |
+| **Region** | A box you drag |
+| **Window** | A window you click |
+| **Last** | The same box as last time |
 
 To choose what `⌃⇧R` records, use **Settings > Recording > What to record**. You can also give each choice its own shortcut in **Settings > Hotkeys**.
 
@@ -559,7 +573,7 @@ The floating controls sit at the bottom left, beside the Dock when there is room
 | Time and size | How long you have recorded, and the size so far |
 | Microphone | Mute or unmute (shown when the microphone is on) |
 | Pause (`⌃⇧P`) | Pause and resume. Paused time is left out of the video. |
-| Stop (`⌃⇧R`) | Finish and review |
+| Stop (`⌃⇧R`) | Finish; the recording opens in Studio |
 | Start over | Throw this take away and begin again |
 | Discard | Throw the recording away |
 
@@ -573,7 +587,7 @@ In **Settings > Recording > Audio**:
 
 - **Record the Mac's sound** is on to start with. When you record one window, you still get all of your Mac's sound, not only that window's.
 - **Record the microphone** is off to start with. Wear headphones, or the microphone also picks up your speakers.
-- Both are combined into one track, so they play everywhere. For video editing, you can keep them as two tracks.
+- In Studio each has its own lane. The saved file combines them into one track so they play everywhere; for another video editor, you can choose to keep two tracks.
 
 > **Before an important recording,** make a short test and play it back to check the sound.
 
@@ -616,21 +630,30 @@ Standard video compression is not mathematically lossless, even when it looks sh
 
 ---
 
-## 12. Reviewing and trimming a recording (Studio)
+## 12. Editing a video in Studio
+
+<p align="center">
+  <img src="docs/images/studio.png" alt="The Studio window" width="820">
+</p>
+
+The picture is in the middle. **Play**, **Split**, **Delete** and **Freeze** sit under it, the timeline is along the bottom, and the **Edit**, **Look**, **Effects**, **Audio** and **Export** tabs are on the right.
 
 When you stop a recording, it opens in **Studio**, the video editor. (Turn off **Settings > Recording > Saving > Edit in Studio before saving** to save straight to the folder. If something went wrong while recording, Studio still opens.)
 
 - **Save** puts the file in your recordings folder, normally **Movies/CaptureDeck**, and the recording is removed from its temporary place.
-- **Save As…** (`⌘E`) lets you choose another place.
+- **Save As** (`⌘E`) lets you choose another place.
 - **Delete** removes the recording after asking you.
 - Closing the window asks: **Save**, **Keep for Later** (CaptureDeck offers it again at the next launch) or **Delete**.
-- The **Export** card shows the **file size**: exact when nothing is edited (the file is copied as it is), and "about" when it has to be encoded again.
+- The **Export** tab and the Save dialog show the **video size, length and file size** before you save. See [Saving](#saving).
 
 ### Trim, cut and speed up
 
 - **Drag the yellow handles** on the timeline, or press `I` and `O` at the playhead, to choose the part to keep.
-- **Split** at the playhead with `S`, **delete** a clip with `Delete`, and set a **speed** from 0.25× to 10×.
-- `Space` plays or pauses, `←` `→` move one frame (`⇧` one second), `⌘Z` undoes.
+- **Split** at the playhead with `S` and **delete** a clip with `Delete`. **Split**, **Delete** and **Freeze** are also buttons next to Play.
+- Click a clip to pick it (`Esc` unpicks). With none picked, Delete and Speed act on the clip under the playhead, outlined with dashes.
+- Set a **speed** from 0.25× to 8× for that clip, or use it for every clip.
+- `Space` plays or pauses, `←` `→` move one frame (`⇧` one second).
+- A message over the picture says what each action did, with an **Undo** button, or why it could not be done. `⌘Z` undoes any change, including zooms, labels, captions, sound and background.
 
 ### Exact cut
 
@@ -657,11 +680,22 @@ With **Edit in Studio before saving** on, these keys work while a recording runs
 
 ### The timeline
 
-Pinch, or use the magnifier buttons at the right of the ruler, to zoom in; drag along the ruler to move. Dragging the playhead or the trim handles snaps to nearby cuts, splits and zooms (a thin line shows what it caught). The loudness of the sound is drawn along the bottom of the video. Rows underneath show zooms, labels and captions. **Freeze** (`F`) holds the picture at the playhead for two seconds, silently; click the snowflake chip to jump to it, and press `F` again to remove it.
+Pinch, or use the magnifier buttons at the right of the ruler, to zoom in; drag along the ruler, or scroll with two fingers, to move. Dragging the playhead or the trim handles snaps to nearby cuts, splits and zooms (a thin line shows what it caught). Under the video are the sound and music lanes, then rows for speed, zooms, labels and captions. A cut stays visible as a hatched stretch: click it to put it back. **Freeze** (`F`) holds the picture at the playhead for two seconds, silently; click the snowflake chip to jump to it, and press `F` again to remove it.
+
+### Sound and music
+
+Under the video, the timeline has a lane for each sound track and one for music. A recording with both the Mac's sound and your microphone shows them as **Mac sound** and **Microphone**, so each can be adjusted on its own. Cuts and speed changes apply to the sound together with the picture.
+
+- **Mute** a track with the speaker button on the left of its lane.
+- **One part only:** split (`S`), click the part on a sound lane, then press `M` to mute it, or drag its line down or up (0% to 200%). Clicking a lane also opens the **Audio** panel.
+- **Fade in and out:** drag the white dots at the ends of a sound lane, or choose a length in the panel.
+- **Music or voice-over:** click **Add music or voice-over** on the music lane. Drag it to move it, drag its ends to trim it, and in the panel set its volume, fades, **Start at playhead** or **Repeat until the video ends**.
+
+Saving a recording puts the Mac's sound and microphone into one track when that is chosen in **Settings > Recording**; otherwise an unedited save keeps them separate. Once you edit a recording, the saved file always has them mixed into one.
 
 ### Make it look good
 
-Each of these is a card on the right of the Studio window. Everything shows in the preview and in the saved file, and is remembered for the video.
+Background, Pointer and Camera are in the **Look** tab, Zoom and Labels in **Effects**, Captions and Sound in **Audio**. Everything shows in the preview and in the saved file, and is remembered for the video.
 
 - **Background**: pick a look, then set padding, corners, shadow, window bar and shape.
 - **Pointer** (recordings made with **Edit in Studio before saving** on): show or hide it, make it bigger, turn the click ripple on or off. CaptureDeck records only where the pointer was and where you clicked, never what you type.
@@ -669,23 +703,31 @@ Each of these is a card on the right of the Studio window. Everything shows in t
 - **Zoom**: **Zoom on clicks** adds a zoom at every recorded click; **Add here** adds one at the playhead. Choose how much each one magnifies, or remove it.
 - **Labels and boxes**: add text or a highlight box for a few seconds, then move it with the sliders. Use **Start here** and **End here** to set when it shows.
 - **Captions**: **Make captions** listens to the video on this Mac (macOS asks to allow speech recognition the first time). Edit the lines, choose whether to show them on the video, and **Save .srt** for YouTube or a player. **Open .srt** reads one you already have.
-- **Sound**: add music or a voice-over file and set the loudness of each.
+- **Sound**: see [Sound and music](#sound-and-music).
 
 ### Saving
 
-Choose MP4, MOV or GIF, the quality, and a size (the original, or no taller than 1080p, 720p or 480p). The window shows the file size before you save. After saving: **Show in Finder**, **Copy** (to paste the file into a chat or email), or **Upload**.
+Choose MP4, MOV or GIF, the quality, and a size: **Original, 480p, 720p, 1080p, 2K (1440p) or 4K (2160p)**. The number is the picture's shorter side. A size larger than your video is marked **upscaled**: the file grows but the picture gets no sharper. Before you save, the window shows the picture size, length and file size. The file size is measured by encoding in the background, for MP4, MOV and GIF. Videos over 20 seconds, and GIFs longer than a few seconds, are worked out from samples, so treat the number as approximate. After saving: **Show in Finder**, **Copy** (to paste the file into a chat or email), or **Upload**.
 
-Keys: `Space` play or pause, `J` and `L` play backwards and forwards (press again for 2× and 4×), `K` stop.
+Keys: `Space` play or pause, `S` split, `Delete` remove a clip, `M` mute it, `F` freeze, `I` and `O` trim, `Esc` unpick, `⌘Z` undo, `J` and `L` play backwards and forwards (press again for 2× and 4×), `K` stop.
 
 ### More in Studio
 
-Studio also opens any video: menu bar → **Studio (Video Editor)…**, or `⌃⇧V`. Choose **Open Video…**, drop a file on the window, or press **Try it with a sample** to explore first. Your original file is never changed, and your edits are remembered for that video.
+Studio also opens any video: menu bar → **Studio**, or `⌃⇧V`. Choose **Open Video**, drop a file on the window, or press **Try it with a sample** to explore first. Your original file is never changed, and your edits are remembered for that video.
 
 ---
 
 ## 13. Settings
 
-Open **Settings…** from the menu bar icon. **Export…** and **Import…** (bottom of the sidebar) copy your settings to another Mac; keys and passwords are never included.
+Open **Settings** from the menu bar icon.
+
+**Backup and transfer** (bottom of the **General** page) saves your settings to a file, to keep as a backup or use on another Mac:
+
+1. Click **Export** and save the file.
+2. Copy it to the other Mac, for example with AirDrop or iCloud Drive.
+3. There, open **Settings > General**, click **Import** and choose the file.
+
+The file holds the settings you changed from their defaults, never passwords, upload keys, capture history or video edits. Importing changes only the settings in the file, and takes effect right away.
 
 **Hide the menu bar icon** (Settings > General) keeps the menu bar clean. Open CaptureDeck again from Applications to bring Settings back.
 
@@ -699,7 +741,7 @@ Open **Settings…** from the menu bar icon. **Export…** and **Import…** (bo
 2. Make your changes. Changed settings are marked in orange.
 3. Click **Apply**. Nothing changes until you do.
 
-**Revert** forgets changes you have not applied. **Reset This Page** and **Reset All Settings…** prepare the default values; click **Apply** to use them.
+**Revert** forgets changes you have not applied. **Reset This Page** and **Reset All Settings** prepare the default values; click **Apply** to use them.
 
 Groups marked **Applies while recording** can be changed during a recording. A few items in them wait until the next recording, and their descriptions say so.
 
@@ -733,6 +775,7 @@ Groups marked **Applies while recording** can be changed during a recording. A f
 | `⌃⇧9` | All Displays |
 | `⌃⇧S` | Scrolling Window (press again to finish) |
 | `⌃⇧T` | Capture Text (OCR) |
+| `⌃⇧V` | Studio |
 | `⌃⇧0` | Show or hide the capture panel |
 | `⌃⇧R` | Start or stop recording |
 | `⌃⇧P` | Pause or resume recording |
@@ -756,10 +799,12 @@ Groups marked **Applies while recording** can be changed during a recording. A f
 | **The video will not play on another device** | Use **H.264** and turn off **Sharper colored text** for your next recording. |
 | **Colored text looks soft** | Turn on **Sharper colored text**, and use **Native** resolution. |
 | **"Frames dropped" appears** | Try a lower frame rate and close busy apps. |
-| **The file is too big** | Trim it, or next time use 30 fps, **Balanced** or **Compact** quality, or **Standard** resolution. |
+| **The file is too big** | Pick a smaller size or **Smaller file** in Studio's Export tab, trim it, or next time use 30 fps, **Balanced** or **Compact** quality, or **Standard** resolution. |
 | **OCR misreads words** | Choose the language in Settings > Editor > Text recognition, and capture the text larger if you can. |
 | **OCR finds no text** | Zoom in on the page before capturing, or drag a tighter box around clear text. |
 | **Key presses are not shown** | Turn on **Show pressed keys** and allow **Accessibility**. |
+| **A GIF is refused or very large** | GIFs are limited to 90 seconds. Lower the frame rate or width, or save MP4. |
+| **Make captions says there is no sound** | The video has no sound track to write down. |
 | **The recording controls are hidden** | Check **Show the floating controls**. You can always use `⌃⇧R` or the menu bar icon. |
 | **The app icon looks dark** | macOS can restyle icons to match your icon style in System Settings > Appearance. |
 

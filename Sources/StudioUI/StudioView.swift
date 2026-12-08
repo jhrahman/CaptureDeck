@@ -13,6 +13,7 @@ struct StudioView: View {
     var openFile: () -> Void
     var export: () -> Void
     var reveal: (URL) -> Void
+    var initialTab = StudioInspector.Tab.edit
     @State private var dropTargeted = false
     @State private var recentRefresh = 0
     @AppStorage("studio.tipsDismissed") private var tipsDismissed = false
@@ -28,7 +29,7 @@ struct StudioView: View {
                     transport
                 }
                 Divider()
-                StudioInspector(document: document, export: export, reveal: reveal)
+                StudioInspector(document: document, export: export, tab: initialTab)
                     .frame(width: 300)
             }
             Divider()
@@ -53,7 +54,7 @@ struct StudioView: View {
     private var tips: some View {
         HStack(spacing: 10) {
             Image(systemName: "lightbulb").foregroundStyle(Color(Theme.accent))
-            Text("Drag the yellow handles to trim  ·  **S** splits at the playhead  ·  **Delete** cuts a clip out  ·  **⌘Z** undoes")
+            Text("Drag the yellow handles to trim.   **S** splits at the playhead.   **Delete** removes a clip.   **M** mutes it.   **Esc** unpicks.   **⌘Z** undoes.")
                 .font(.system(size: 12)).foregroundStyle(Color(Theme.textSecondary)).lineLimit(1)
             Spacer()
             Button("Got it") { tipsDismissed = true }.controlSize(.small)
@@ -66,7 +67,7 @@ struct StudioView: View {
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            Button { openFile() } label: { Label("Open Video…", systemImage: "folder") }.help("Open a video to edit (⌘O)")
+            Button { openFile() } label: { Label("Open Video", systemImage: "folder") }.help("Open a video to edit (⌘O)")
             Spacer()
             HStack(spacing: 8) {
                 Text(document.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
@@ -77,16 +78,16 @@ struct StudioView: View {
             }
             Spacer()
             Button { document.undo() } label: { Image(systemName: "arrow.uturn.backward") }
-                .disabled(!document.canUndo).help("Undo (⌘Z)").accessibilityLabel("Undo")
+                .disabled(!document.canUndo).help(document.undoName.map { "Undo \($0) (⌘Z)" } ?? "Undo (⌘Z)").accessibilityLabel("Undo")
             Button { document.redo() } label: { Image(systemName: "arrow.uturn.forward") }
-                .disabled(!document.canRedo).help("Redo (⇧⌘Z)").accessibilityLabel("Redo")
+                .disabled(!document.canRedo).help(document.redoName.map { "Redo \($0) (⇧⌘Z)" } ?? "Redo (⇧⌘Z)").accessibilityLabel("Redo")
             if document.isUnsavedRecording {
                 Button("Delete", role: .destructive) { confirmDiscard() }.help("Delete this recording")
-                Button { export() } label: { Text("Save As…") }.disabled(!document.canExport).help("Choose where to save (⌘E)")
+                Button { export() } label: { Text("Save As") }.disabled(!document.canExport).help("Choose where to save (⌘E)")
                 Button { document.saveRecording() } label: { Text("Save").fontWeight(.semibold) }
                     .buttonStyle(.borderedProminent).tint(Color(Theme.accent)).disabled(!document.canExport).help("Save into your recordings folder")
             } else {
-                Button { export() } label: { Text("Export…").fontWeight(.semibold) }
+                Button { export() } label: { Text("Export").fontWeight(.semibold) }
                     .buttonStyle(.borderedProminent).tint(Color(Theme.accent)).disabled(!document.canExport).help("Save the edited video (⌘E)")
             }
         }
@@ -110,7 +111,7 @@ struct StudioView: View {
             Color(Theme.canvasBackground)
             switch document.phase {
             case .empty: emptyState
-            case .loading: ProgressView("Opening…").controlSize(.regular)
+            case .loading: ProgressView("Opening").controlSize(.regular)
             case .failed(let why): failure(why)
             case .ready:
                 if document.mapping.pieces.isEmpty {
@@ -118,13 +119,21 @@ struct StudioView: View {
                 } else {
                     StudioPlayerView(player: document.player)
                         .contentShape(Rectangle())
-                        .onTapGesture { document.togglePlay() }
+                        .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); document.togglePlay() }
                         .overlay(alignment: .topTrailing) { if document.isUpdating { ProgressView().controlSize(.small).padding(10) } }
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+                if let notice = document.notice { StudioNoticeView(document: document, notice: notice).id(notice.id).transition(.opacity) }
+                if document.exportState != .idle { StudioExportBanner(document: document, reveal: reveal) }
+            }
+            .padding(.bottom, 12).padding(.horizontal, 12)
+            .animation(.easeOut(duration: 0.18), value: document.notice)
+        }
     }
 
     private var emptyState: some View {
@@ -134,7 +143,7 @@ struct StudioView: View {
             Text("Drop a video here, or open one. Cut out the slow parts, speed things up and export it, all on your Mac.")
                 .font(.system(size: 13)).foregroundStyle(Color(Theme.textSecondary)).multilineTextAlignment(.center).frame(maxWidth: 380)
             HStack(spacing: 10) {
-                Button { openFile() } label: { Text("Open Video…").frame(minWidth: 110) }.buttonStyle(.borderedProminent).tint(Color(Theme.accent)).controlSize(.large)
+                Button { openFile() } label: { Text("Open Video").frame(minWidth: 110) }.buttonStyle(.borderedProminent).tint(Color(Theme.accent)).controlSize(.large)
                 Button { document.loadDemo() } label: { Text("Try it with a sample").frame(minWidth: 130) }.controlSize(.large)
             }
             recentList
@@ -172,7 +181,7 @@ struct StudioView: View {
     private func failure(_ why: String) -> some View {
         message("This video could not be opened", why, symbol: "exclamationmark.triangle")
             .overlay(alignment: .bottom) {
-                HStack { Button("Open Another…") { openFile() }; Button("Try the sample") { document.loadDemo() } }.padding(.bottom, 40)
+                HStack { Button("Open Another") { openFile() }; Button("Try the sample") { document.loadDemo() } }.padding(.bottom, 40)
             }
     }
 
@@ -193,19 +202,31 @@ struct StudioView: View {
     // MARK: Transport
 
     private var transport: some View {
-        HStack(spacing: 14) {
-            Button { document.step(frames: -1) } label: { Image(systemName: "backward.frame.fill") }.help("Back one frame (←)").accessibilityLabel("Back one frame")
-            Button { document.togglePlay() } label: { Image(systemName: document.isPlaying ? "pause.fill" : "play.fill").frame(width: 18) }
-                .keyboardShortcut(.space, modifiers: []).help("Play or pause (Space)").accessibilityLabel(document.isPlaying ? "Pause" : "Play")
-            Button { document.step(frames: 1) } label: { Image(systemName: "forward.frame.fill") }.help("Forward one frame (→)").accessibilityLabel("Forward one frame")
-            Spacer()
+        HStack(spacing: 12) {
+            Group {
+                Button { document.step(frames: -1) } label: { Image(systemName: "backward.frame.fill") }.help("Back one frame (←)").accessibilityLabel("Back one frame")
+                Button { document.togglePlay() } label: { Image(systemName: document.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 17)).frame(width: 20) }
+                    .help("Play or pause (Space)").accessibilityLabel(document.isPlaying ? "Pause" : "Play")
+                Button { document.step(frames: 1) } label: { Image(systemName: "forward.frame.fill") }.help("Forward one frame (→)").accessibilityLabel("Forward one frame")
+            }
+            .buttonStyle(.borderless)
+            Divider().frame(height: 18)
+            Button { document.split() } label: { Label("Split", systemImage: "scissors") }.help("Split at the playhead (S)")
+            Button { document.deleteSelection() } label: { Label("Delete", systemImage: "trash") }
+                .help("Remove \(document.activeClipName?.lowercased() ?? "the clip") (Delete)")
+            if let held = document.freezeAtPlayhead {
+                Button { document.removeFreeze(held.id) } label: { Label("Unfreeze", systemImage: "snowflake") }.help("Remove the held picture at the playhead (F)")
+            } else {
+                Button { document.addFreeze() } label: { Label("Freeze", systemImage: "snowflake") }.help("Hold this picture for two seconds (F)")
+            }
+            Spacer(minLength: 8)
             Text("\(Timecode.precise(document.editedPlayhead)) / \(Timecode.precise(document.editedDuration))")
-                .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color(Theme.textSecondary))
+                .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color(Theme.textPrimary)).lineLimit(1).fixedSize()
             if document.isLoaded, abs(document.editedDuration - document.timeline.sourceDuration) > 0.05 {
-                Text("was \(Timecode.precise(document.timeline.sourceDuration))").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+                Text("was \(Timecode.precise(document.timeline.sourceDuration))").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).lineLimit(1)
             }
         }
-        .buttonStyle(.borderless).disabled(!document.isLoaded)
+        .disabled(!document.isLoaded)
         .padding(.horizontal, 14).padding(.vertical, 8).background(Color(Theme.surface))
     }
 }
@@ -215,28 +236,47 @@ struct StudioView: View {
 struct StudioInspector: View {
     @ObservedObject var document: StudioDocument
     var export: () -> Void
-    var reveal: (URL) -> Void
-    @State private var uploadStatus: String?
+
+    enum Tab: String, CaseIterable { case edit = "Edit", look = "Look", effects = "Effects", audio = "Audio", export = "Export" }
+    @State var tab = Tab.edit
 
     private let speeds: [Double] = [0.25, 0.5, 1, 1.5, 2, 4, 8]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                clipSection
-                trimSection
-                backgroundSection
-                if document.pointerTrack != nil { pointerSection }
-                if document.hasWebcam { webcamSection }
-                zoomSection
-                labelsSection
-                captionsSection
-                audioSection
-                exportSection
+        VStack(spacing: 0) {
+            Picker("Panel", selection: $tab) {
+                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            .padding(14)
+            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 12).padding(.vertical, 10)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    switch tab {
+                    case .edit:
+                        clipSection
+                        trimSection
+                        Button { document.resetAllEdits() } label: { Label("Reset all edits", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity) }
+                            .disabled(!document.hasEdits).help("Back to the original video. ⌘Z brings your edits back.")
+                    case .look:
+                        backgroundSection
+                        if document.pointerTrack != nil { pointerSection }
+                        if document.hasWebcam { webcamSection }
+                    case .effects:
+                        zoomSection
+                        labelsSection
+                    case .audio:
+                        audioSection.disabled(!document.isLoaded)
+                        captionsSection
+                    case .export:
+                        exportSection
+                    }
+                }
+                .padding(12)
+            }
+            .id(tab)                                                   // each tab starts at its top
         }
         .background(Color(Theme.surface))
+        .onChange(of: document.soundPicks) { _ in tab = .audio }
     }
 
     private func card<Content: View>(_ title: String, symbol: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -248,58 +288,85 @@ struct StudioInspector: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(Theme.raisedPanel)))
     }
 
+    private func hint(_ text: String) -> some View {
+        Text(text).font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func speedTitle(_ value: Double) -> String { String(format: "%g×", value) }
+
     // Clip
 
     private var clipSection: some View {
-        card("Clip", symbol: "scissors") {
-            if let clip = document.selectedClip ?? document.timeline.clip(at: document.playhead), document.isLoaded {
-                Text("\(Timecode.precise(clip.start)) to \(Timecode.precise(clip.end))  ·  \(String(format: "%.1f", clip.duration)) s")
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(Color(Theme.textPrimary))
-                Text(document.selectedClip == nil ? "Showing the clip under the playhead. Click a clip on the timeline to pick it." : "Picked clip")
-                    .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
-            } else {
-                Text(document.isLoaded ? "The playhead is in a part that was cut out." : "Open a video to start.")
-                    .font(.system(size: 12)).foregroundStyle(Color(Theme.textSecondary))
-            }
-            HStack {
-                if let held = document.freezeAtPlayhead {
-                    Button { document.removeFreeze(held.id) } label: { Label("Unfreeze", systemImage: "snowflake") }.help("Remove the held picture at the playhead")
-                } else {
-                    Button { document.addFreeze() } label: { Label("Freeze", systemImage: "snowflake") }.help("Hold this picture for two seconds (F)")
+        card("Clip", symbol: "film") {
+            if let clip = document.activeClip, document.isLoaded {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(document.activeClipName ?? "Clip").font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    if document.selectedClip != nil, document.timeline.clips.count > 1 {
+                        Button("Unpick") { document.selectedClip = nil }.buttonStyle(.link).font(.system(size: 11)).help("Esc")
+                    }
                 }
-                Button { document.split() } label: { Label("Split", systemImage: "scissors") }.help("Split at the playhead (S)")
-                Button(role: .destructive) { document.deleteSelection() } label: { Label("Delete", systemImage: "trash") }.help("Cut this clip out (Delete)")
-            }.disabled(!document.isLoaded)
+                Text("\(Timecode.precise(clip.start)) to \(Timecode.precise(clip.end))  (\(String(format: "%.1f", clip.duration)) s)")
+                    .font(.system(size: 11, design: .monospaced)).foregroundStyle(Color(Theme.textSecondary))
+            } else {
+                hint(document.isLoaded ? "The playhead is in a part that was cut out." : "Open a video to start.")
+            }
             Text("Speed").font(.system(size: 11, weight: .medium)).foregroundStyle(Color(Theme.textSecondary))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                 ForEach(speeds, id: \.self) { value in
-                    let on = abs(document.currentSpeed - value) < 0.001
+                    let on = document.isLoaded && document.activeClip != nil && abs(document.currentSpeed - value) < 0.001
                     Button { document.setSpeed(value) } label: {
-                        Text(value == value.rounded() ? "\(Int(value))×" : String(format: "%g×", value)).font(.system(size: 12, weight: .medium)).frame(maxWidth: .infinity)
+                        Text(speedTitle(value)).font(.system(size: 12, weight: on ? .bold : .medium))
+                            .foregroundStyle(on ? Color(Theme.textOnAccent) : Color(Theme.textPrimary))
+                            .frame(maxWidth: .infinity, minHeight: 26)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color(Theme.accent) : Color.primary.opacity(0.1)))
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.bordered).tint(on ? Color(Theme.accent) : nil)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Color(Theme.accent) : .clear, lineWidth: 1.5))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Speed \(speedTitle(value))").accessibilityAddTraits(on ? .isSelected : [])
                 }
             }.disabled(!document.isLoaded)
-            Text(document.selectedClip == nil ? "Applies to the whole video until you pick a clip." : "Applies to the picked clip.")
-                .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+            if document.timeline.clips.count > 1 {
+                Button("Use \(speedTitle(document.currentSpeed)) for every clip") { document.setSpeed(document.currentSpeed, wholeVideo: true) }
+                    .font(.system(size: 11)).disabled(!document.isLoaded)
+            }
+            hint(document.timeline.clips.count > 1 ? "Click a clip on the timeline to change another one." : "Split the video (S) to give one part its own speed.")
+            if let held = document.freezeAtPlayhead {
+                Divider()
+                Picker("Hold picture for", selection: Binding(get: { held.duration }, set: { document.setFreezeLength($0, for: held.id) })) {
+                    ForEach(Array(Set([1, 2, 3, 5, 10, held.duration])).sorted(), id: \.self) { Text(String(format: "%g s", $0)).tag($0) }
+                }
+            }
         }
     }
 
     // Trim
 
     private var trimSection: some View {
-        card("Trim", symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right") {
-            HStack {
-                Button { document.setTrim(start: document.playhead) } label: { Text("Start here") }.help("Start the video at the playhead (I)")
-                Button { document.setTrim(end: document.playhead) } label: { Text("End here") }.help("End the video at the playhead (O)")
-            }.disabled(!document.isLoaded)
-            HStack {
-                Button("Reset trim") { document.resetTrim() }.disabled(!document.isLoaded || document.timeline.trim == TimeSpan(0, document.timeline.sourceDuration))
-                Button("Reset all edits") { document.resetAllEdits() }.disabled(!document.hasEdits)
+        card("Trim", symbol: "arrow.left.and.right") {
+            if document.isLoaded {
+                HStack {
+                    trimValue("Start", document.timeline.trim.start)
+                    Spacer()
+                    trimValue("End", document.timeline.trim.end)
+                }
             }
-            Text("Or drag the yellow handles on the timeline.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+            HStack {
+                Button { document.setTrim(start: document.playhead) } label: { Text("Set start").frame(maxWidth: .infinity) }.help("Start the video at the playhead (I)")
+                Button { document.setTrim(end: document.playhead) } label: { Text("Set end").frame(maxWidth: .infinity) }.help("End the video at the playhead (O)")
+            }.disabled(!document.isLoaded)
+            if document.isTrimmed {
+                Button("Remove trim") { document.resetTrim() }.font(.system(size: 11))
+            }
+            hint("Uses where the playhead is now. You can also drag the yellow handles on the timeline.")
+        }
+    }
+
+    private func trimValue(_ title: String, _ time: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+            Button { document.seek(toSource: time) } label: { Text(Timecode.precise(time)).font(.system(size: 13, weight: .medium, design: .monospaced)) }
+                .buttonStyle(.plain).help("Show this moment")
         }
     }
 
@@ -351,32 +418,100 @@ struct StudioInspector: View {
 
     // Sound
 
-    private var audioSection: some View {
-        card("Sound", symbol: "waveform") {
-            HStack {
-                Text("Video").font(.system(size: 12)).frame(width: 48, alignment: .leading)
-                VolumeSlider(value: document.audio.originalVolume) { document.setOriginalVolume($0) }
+    @ViewBuilder private var audioSection: some View {
+        if document.soundTrackCount > 0 {
+            card("Video sound", symbol: "waveform") {
+                ForEach(0..<document.soundTrackCount, id: \.self) { track in
+                    let mix = document.audio.mix(ofTrack: track)
+                    // With one track, the slider is the video's whole volume; with more, each has its own.
+                    volumeRow(document.trackName(track), muted: mix.muted, value: document.soundTrackCount == 1 ? document.audio.originalVolume : mix.volume,
+                              mute: { document.setTrackMuted(!mix.muted, track: track) },
+                              set: { document.soundTrackCount == 1 ? document.setOriginalVolume($0) : document.setTrackVolume($0, track: track) })
+                }
+                if document.soundTrackCount > 1 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "slider.horizontal.3").foregroundStyle(Color(Theme.textSecondary)).frame(width: 18)
+                        Text("All").font(.system(size: 12)).frame(width: 52, alignment: .leading)
+                        VolumeSlider(value: document.audio.originalVolume) { document.setOriginalVolume($0) }
+                    }
+                }
+                Divider()
+                fadeRow("Fade in", value: document.audio.fadeIn) { document.setFade(in: $0) }
+                fadeRow("Fade out", value: document.audio.fadeOut) { document.setFade(out: $0) }
+            }
+            card("This clip's sound", symbol: "speaker.wave.2") {
+                if let clip = document.activeClip {
+                    HStack {
+                        Text(document.activeClipName ?? "Clip").font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                        Text(document.pickedTrack.map { document.trackName($0) } ?? "All sound").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+                    }
+                    ForEach(0..<document.soundTrackCount, id: \.self) { track in
+                        if document.pickedTrack == nil || document.pickedTrack == track {
+                            HStack {
+                                Text(document.trackName(track)).font(.system(size: 12)).frame(width: 76, alignment: .leading).lineLimit(1)
+                                VolumeSlider(value: document.clipVolume(track: track, clip: clip)) { document.setClipVolume($0, track: track) }
+                            }
+                        }
+                    }
+                    Button { document.toggleClipMute() } label: {
+                        Label(document.isActiveClipMuted ? "Unmute this clip" : "Mute this clip", systemImage: document.isActiveClipMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                            .frame(maxWidth: .infinity)
+                    }.help("Mute or unmute the sound of this clip (M)")
+                    if document.hasClipVolumes { Button("Reset every clip's volume") { document.clearClipVolumes() }.font(.system(size: 11)) }
+                } else {
+                    hint("The playhead is in a part that was cut out.")
+                }
+                hint("Split (S) to give one part its own volume, or drag the line on a sound lane.")
+            }
+        }
+        card("Music or voice-over", symbol: "music.note") {
+            if let problem = document.musicProblem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             if let music = document.audio.musicURL {
                 HStack {
-                    Text("Music").font(.system(size: 12)).frame(width: 48, alignment: .leading)
-                    VolumeSlider(value: document.audio.musicVolume) { document.setMusicVolume($0) }
-                    Button { document.setMusic(nil) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(Color(Theme.textSecondary)).help("Remove the music")
+                    Text(music.lastPathComponent).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button { document.setMusic(nil) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
+                        .foregroundStyle(Color(Theme.textSecondary)).help("Remove the music").accessibilityLabel("Remove the music")
                 }
-                Text(music.lastPathComponent).font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).lineLimit(1).truncationMode(.middle)
+                volumeRow("Volume", muted: document.audio.musicMuted, value: document.audio.musicVolume,
+                          mute: { document.setMusicMuted(!document.audio.musicMuted) }, set: { document.setMusicVolume($0) })
+                if let span = document.musicSpan {
+                    Text("Plays \(Timecode.precise(span.start)) to \(Timecode.precise(span.end)) of the video")
+                        .font(.system(size: 11, design: .monospaced)).foregroundStyle(Color(Theme.textSecondary))
+                }
+                HStack {
+                    Button { document.moveMusic(to: document.editedPlayhead) } label: { Text("Start at playhead").frame(maxWidth: .infinity) }
+                    Button { document.resetMusicTiming() } label: { Text("Reset timing").frame(maxWidth: .infinity) }
+                        .disabled(document.audio.musicStart == 0 && document.audio.musicOffset == 0 && document.audio.musicLength == nil)
+                }.controlSize(.small)
+                Toggle("Repeat until the video ends", isOn: Binding(get: { document.audio.musicLoops }, set: { document.setMusicLoops($0) })).font(.system(size: 12))
+                fadeRow("Fade in", value: document.audio.musicFadeIn) { document.setMusicFade(in: $0) }
+                fadeRow("Fade out", value: document.audio.musicFadeOut) { document.setMusicFade(out: $0) }
+                Button { StudioMusic.choose(for: document) } label: { Text("Replace") }.controlSize(.small)
             } else {
-                Button { chooseMusic() } label: { Label("Add music or voice-over…", systemImage: "music.note") }
+                Button { StudioMusic.choose(for: document) } label: { Label("Add music or voice-over", systemImage: "plus").frame(maxWidth: .infinity) }
+                hint("It gets its own lane on the timeline, where you can move and trim it.")
             }
-            Text("Music starts with the video and stops when either ends.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
         }
-        .disabled(!document.isLoaded)
     }
 
-    private func chooseMusic() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio]
-        panel.message = "Choose a music or voice-over file"
-        if panel.runModal() == .OK, let url = panel.url { document.setMusic(url) }
+    private func volumeRow(_ title: String, muted: Bool, value: Double, mute: @escaping () -> Void, set: @escaping (Double) -> Void) -> some View {
+        HStack(spacing: 6) {
+            Button(action: mute) {
+                Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").foregroundStyle(muted ? Color.orange : Color(Theme.textPrimary)).frame(width: 18)
+            }.buttonStyle(.plain).help(muted ? "Unmute" : "Mute").accessibilityLabel(muted ? "Unmute \(title)" : "Mute \(title)")
+            Text(title).font(.system(size: 12)).frame(width: 52, alignment: .leading).lineLimit(1).help(title)
+            VolumeSlider(value: value, commit: set).opacity(muted ? 0.5 : 1)
+        }
+    }
+
+    private func fadeRow(_ title: String, value: Double, set: @escaping (Double) -> Void) -> some View {
+        Picker(title, selection: Binding(get: { value }, set: set)) {
+            ForEach(Array(Set([0, 0.5, 1, 2, 3, 5, value])).sorted(), id: \.self) { Text($0 == 0 ? "None" : String(format: "%g s", $0)).tag($0) }
+        }.font(.system(size: 12))
     }
 
     // Captions
@@ -384,9 +519,9 @@ struct StudioInspector: View {
     private var captionsSection: some View {
         card("Captions", symbol: "captions.bubble") {
             HStack {
-                Button { document.generateCaptions() } label: { Label(document.isTranscribing ? "Listening…" : "Make captions", systemImage: "waveform") }
+                Button { document.generateCaptions() } label: { Label(document.isTranscribing ? "Listening" : "Make captions", systemImage: "waveform") }
                     .disabled(document.isTranscribing).help("Writes down what is said, on this Mac")
-                Button("Open .srt…") { openSRT() }
+                Button("Open .srt") { openSRT() }
             }
             if document.isTranscribing { ProgressView().controlSize(.small) }
             if let message = document.captionMessage { Text(message).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
@@ -395,13 +530,13 @@ struct StudioInspector: View {
                 ForEach(document.captions) { caption in
                     HStack(spacing: 6) {
                         Button(Timecode.precise(caption.span.start)) { document.seek(toSource: caption.span.start) }.buttonStyle(.link).font(.system(size: 10, design: .monospaced))
-                        CaptionField(text: caption.text) { document.setCaptionText($0, for: caption.id) }
+                        CommitField(title: "Caption", text: caption.text) { document.setCaptionText($0, for: caption.id) }.font(.system(size: 11))
                         Button { document.removeCaption(caption.id) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
                             .foregroundStyle(Color(Theme.textSecondary))
                     }
                 }
                 HStack {
-                    Button("Save .srt…") { saveSRT() }
+                    Button("Save .srt") { saveSRT() }
                     Button("Remove all") { document.clearCaptions() }
                 }
             }
@@ -466,8 +601,7 @@ struct StudioInspector: View {
                 }
             }
             if !document.zoomTrack.isEmpty { Button("Remove all zooms") { document.clearZooms() } }
-            Text(document.zoomTrack.isEmpty ? "Zooms ease in and out by themselves." : "The picture eases in and out of each zoom.")
-                .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+            hint((document.pointerTrack?.clicks.isEmpty ?? true) ? "“Zoom on clicks” needs a recording made with CaptureDeck that has clicks in it. “Add here” works on any video." : "The picture eases in and out of each zoom.")
         }
         .disabled(!document.isLoaded)
     }
@@ -479,61 +613,15 @@ struct StudioInspector: View {
             Picker("Format", selection: $document.exportFormat) {
                 ForEach(ExportFormat.allCases, id: \.self) { Text($0.fileExtension.uppercased()).tag($0) }
             }.pickerStyle(.segmented).labelsHidden()
-            if document.exportFormat != .gif {
-                Picker("Quality", selection: $document.exportQuality) {
-                    ForEach(StudioQuality.allCases, id: \.self) { Text($0.title).tag($0) }
-                }.labelsHidden()
-                Picker("Size", selection: $document.exportScale) {
-                    ForEach(StudioScale.allCases, id: \.self) { Text($0.title).tag($0) }
-                }.labelsHidden()
-            } else {
-                HStack {
-                    Picker("Frame rate", selection: $document.gifOptions.frameRate) {
-                        ForEach([8, 10, 12, 15, 20, 25], id: \.self) { Text("\($0) fps").tag($0) }
-                    }
-                    Picker("Width", selection: $document.gifOptions.maximumWidth) {
-                        ForEach([480, 640, 960, 1280, 1920], id: \.self) { Text("\($0) px").tag($0) }
-                    }
-                }
-                Text("GIFs are best for clips under a minute.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
-            }
             if let recording = document.recording {
-                Text(recording.summary).font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
+                hint(recording.summary)
                 if let warning = recording.warning {
                     Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if let bytes = document.estimatedExportBytes {
-                Text((document.estimateIsExact ? "File size: " : "File size: about ") + FileSizeText.text(bytes))
-                    .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
-            }
-            if document.isLoaded {
-                Text("Result: \(Timecode.precise(document.editedDuration))" + (document.hasEdits ? " (from \(Timecode.precise(document.timeline.sourceDuration)))" : ""))
-                    .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
-            }
-            switch document.exportState {
-            case .idle:
-                Button { export() } label: { Text("Export…").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).tint(Color(Theme.accent)).disabled(!document.canExport)
-            case .working(let value):
-                ProgressView(value: value) { Text("Exporting…").font(.system(size: 11)) }
-                Button("Cancel") { document.cancelExport() }
-            case .done(let url, let bytes):
-                Label("Saved, \(FileSizeText.text(bytes))", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 12))
-                HStack {
-                    Button("Show in Finder") { reveal(url) }
-                    Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.writeObjects([url as NSURL]) }.help("Copy the file, to paste into a chat, an email or a folder")
-                    Button("Done") { document.dismissExportResult() }
-                }
-                if let uploader = StudioController.uploader, uploader.isEnabled() {
-                    HStack {
-                        Button { uploader.upload(url) { uploadStatus = $0 } } label: { Label("Upload", systemImage: "icloud.and.arrow.up") }
-                        if let uploadStatus { Text(uploadStatus).font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)) }
-                    }
-                }
-            case .failed(let why):
-                Label(why, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
-                Button("Try again") { document.dismissExportResult() }
-            }
+            if document.isLoaded { ExportSettings(document: document) }
+            Button { export() } label: { Text(document.isExporting ? "Exporting" : "Export").frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent).tint(Color(Theme.accent)).controlSize(.large).disabled(!document.canExport)
         }
     }
 }
@@ -620,14 +708,13 @@ private struct AnnotationRow: View {
     @State private var x = 0.0
     @State private var y = 0.0
     @State private var size = 0.0
-    @State private var text = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Image(systemName: item.kind == .text ? "textformat" : (item.kind == .box ? "rectangle.dashed" : "scribble.variable")).frame(width: 16)
                 if item.kind == .text {
-                    TextField("Text", text: $text).textFieldStyle(.roundedBorder).onSubmit { save { $0.text = text } }
+                    CommitField(title: "Text", text: item.text) { value in save { $0.text = value } }
                 } else {
                     Text(item.kind.title).font(.system(size: 12, weight: .medium))
                 }
@@ -636,13 +723,14 @@ private struct AnnotationRow: View {
                     .foregroundStyle(Color(Theme.textSecondary)).help("Remove")
             }
             HStack(spacing: 6) {
-                Button("\(Timecode.precise(item.span.start))") { document.seek(toSource: item.span.start) }.buttonStyle(.link).font(.system(size: 11, design: .monospaced))
-                Text("to").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
-                Button("\(Timecode.precise(item.span.end))") { document.seek(toSource: item.span.end) }.buttonStyle(.link).font(.system(size: 11, design: .monospaced))
-                Spacer()
-                Button("Start here") { save { $0.span = TimeSpan(min(document.playhead, $0.span.end - 0.5), $0.span.end) } }.font(.system(size: 11))
-                Button("End here") { save { $0.span = TimeSpan($0.span.start, max(document.playhead, $0.span.start + 0.5)) } }.font(.system(size: 11))
-            }
+                Button(Timecode.precise(item.span.start)) { document.seek(toSource: item.span.start) }.buttonStyle(.link).help("Go to where it appears")
+                Text("to").foregroundStyle(Color(Theme.textSecondary))
+                Button(Timecode.precise(item.span.end)) { document.seek(toSource: item.span.end) }.buttonStyle(.link).help("Go to where it goes away")
+            }.font(.system(size: 11, design: .monospaced))
+            HStack(spacing: 6) {
+                Button { save { $0.span = TimeSpan(min(document.playhead, $0.span.end - 0.5), $0.span.end) } } label: { Text("Start here").frame(maxWidth: .infinity) }.help("Appear at the playhead")
+                Button { save { $0.span = TimeSpan($0.span.start, max(document.playhead, $0.span.start + 0.5)) } } label: { Text("End here").frame(maxWidth: .infinity) }.help("Go away at the playhead")
+            }.controlSize(.small)
             if item.kind != .stroke {                                             // a drawing keeps the place it was drawn
                 slider("Across", $x, 0...1) { $0.x = x }
                 slider("Down", $y, 0...1) { $0.y = y }
@@ -650,8 +738,8 @@ private struct AnnotationRow: View {
             slider(item.kind == .stroke ? "Pen" : "Size", $size, item.kind == .text ? 0.02...0.15 : (item.kind == .stroke ? 0.002...0.02 : 0.05...0.8)) { $0.size = size }
         }
         .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
-        .onAppear { (x, y, size, text) = (item.x, item.y, item.size, item.text) }
-        .onChange(of: item) { new in (x, y, size, text) = (new.x, new.y, new.size, new.text) }
+        .onAppear { (x, y, size) = (item.x, item.y, item.size) }
+        .onChange(of: item) { new in (x, y, size) = (new.x, new.y, new.size) }
     }
 
     private func save(_ edit: (inout StudioAnnotation) -> Void) {
@@ -666,17 +754,6 @@ private struct AnnotationRow: View {
             Text(title).font(.system(size: 11)).frame(width: 46, alignment: .leading)
             Slider(value: value, in: range) { editing in if !editing { save(commit) } }
         }
-    }
-}
-
-
-private struct CaptionField: View {
-    let text: String
-    let commit: (String) -> Void
-    @State private var draft = ""
-    var body: some View {
-        TextField("", text: $draft).textFieldStyle(.roundedBorder).font(.system(size: 11))
-            .onAppear { draft = text }.onChange(of: text) { draft = $0 }.onSubmit { commit(draft) }
     }
 }
 

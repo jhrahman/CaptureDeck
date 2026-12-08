@@ -136,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             modes: modes, store: store,
             extras: { [weak self] in
                 guard let self, self.store.bool(SettingID.panelEditorButtons) else { return [] }
-                return [PanelExtra(id: "openImage", symbol: "folder", title: "Open Image in Editor…") { self.editor.openDocument(nil) },
+                return [PanelExtra(id: "openImage", symbol: "folder", title: "Open Image in Editor") { self.editor.openDocument(nil) },
                  PanelExtra(id: "clipboard", symbol: "doc.on.clipboard", title: "Edit Image from Clipboard") { self.editor.pasteAsNewTab(nil) }]
             },
             recordButton: { [weak self] in
@@ -144,12 +144,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             onDropImages: { [weak self] urls in self?.editor.openImages(at: urls) }
         ) { [coordinator] id in coordinator?.run(modeID: id) }
-        coordinator.beforeCapture = { [panel, editor] in await panel?.suspend(); await editor?.suspendWindows() }
+        coordinator.beforeCapture = { [weak self, panel, editor] in self?.statusItem?.menu.close(); await panel?.suspend(); await editor?.suspendWindows() }
         coordinator.afterCapture = { [panel, editor, recording] in
             if recording?.isActive != true { panel?.resume() }        // it must not reappear in a running recording
             editor?.resumeWindows()
         }
-        recording.beforeRecording = { [panel] in await panel?.suspend() }
+        recording.beforeRecording = { [weak self, panel] in self?.statusItem?.menu.close(); await panel?.suspend() }
         recording.afterRecording = { [panel] in panel?.resume() }
         coordinator.openInEditor = { [editor] image in editor?.open(image: image) }
 

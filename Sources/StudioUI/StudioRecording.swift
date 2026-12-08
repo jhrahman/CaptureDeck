@@ -20,9 +20,12 @@ public struct StudioRecording {
     public let summary: String
     public let warning: String?
     public let onSaved: @MainActor (URL, Int64) -> Void
+    /// The setting "one sound track": the Mac's sound and the microphone are put together when the file is saved.
+    public let mixesAudio: Bool
 
     public init(files: [URL], working: URL, pointer: URL? = nil, camera: URL? = nil, name: String, folder: URL, format: ExportFormat, gif: GIFOptions, summary: String,
-                warning: String?, onSaved: @escaping @MainActor (URL, Int64) -> Void) {
+                warning: String?, mixesAudio: Bool = false, onSaved: @escaping @MainActor (URL, Int64) -> Void) {
+        self.mixesAudio = mixesAudio
         self.files = files; self.working = working; self.pointer = pointer; self.camera = camera; self.name = name; self.folder = folder; self.format = format
         self.gif = gif; self.summary = summary; self.warning = warning; self.onSaved = onSaved
     }

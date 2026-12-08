@@ -16,6 +16,7 @@ final class StudioEncoder: @unchecked Sendable {
     private let lock = NSLock()
     private var stopped = false
     private let duration: Double
+    private let range: CMTimeRange?
     private let progress: @Sendable (Double) -> Void
 
     static func bitrate(width: Int, height: Int, frameRate: Double, quality: StudioQuality) -> Int {
@@ -23,14 +24,16 @@ final class StudioEncoder: @unchecked Sendable {
         return Int(min(max(Double(width * height) * frameRate * perPixel, 1_000_000), 40_000_000))
     }
 
-    init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, scale: StudioScale = .original, videoComposition framed: AVVideoComposition? = nil, audioMix: AVAudioMix? = nil,
+    init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, scale: StudioScale = .original, videoComposition framed: AVVideoComposition? = nil, audioMix: AVAudioMix? = nil, range: CMTimeRange? = nil,
          progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let videoTrack = try await composition.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
         let audioTracks = try await composition.loadTracks(withMediaType: .audio)
         duration = max(0.001, try await composition.load(.duration).seconds)
         self.progress = progress
+        self.range = range
 
         reader = try AVAssetReader(asset: composition)
+        if let range { reader.timeRange = range }
         let layout = framed.map { $0.mutableCopy() as! AVMutableVideoComposition } ?? AVMutableVideoComposition(propertiesOf: composition)
         let size = layout.renderSize
         let rate = max(1, Double(try await videoTrack.load(.nominalFrameRate)))
@@ -98,13 +101,18 @@ final class StudioEncoder: @unchecked Sendable {
 
     func cancel() {
         lock.withLock { stopped = true }
-        reader.cancelReading()
+        // Cancelling the reader while another thread is reading from it crashes, so it is done on the queue that does the reading.
+        queue.async { [self] in
+            if reader.status == .reading { reader.cancelReading() }
+        }
     }
 
     func run() async throws {
-        guard reader.startReading() else { throw StudioError.failed(reader.error?.localizedDescription ?? "The edited video could not be read.") }
+        // Cancelled before it began: starting a cancelled reader is not allowed. The lock keeps a cancel from landing in between.
+        guard let started = lock.withLock({ stopped ? nil : reader.startReading() }) else { throw CancellationError() }
+        guard started else { throw StudioError.failed(reader.error?.localizedDescription ?? "The edited video could not be read.") }
         guard writer.startWriting() else { throw StudioError.failed(writer.error?.localizedDescription ?? "The file could not be written.") }
-        writer.startSession(atSourceTime: .zero)
+        writer.startSession(atSourceTime: range?.start ?? .zero)
         async let video: Void = feed(videoOutput, into: videoInput, report: true)
         async let audio: Void = {
             if let audioOutput, let audioInput { await feed(audioOutput, into: audioInput, report: false) }
@@ -112,7 +120,7 @@ final class StudioEncoder: @unchecked Sendable {
         _ = await (video, audio)
         if isStopped { writer.cancelWriting(); throw CancellationError() }
         guard reader.status == .completed else { writer.cancelWriting(); throw StudioError.failed(reader.error?.localizedDescription ?? "The edited video could not be read.") }
-        writer.endSession(atSourceTime: CMTime(seconds: duration, preferredTimescale: 90_000))        // the file ends where the edit ends
+        writer.endSession(atSourceTime: range?.end ?? CMTime(seconds: duration, preferredTimescale: 90_000))        // the file ends where the edit ends
         await writer.finishWriting()
         guard writer.status == .completed else { throw StudioError.failed(writer.error?.localizedDescription ?? "The file could not be written.") }
         progress(1)
@@ -123,13 +131,13 @@ final class StudioEncoder: @unchecked Sendable {
             let finished = Flag()
             input.requestMediaDataWhenReady(on: queue) { [self] in
                 while input.isReadyForMoreMediaData {
-                    guard !isStopped, let sample = output.copyNextSampleBuffer() else {
-                        input.markAsFinished()
-                        if finished.set() { done.resume() }
-                        return
+                    // Each frame's temporary objects are let go at once, so a long export does not grow.
+                    let more = autoreleasepool { () -> Bool in
+                        guard !isStopped, let sample = output.copyNextSampleBuffer() else { return false }
+                        if report { progress(min(0.999, CMSampleBufferGetPresentationTimeStamp(sample).seconds / duration)) }
+                        return input.append(sample)
                     }
-                    if report { progress(min(0.999, CMSampleBufferGetPresentationTimeStamp(sample).seconds / duration)) }
-                    if !input.append(sample) {
+                    if !more {
                         input.markAsFinished()
                         if finished.set() { done.resume() }
                         return

@@ -142,7 +142,7 @@ public enum DisplayComposer {
     /// A frosted pill with a blue dot and "Screen 1", centred under a display.
     private static func drawLabel(number: Int, isMain: Bool, under display: CGRect, scale: CGFloat, in context: CGContext) {
         let font = CTFontCreateWithName("Helvetica Neue Medium" as CFString, 15 * scale, nil)
-        let text = "Screen \(number)" + (isMain ? "  ·  Main" : "")
+        let text = "Screen \(number)" + (isMain ? "  (Main)" : "")
         let attributed = CFAttributedStringCreate(nil, text as CFString, [
             kCTFontAttributeName: font, kCTForegroundColorAttributeName: CGColor(gray: 1, alpha: 0.92),
         ] as CFDictionary)!

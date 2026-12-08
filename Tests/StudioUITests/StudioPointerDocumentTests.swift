@@ -182,11 +182,13 @@ struct StudioCaptionDocumentTests {
 struct StudioAudioDocumentTests {
     @Test func musicAndLoudnessAreChosenKeptWithTheVideoAndReset() async throws {
         let tone = FileManager.default.temporaryDirectory.appendingPathComponent("tone-\(UUID().uuidString).wav")
-        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44_100, channels: 1, interleaved: false)!
-        let file = try AVAudioFile(forWriting: tone, settings: format.settings)
-        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100)!
-        buffer.frameLength = buffer.frameCapacity
-        try file.write(from: buffer)
+        do {                                                  // closed before it is used, or it reads as empty
+            let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44_100, channels: 1, interleaved: false)!
+            let file = try AVAudioFile(forWriting: tone, settings: format.settings)
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100)!
+            buffer.frameLength = buffer.frameCapacity
+            try file.write(from: buffer)
+        }
         let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studioaudio-\(UUID().uuidString)"))
         let document = try await openDocument(store: store)
         #expect(document.audio.isDefault && document.estimateIsExact)

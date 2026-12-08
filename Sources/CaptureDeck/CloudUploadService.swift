@@ -34,8 +34,8 @@ final class CloudUploadService {
         let settings = self.settings.withSavedSecrets()
         let copy = copiesLink
         let name = CloudDestination(rawValue: store.string(CloudSettingKey.destination))?.title ?? "the cloud"
-        status?("Uploading…")
-        UploadToast.show("Uploading to \(name)…", symbol: "icloud.and.arrow.up", persistent: true)
+        status?("Uploading")
+        UploadToast.show("Uploading to \(name)", symbol: "icloud.and.arrow.up", persistent: true)
         Task {
             do {
                 let link = try await CloudUploader.upload(file: url, settings: settings)
@@ -61,8 +61,8 @@ final class CloudUploadService {
         let settings = self.settings.withSavedSecrets()
         let format = saveFormat, quality = store.double(SettingID.jpegQuality), copy = copiesLink
         let name = CloudDestination(rawValue: store.string(CloudSettingKey.destination))?.title ?? "the cloud"
-        status?("Uploading…")
-        UploadToast.show("Uploading to \(name)…", symbol: "icloud.and.arrow.up", persistent: true)
+        status?("Uploading")
+        UploadToast.show("Uploading to \(name)", symbol: "icloud.and.arrow.up", persistent: true)
         Task {
             do {
                 let link = try await CloudUploader.upload(image, settings: settings, saveFormat: format, saveQuality: quality, context: context)

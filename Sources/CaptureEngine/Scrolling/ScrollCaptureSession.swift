@@ -14,7 +14,7 @@ final class ScrollCaptureSession {
     }
 
     final class Model: ObservableObject {
-        @Published var status = "Starting…"
+        @Published var status = "Starting"
         @Published var frames = 0
         @Published var length = 0
         @Published var axis = ""
@@ -113,11 +113,11 @@ final class ScrollCaptureSession {
         model.status = "Scroll the page yourself"
     }
 
-    func finish() { if reason == nil { reason = .done; model.status = "Finishing…" } }
+    func finish() { if reason == nil { reason = .done; model.status = "Finishing" } }
     func cancel() { if reason == nil { reason = .cancelled } }
 
     func update(frames: Int, length: Int, axis: ScrollStitcher.Axis) {
-        model.status = "Scrolling…"
+        model.status = "Scrolling"
         model.frames = frames
         model.length = length
         model.axis = axis == .vertical ? "tall" : "wide"
@@ -196,9 +196,9 @@ final class ScrollCaptureSession {
             HStack(spacing: 12) {
                 ProgressView().controlSize(.small)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.frames > 0 ? "\(model.status)  \(model.frames) screens · \(model.length.formatted()) px \(model.axis)" : model.status)
+                    Text(model.frames > 0 ? "\(model.status)  \(model.frames) screens, \(model.length.formatted()) px \(model.axis)" : model.status)
                         .font(.system(size: 12, weight: .semibold)).monospacedDigit()
-                    Text(model.manual ? "CaptureDeck is following your scrolling · click the window or press Return when done" : "Click the window, press Return or the shortcut again to finish · Esc cancels")
+                    Text(model.manual ? "CaptureDeck is following your scrolling. Click the window or press Return when done" : "Click the window, press Return or the shortcut again to finish. Esc cancels")
                         .font(.system(size: 10.5)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)

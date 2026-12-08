@@ -140,7 +140,7 @@ private final class DrawView: NSView {
         }
         stroke(current, alpha: 1)
         if hint {
-            let text = "Drawing: drag to draw · Esc or the Draw hotkey to stop" as NSString
+            let text = "Drawing: drag to draw. Press Esc or the Draw hotkey to stop" as NSString
             let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white]
             let size = text.size(withAttributes: attributes)
             let box = CGRect(x: bounds.midX - size.width / 2 - 10, y: 18, width: size.width + 20, height: size.height + 10)

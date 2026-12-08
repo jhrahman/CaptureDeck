@@ -280,7 +280,8 @@ private let red = RGBAColor(red: 1, green: 0, blue: 0, alpha: 1)
     // MARK: Helpers
 
     private func redPixels(_ image: CGImage) -> Int {
-        guard let data = rgba(image, width: 400, height: 250) else { return 0 }
+        // At the picture's own size: shrunk to a thumbnail, a stroke on a large display thins to nothing and the count depends on the screen.
+        guard let data = rgba(image, width: image.width, height: image.height) else { return 0 }
         return stride(from: 0, to: data.count, by: 4).filter { data[$0] > 200 && data[$0 + 1] < 60 && data[$0 + 2] < 60 }.count
     }
 }

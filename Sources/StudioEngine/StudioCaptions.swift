@@ -75,11 +75,12 @@ public enum CaptionFiles {
 /// Turns speech into captions, on this Mac. Needs the user's permission for speech recognition.
 public enum CaptionTranscriber {
     public enum Failure: LocalizedError {
-        case notAllowed, unavailable, nothingHeard, failed(String)
+        case notAllowed, unavailable, noSound, nothingHeard, failed(String)
         public var errorDescription: String? {
             switch self {
             case .notAllowed: "Allow speech recognition for CaptureDeck in System Settings > Privacy & Security."
             case .unavailable: "Speech recognition is not available for this language on this Mac."
+            case .noSound: "This video has no sound, so there is nothing to write down."
             case .nothingHeard: "No speech was found in this video."
             case .failed(let why): why
             }
@@ -104,6 +105,9 @@ public enum CaptionTranscriber {
     }
 
     public static func transcribe(_ url: URL, locale: Locale = .current) async throws -> [Caption] {
+        // Checked first: the system's recognizer crashes the whole app on a video without a sound track.
+        let sound = try await AVURLAsset(url: url).loadTracks(withMediaType: .audio)
+        guard !sound.isEmpty else { throw Failure.noSound }
         let status = await withCheckedContinuation { (c: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
             SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) }
         }

@@ -194,7 +194,7 @@ struct ControlsView: View {
     static let dangerRed = Color(red: 0.93, green: 0.23, blue: 0.22)
 
     private var status: String? {
-        if model.isFinishing { return "Finishing…" }
+        if model.isFinishing { return "Finishing" }
         if model.confirmingDiscard { return "Discard?" }
         if model.confirmingRestart { return "Restart?" }
         if model.droppedFrames > 0 { return "\(model.droppedFrames) dropped" }

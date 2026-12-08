@@ -16,18 +16,18 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.4.5" src="https://img.shields.io/badge/version-0.5.0-14213D">
+  <img alt="Version 0.5.0" src="https://img.shields.io/badge/version-0.5.0-14213D">
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-lightgrey?logo=apple">
   <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white">
   <img alt="Universal binary" src="https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-success">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-700%2B-brightgreen">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-1100%2B-brightgreen">
   <a href="LICENSE"><img alt="License: Apache 2.0 with Commons Clause" src="https://img.shields.io/badge/license-Apache%202.0%20%2B%20Commons%20Clause-blue"></a>
 </p>
 
 <p align="center">
   <a href="Features.md"><b>Features</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="USER-GUIDE.md"><b>User Guide</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#whats-new">What's new</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#whats-new-in-050">What's new</a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#screenshots">Screenshots</a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#text-recognition-ocr">OCR</a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#screen-recording">Recording</a>&nbsp;&nbsp;·&nbsp;&nbsp;
@@ -72,7 +72,7 @@ CaptureDeck began as a way to avoid opening a second app every time a screenshot
     </td>
     <td width="33%" valign="top">
       <h3>Record</h3>
-      Screen, region or window, with system audio and microphone. Trim, check the file size, then save.
+      Screen, region or window, with system audio and microphone. Edit in Studio, check the file size, then save.
     </td>
   </tr>
   <tr>
@@ -93,9 +93,30 @@ CaptureDeck began as a way to avoid opening a second app every time a screenshot
 
 ---
 
-## What's new
+## What's new in 0.5.0
 
-The editor is now organized into four tabs (Annotate, Redact, Image and Beautify) with a panel on the right. The following changes are on the `main` branch and will ship in the next release.
+**Studio**, a video editor, and a new **menu bar panel**. Recordings now open in Studio, where you can trim, cut, speed up, adjust sound and add music before saving.
+
+<p align="center">
+  <a href="Features.md#studio-video-editor"><img src="docs/images/studio.png" alt="Studio: the video, edit buttons, and a timeline with video, sound and music lanes" width="860"></a>
+</p>
+
+<table>
+  <tr>
+    <td width="42%" valign="top">
+      <img src="docs/images/menu-panel.png" alt="The menu bar panel: capture tiles with their keys, record buttons, recent items and tools" width="100%">
+    </td>
+    <td width="58%" valign="top">
+      <b>One panel for everything.</b> Every capture and recording choice with its key, your recent captures and videos, and the main tools. While recording it shows the time, pause and stop.
+      <br><br><b>Sound and music lanes.</b> The Mac's sound and your microphone separately, with mute, volume per clip, fades, and music you can move and trim.
+      <br><br><b>Export up to 4K.</b> The picture size, length and file size are shown before you save, for MP4, MOV and GIF.
+      <br><br><b>Everything undoes.</b> Each action says what it did, with an Undo button.
+      <br><br><b>Cloud upload</b> to S3-compatible storage, and capture history, OCR translation and more.
+    </td>
+  </tr>
+</table>
+
+## Also in this release
 
 <table>
   <tr>
@@ -110,11 +131,11 @@ The editor is now organized into four tabs (Annotate, Redact, Image and Beautify
   </tr>
   <tr>
     <td valign="top">
-      <a href="Features.md#remove-background-new"><img src="docs/images/remove-background.png" alt="Remove background with Keep and Erase brushes" width="100%"></a>
+      <a href="Features.md#remove-background"><img src="docs/images/remove-background.png" alt="Remove background with Keep and Erase brushes" width="100%"></a>
       <b>Remove background.</b> Preview the cut-out, refine it with a brush, soften the edge, then apply.
     </td>
     <td valign="top">
-      <a href="Features.md#measure-with-real-units-new"><img src="docs/images/measure.png" alt="Measure tool with rulers in millimetres, stamps and a turned rectangle" width="100%"></a>
+      <a href="Features.md#measure-with-real-units"><img src="docs/images/measure.png" alt="Measure tool with rulers in millimetres, stamps and a turned rectangle" width="100%"></a>
       <b>Measure and Stamp.</b> A ruler in px, mm, cm, in or ft with a movable label, plus stamps, emoji and rotatable objects.
     </td>
   </tr>
@@ -124,10 +145,10 @@ The editor is now organized into four tabs (Annotate, Redact, Image and Beautify
 | --- | --- |
 | **Adjust** | Brightness, contrast, saturation, sharpness, presets and Invert, all editable until you save |
 | **Save menu** | PNG, JPEG, TIFF, HEIC, AVIF, searchable PDF, and editable `.deck` projects that open from Finder |
-| **Pin and share** | Pin an image above all windows, drag it out of the editor, share it, or upload it to imgbb, S3-compatible storage or Google Drive |
-| **Studio** | A video editor in its own window: split, cut, speed up and trim; add a background, a restyled pointer, zoom on clicks, a camera bubble, labels, captions and music; export MP4, MOV or GIF at the size you choose. Recordings open in it, and any video can be opened or tried with the sample |
+| **Pin and share** | Pin an image above all windows, drag it out of the editor, share it, or upload it to imgbb or S3-compatible storage (Google Drive is not switched on yet) |
+| **Studio extras** | A background, a restyled pointer, zoom on clicks, a camera bubble, labels, captions, freeze frames, and a built-in sample to try it with |
 | **Links and settings** | `capturedeck://` links for Raycast, Alfred and Shortcuts (off by default), settings export and import, an option to hide the menu bar icon, and file names with `{app}`, `{window}` and folders |
-| **Pin** | Pin any image above all windows from the menu bar (Pin Image from Clipboard) or from the capture preview, back where it was taken |
+| **Pin** | Pin any image above all windows from the menu bar panel (Pin clip) or from the capture preview, back where it was taken |
 | **More languages** | OCR for Thai, Arabic and Malay, with Arabic and Urdu copied right to left. An optional reader adds Bengali, Hindi, Sinhala, Tamil and exact Urdu |
 | **Automatic updates** | An option in Settings > General. Updates are verified against the release checksum and signature, and installed when the app is idle |
 
@@ -178,8 +199,8 @@ Recognition runs on your Mac using Apple's Vision framework. Thai, Arabic and Ma
 | **Video** | Native resolution, 15 to 120 fps, in HEVC, H.264 or ProRes |
 | **Audio** | System sound and microphone, mixed into one track or recorded as two |
 | **Presentation aids** | A highlight around the pointer, click ripples and shortcut labels, in colors you choose |
-| **Trim** | A single timeline, or type exact times. Exact cut removes trimmed footage completely |
-| **Export** | MP4, MOV or GIF, with the file size shown before you save |
+| **Edit** | Recordings open in Studio: trim, cut, speed, sound and music. Cut footage is removed from the saved file |
+| **Export** | MP4, MOV or GIF, up to 4K, with the file size shown before you save |
 | **Recovery** | If the app closes unexpectedly, your recording is offered back on the next launch |
 
 Compact floating controls sit beside the Dock and stay out of the recorded video. You can pause, mute, restart or discard from them.
@@ -300,7 +321,7 @@ flowchart TD
 | --- | --- |
 | `CaptureEngine` | Screen grabbing, region picking, scroll stitching |
 | `RecordingEngine` | Capture, audio, movie writing, trimming and export |
-| `RecordingUI` | Floating controls, pointer effects, review and trim |
+| `RecordingUI` | Floating controls and pointer effects |
 | `StudioEngine`, `StudioUI` | The video editor: edit timeline maths, building and exporting the edited video, and the Studio window |
 | `Cloud` | Uploading to S3-compatible storage and Google Drive, file naming. Foundation and CryptoKit only |
 | `EditorEngine` | Document model, shapes, rendering, Adjust, Beautify, Auto-redact, background removal, projects, OCR, code reading, searchable PDF |
@@ -309,7 +330,7 @@ flowchart TD
 | `Settings`, `SettingsUI` | A single registry of settings, and the window built from it |
 | `Platform`, `DesignSystem`, `CoreModels` | System services, the brand, the editor's colors and dotted canvas, shared types |
 
-Notable engineering details include stitching scroll captures by matching overlapping rows, live blur and pixelate previews while painting, and more than 1,000 tests, many of which drive the real editor with real mouse and key events, tool by tool, to catch focus and input bugs that unit tests miss.
+Notable engineering details include stitching scroll captures by matching overlapping rows, live blur and pixelate previews while painting, and more than 1,100 tests, many of which drive the real editor with real mouse and key events, tool by tool, to catch focus and input bugs that unit tests miss.
 
 The app is also light on resources: when idle it uses no CPU and about 20 MB of memory, and the editor redraws only the part of the image that changed.
 
@@ -321,7 +342,7 @@ Brand artwork is in [`CaptureDeck-brand-assets`](CaptureDeck-brand-assets).
 
 ## Roadmap
 
-Notarized builds, a shelf of recent captures, WebP export (not yet supported for writing by macOS), and upload to Google Drive.
+Notarized builds, switching on Google Drive upload, WebP export (not yet supported for writing by macOS), and translations of the app.
 
 ## Contributing
 

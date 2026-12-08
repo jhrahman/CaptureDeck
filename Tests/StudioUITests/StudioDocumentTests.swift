@@ -62,7 +62,7 @@ struct StudioDocumentTests {
     }
 
     @Test func aFileThatIsNotAVideoIsRefusedInWordsAndTheWindowStaysUsable() async throws {
-        let document = StudioDocument()
+        let document = StudioDocument(store: StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studioui-store-\(UUID().uuidString)")))
         let bad = FileManager.default.temporaryDirectory.appendingPathComponent("nope-\(UUID().uuidString).mov")
         try Data("this is not a movie".utf8).write(to: bad)
         defer { try? FileManager.default.removeItem(at: bad) }

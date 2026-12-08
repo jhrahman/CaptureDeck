@@ -222,7 +222,7 @@ private struct PictureDropZone: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(editor: EditorTheme.border)))
                 HStack(spacing: 8) {
-                    SecondaryButton(title: "Replace…", icon: "arrow.triangle.2.circlepath") { model.onChoosePicture?() }
+                    SecondaryButton(title: "Replace", icon: "arrow.triangle.2.circlepath") { model.onChoosePicture?() }
                     SecondaryButton(title: "Remove", icon: "trash") { model.removePicture() }
                 }
             }
@@ -509,17 +509,17 @@ struct AutoRedactPanel: View {
             SectionLabel("Look for")
             FlowRow {
                 ForEach(PrivacyCategory.allCases) { category in
-                    let count = model.phase == .done ? " · \(model.count(category))" : ""
+                    let count = model.phase == .done ? " (\(model.count(category)))" : ""
                     ChipButton(title: "\(category.title)\(count)", selected: model.enabled.contains(category)) { model.toggleCategory(category) }
                 }
             }
         }
 
         VStack(alignment: .leading, spacing: 6) {
-            SectionLabel(model.phase == .scanning ? "Looking…" : "Found \(model.visible.count)")
+            SectionLabel(model.phase == .scanning ? "Looking" : "Found \(model.visible.count)")
             switch model.phase {
             case .scanning:
-                HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Reading the picture on this Mac…").font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted)) }
+                HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Reading the picture on this Mac").font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted)) }
                     .frame(height: 36)
             case .idle, .done:
                 if model.visible.isEmpty {
@@ -724,7 +724,7 @@ struct StampPanel: View {
                 }
             }
         }
-        SecondaryButton(title: "Add your own images…", icon: "plus") {
+        SecondaryButton(title: "Add your own images", icon: "plus") {
             let panel = NSOpenPanel()
             panel.allowedContentTypes = [.image]
             panel.allowsMultipleSelection = true
@@ -806,7 +806,7 @@ struct RemoveBackgroundPanel: View {
 
     private var working: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Finding the subject…").font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.text)) }
+            HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Finding the subject").font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.text)) }
                 .frame(height: 40)
             SecondaryButton(title: "Cancel") { model.cancel() }
         }
