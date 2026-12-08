@@ -26,6 +26,8 @@ hdiutil create -volname "CaptureDeck $VERSION" -srcfolder "$STAGE" -ov -format U
   "$OUT/CaptureDeck.dmg" >/dev/null
 
 (cd "$OUT" && shasum -a 256 CaptureDeck.dmg CaptureDeck.zip > SHA256SUMS.txt)
+# Installed copies learn of a release from this file: publish it with the DMG, the ZIP and the checksums.
+./scripts/make-update-feed.sh "$OUT/update.json"
 echo "Packaged:"; ls -lh "$OUT"
 
 ./scripts/archive-version.sh

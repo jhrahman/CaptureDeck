@@ -4,7 +4,7 @@
 
 <h1 align="center">CaptureDeck User Guide</h1>
 
-<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.5.0</b>, on macOS 13 or later.<br>For a short overview, see <a href="Features.md"><b>Features</b></a>.</p>
+<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.5.1</b>, on macOS 13 or later.<br>For a short overview, see <a href="Features.md"><b>Features</b></a>.</p>
 
 ---
 
@@ -508,17 +508,17 @@ You can also use `{app}` (the app you captured), `{window}` (its title), `{kind}
 
 ### Keeping CaptureDeck up to date
 
-In **Settings > General > Updates**, **Update CaptureDeck automatically** (off until you switch it on) checks the latest release on GitHub every few hours. When there is a newer one it downloads it, checks it against the checksum published with the release and checks the app's signature and identity, and only then installs it: straight away when CaptureDeck is idle, or when it next quits. Nothing is replaced during a recording or while an editor is open, and the old copy is put back if anything goes wrong. A download that fails any check is thrown away.
+In **Settings > General > Updates**, **Update CaptureDeck automatically** (off until you switch it on) checks the latest release on GitHub every few hours. The second time you open CaptureDeck it asks you once whether to turn this on. When there is a newer one it downloads it, checks it against the checksum published with the release and checks the app's signature and identity, and only then installs it: straight away when CaptureDeck is idle, or when it next quits. Nothing is replaced during a recording or while an editor is open, and the old copy is put back if anything goes wrong. A download that fails any check is thrown away.
 
-**Check Now** asks straight away and shows the result: your version, whether you are up to date, and when it last checked. If an update is ready, **Restart to Update** installs it.
+**Check Now** asks straight away and shows the result: your version, whether you are up to date, and when it last checked. If an update is ready, **Restart to Update** installs it. If a check fails, **Download Page** opens the latest release so you can install it by hand.
 
-Only a standard web request goes to GitHub: no information about you is sent. Because release builds are signed ad hoc, macOS may ask you to allow Screen Recording again after an update.
+The check downloads a small file published with the latest release. Only a standard web request goes to GitHub: no information about you is sent. Because release builds are signed ad hoc, macOS may ask you to allow Screen Recording again after an update.
 
 ### Upload to the cloud
 
 Send a picture to your own storage and copy the link. Choose where in **Settings → Cloud Upload**: **S3-compatible storage** (Amazon S3, Cloudflare R2, MinIO and others) or **Google Drive**.
 
-> **Google Drive is not switched on in version 0.5.0**, so its **Connect** button cannot be used yet. S3-compatible storage works.
+> **Google Drive is not switched on in version 0.5.1**, so its **Connect** button cannot be used yet. S3-compatible storage works.
 
 1. **S3:** enter the endpoint, bucket and (if needed) region, then save your access key and secret key. They are kept in your Keychain. Press **Test connection**, which writes and removes a tiny file, to check everything is right.
 2. **Google Drive:** press **Connect Google Drive** and sign in. CaptureDeck can only see files it creates itself, in a folder you name. **Disconnect** removes the saved sign-in from your Mac.

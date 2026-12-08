@@ -20,22 +20,16 @@ public struct UpdateEnvironment: Sendable {
         (self.canRestartNow, self.terminate) = (canRestartNow, terminate)
     }
 
-    /// GitHub's "latest release" of the project, and a plain download to a file.
+    /// The feed published with the project's latest release, and a plain download to a file.
     public static func github(repository: String, installURL: URL, processID: Int32,
                               canRestartNow: @escaping @MainActor @Sendable () -> Bool, terminate: @escaping @MainActor @Sendable () -> Void) -> UpdateEnvironment {
         UpdateEnvironment(
             fetchLatest: {
-                guard let url = URL(string: "https://api.github.com/repos/\(repository)/releases/latest") else { throw UpdateError.badFeed }
-                var request = URLRequest(url: url, timeoutInterval: 20)
-                request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+                guard let url = ReleaseInfo.feedURL(repository: repository) else { throw UpdateError.badFeed }
+                var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
                 request.setValue("CaptureDeck-Updater", forHTTPHeaderField: "User-Agent")      // a plain client name: nothing about the user
                 let (data, response) = try await URLSession.shared.data(for: request)
-                switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
-                case 200: return try ReleaseInfo.parse(data)
-                case 404: return nil
-                case 403, 429: throw UpdateError.rateLimited
-                case let code: throw UpdateError.network("GitHub answered \(code).")
-                }
+                return try ReleaseInfo.read(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data, from: response.url, repository: repository)
             },
             download: { url, destination in
                 var request = URLRequest(url: url, timeoutInterval: 60)
@@ -49,7 +43,7 @@ public struct UpdateEnvironment: Sendable {
     }
 }
 
-/// Keeps the app up to date: asks GitHub for the latest release now and then, downloads and checks a newer one, and puts it in place
+/// Keeps the app up to date: asks GitHub for the latest release's version now and then, downloads and checks a newer one, and puts it in place
 /// when the app is next idle or quits. Nothing is replaced while a recording runs or an editor is open.
 @MainActor
 public final class UpdateManager: ObservableObject {
@@ -117,7 +111,7 @@ public final class UpdateManager: ObservableObject {
 
     // MARK: Checking and downloading
 
-    /// Asks GitHub for the latest release. `userInitiated` checks always run and say so when nothing is new; the automatic ones also
+    /// Reads the latest release's feed. `userInitiated` checks always run and say so when nothing is new; the automatic ones also
     /// download and prepare what they find.
     public func check(userInitiated: Bool) async {
         switch state { case .checking, .downloading, .installing: return; default: break }
@@ -135,7 +129,7 @@ public final class UpdateManager: ObservableObject {
             latest = release
             if isAutomatic() || userInitiated { await prepare(release) } else { state = .upToDate(checked: now) }
         } catch let error as UpdateError {
-            state = .failed(error == .noRelease ? "No release was found." : error.message)
+            state = .failed(error.message)
         } catch {
             state = .failed(UpdateError.network(error.localizedDescription).message)
         }

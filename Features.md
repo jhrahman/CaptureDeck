@@ -22,7 +22,7 @@
   <img alt="No analytics" src="https://img.shields.io/badge/analytics-none-informational">
 </p>
 
-> This page describes **version 0.5.0**.
+> This page describes **version 0.5.1**.
 
 <p align="center">
   <img src="docs/images/annotate.png" alt="The CaptureDeck editor: tabs for Annotate, Redact, Image and Beautify, a tool ribbon, and a dashboard with numbered steps, a highlight and a speech bubble" width="900">
@@ -292,7 +292,7 @@ Every screenshot is kept, so you can find it again, search it and keep editing i
 
 ## Cloud upload
 
-> **Google Drive is not switched on in version 0.5.0.** The code is in place and will work once the app has a Google client ID. S3-compatible storage works now.
+> **Google Drive is not switched on in version 0.5.1.** The code is in place and will work once the app has a Google client ID. S3-compatible storage works now.
 
 Send a screenshot to your own storage and get a link on the clipboard. Nothing is uploaded unless you press **Upload**, or turn on automatic upload yourself.
 
@@ -393,14 +393,15 @@ Compact floating controls sit beside the Dock and stay out of your video. You ca
 
 ### Automatic updates
 
-In **Settings > General > Updates**, enable **Update CaptureDeck automatically** (it is off by default) and the app keeps itself current from the [latest release](https://github.com/jhrahman/CaptureDeck/releases/latest).
+In **Settings > General > Updates**, enable **Update CaptureDeck automatically** (off by default; CaptureDeck asks once, the second time you open it) and the app keeps itself current from the [latest release](https://github.com/jhrahman/CaptureDeck/releases/latest).
 
 | | |
 | --- | --- |
-| **Checks** | Every few hours, and **Check Now** checks immediately |
+| **Checks** | Every few hours, and **Check Now** checks immediately. It reads a small file published with the release, so GitHub's hourly limit on its programming interface does not get in the way |
 | **Verifies** | The download against the checksum published with the release, then the app's identity, version and signature. Anything that fails is discarded |
 | **Installs safely** | When CaptureDeck is idle or next quits, never during a recording or with an editor open. The previous copy is restored if the swap fails |
 | **Private** | A plain web request to GitHub. Nothing about you is sent |
+| **If a check fails** | The reason is shown, with a button to the download page |
 
 ---
 

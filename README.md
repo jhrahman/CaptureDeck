@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.5.0" src="https://img.shields.io/badge/version-0.5.0-14213D">
+  <img alt="Version 0.5.1" src="https://img.shields.io/badge/version-0.5.1-14213D">
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-lightgrey?logo=apple">
   <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white">
   <img alt="Universal binary" src="https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-success">
@@ -259,7 +259,7 @@ All shortcuts can be changed. The [User Guide](USER-GUIDE.md#14-shortcut-cheat-s
 
 1. Download **CaptureDeck.dmg** from the badge above or the [Releases](https://github.com/jhrahman/CaptureDeck/releases) page.
 2. Drag the app to **Applications** and open it. The icon appears in the menu bar.
-3. Optional: in **Settings > General**, enable **Update CaptureDeck automatically** to stay on the latest release.
+3. Optional: say yes when CaptureDeck asks about automatic updates (on its second launch), or enable **Update CaptureDeck automatically** in **Settings > General**.
 
 Builds are not notarized yet, so macOS may show a warning on first launch. Right-click the app, choose **Open**, and confirm once. If there is no Open button, use **Open Anyway** in System Settings > Privacy & Security.
 
@@ -281,8 +281,10 @@ Requires macOS 13 or later and Swift 6 (Xcode or the Command Line Tools).
 ./scripts/test.sh                    # run the tests
 ./scripts/install-ocr-languages.sh   # optional: Bengali, Hindi, Sinhala, Tamil, exact Urdu
 ./scripts/build-app.sh               # build/CaptureDeck.app, universal
-./scripts/package-release.sh         # dist/CaptureDeck.dmg and CaptureDeck.zip
+./scripts/package-release.sh         # dist/CaptureDeck.dmg, CaptureDeck.zip, SHA256SUMS.txt and update.json
 ```
+
+A release must carry all four files: installed copies learn of it from `update.json`.
 
 Run `./scripts/setup-dev-signing.sh` once so macOS keeps your permissions between builds.
 

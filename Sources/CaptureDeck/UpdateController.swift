@@ -15,6 +15,7 @@ final class UpdateController {
     let manager: UpdateManager
     private let store: SettingsStore
     private var subscriptions = Set<AnyCancellable>()
+    private let isIdle: @MainActor @Sendable () -> Bool
     /// Whether this is an installed app bundle that can replace itself (a development build run from the build folder cannot).
     let canSelfUpdate: Bool
 
@@ -22,6 +23,7 @@ final class UpdateController {
         guard let versionText = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               let version = SemanticVersion(versionText), let identifier = Bundle.main.bundleIdentifier else { return nil }
         self.store = store
+        isIdle = canRestartNow
         canSelfUpdate = Bundle.main.bundleURL.pathExtension == "app"
         let work = (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
             .appendingPathComponent("CaptureDeck/Updates", isDirectory: true)
@@ -40,6 +42,39 @@ final class UpdateController {
         guard canSelfUpdate else { return }
         apply()
         store.changes.filter { $0 == SettingID.updatesAutomatic }.sink { [weak self] _ in self?.apply() }.store(in: &subscriptions)
+        countLaunchAndAsk()
+    }
+
+    // MARK: Asking once
+
+    /// From the second launch on, until it has been asked once. Never when the user has already turned automatic updates on.
+    static func shouldAsk(launches: Int, asked: Bool, automatic: Bool) -> Bool { launches >= 2 && !asked && !automatic }
+
+    private func countLaunchAndAsk() {
+        let launches = min(store.int(SettingID.updatesLaunches) + 1, 1000)
+        store.set(launches, for: SettingID.updatesLaunches)
+        guard Self.shouldAsk(launches: launches, asked: store.bool(SettingID.updatesAsked), automatic: store.bool(SettingID.updatesAutomatic)) else { return }
+        // A little after launch, so it does not land on top of anything else. If something is under way, it waits for another launch.
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            self?.ask()
+        }
+    }
+
+    private func ask() {
+        guard isIdle(), NSApp.modalWindow == nil, !store.bool(SettingID.updatesAutomatic) else { return }
+        let alert = NSAlert()
+        alert.messageText = "Update CaptureDeck automatically?"
+        alert.informativeText = "CaptureDeck can look for new versions now and then and install them when you are not using it. Nothing about you is sent.\n\nYou can change this in Settings > General."
+        alert.addButton(withTitle: "Update Automatically")
+        alert.addButton(withTitle: "Not Now")
+        NSApp.activate(ignoringOtherApps: true)
+        answered(alert.runModal() == .alertFirstButtonReturn)
+    }
+
+    func answered(_ automatic: Bool) {
+        store.set(true, for: SettingID.updatesAsked)
+        if automatic { store.set(true, for: SettingID.updatesAutomatic) }
     }
 
     private func apply() {
@@ -57,7 +92,7 @@ final class UpdateController {
     func settingsRow() -> AnyView { AnyView(UpdateStatusRow(manager: manager, canSelfUpdate: canSelfUpdate)) }
 }
 
-private struct UpdateStatusRow: View {
+struct UpdateStatusRow: View {
     @ObservedObject var manager: UpdateManager
     let canSelfUpdate: Bool
 
@@ -70,6 +105,9 @@ private struct UpdateStatusRow: View {
             Text(canSelfUpdate ? manager.statusText : "Version \(manager.currentVersion). Updates apply to the installed app, not a development build")
                 .font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted))
                 .multilineTextAlignment(.trailing).frame(maxWidth: 300, alignment: .trailing).fixedSize(horizontal: false, vertical: true)
+            if case .failed = manager.state, let page = ReleaseInfo.releasesPage(repository: UpdateController.repository) {
+                Button("Download Page") { NSWorkspace.shared.open(page) }.help("Open the latest release in your browser, to install it by hand")
+            }
             if case .ready = manager.state {
                 Button("Restart to Update") { try? manager.restartToUpdate() }.buttonStyle(.borderedProminent).tint(Color(editor: EditorTheme.primary))
             } else {

@@ -1,38 +1,58 @@
 import CryptoKit
 import Foundation
 
-/// A published release of the app, as GitHub describes it.
+/// A published release of the app.
 public struct ReleaseInfo: Equatable, Sendable {
     public struct Asset: Equatable, Sendable {
         public let name: String
         public let url: URL
-        public let size: Int
     }
 
     public let tag: String
     public let version: SemanticVersion
-    public let notes: String
     /// The release's page, for reading more or installing by hand.
     public let pageURL: URL?
     public let assets: [Asset]
 
     public static let archiveName = "CaptureDeck.zip"
     public static let checksumsName = "SHA256SUMS.txt"
+    /// A small file published with every release that names its version. It is fetched as an ordinary download, which does not count
+    /// against the hourly limit GitHub puts on its API (shared by everyone behind one internet address).
+    public static let feedName = "update.json"
 
     public var archive: Asset? { assets.first { $0.name == Self.archiveName } }
     public var checksums: Asset? { assets.first { $0.name == Self.checksumsName } }
 
-    /// Reads the JSON GitHub returns for `releases/latest`. Drafts and pre-releases are not updates.
-    public static func parse(_ data: Data) throws -> ReleaseInfo {
+    public static func feedURL(repository: String) -> URL? { URL(string: "https://github.com/\(repository)/releases/latest/download/\(feedName)") }
+    public static func releasesPage(repository: String) -> URL? { URL(string: "https://github.com/\(repository)/releases/latest") }
+
+    /// Reads the feed: `{"version":"0.5.1","minimumSystemVersion":"13.0"}`. The feed only names a version, never an address: where to
+    /// download from is worked out here. Nil when the release needs a newer macOS than `system`, so it is not offered.
+    public static func parseFeed(_ data: Data, repository: String, system: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion) throws -> ReleaseInfo? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = json["tag_name"] as? String, let version = SemanticVersion(tag) else { throw UpdateError.badFeed }
-        if json["draft"] as? Bool == true || json["prerelease"] as? Bool == true { throw UpdateError.noRelease }
-        let assets = (json["assets"] as? [[String: Any]] ?? []).compactMap { entry -> Asset? in
-            guard let name = entry["name"] as? String, let text = entry["browser_download_url"] as? String, let url = URL(string: text) else { return nil }
-            return Asset(name: name, url: url, size: entry["size"] as? Int ?? 0)
+              let text = json["version"] as? String, let version = SemanticVersion(text), version.prerelease == nil else { throw UpdateError.badFeed }
+        if let needed = (json["minimumSystemVersion"] as? String).flatMap(SemanticVersion.init) {
+            let this = SemanticVersion("\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)")
+            if let this, this < needed { return nil }
         }
-        return ReleaseInfo(tag: tag, version: version, notes: json["body"] as? String ?? "",
-                           pageURL: (json["html_url"] as? String).flatMap(URL.init(string:)), assets: assets)
+        let tag = "v\(version)"
+        let assets = [archiveName, checksumsName].compactMap { name in
+            URL(string: "https://github.com/\(repository)/releases/download/\(tag)/\(name)").map { Asset(name: name, url: $0) }
+        }
+        return ReleaseInfo(tag: tag, version: version, pageURL: URL(string: "https://github.com/\(repository)/releases/tag/\(tag)"), assets: assets)
+    }
+
+    /// What the answer to the feed request means. A missing feed is a fault to report, never "up to date".
+    public static func read(status: Int, data: Data, from url: URL?, repository: String) throws -> ReleaseInfo? {
+        switch status {
+        case 200:
+            guard let url, isTrusted(url) else { throw UpdateError.untrustedSource }
+            guard data.count < 65_536 else { throw UpdateError.badFeed }
+            return try parseFeed(data, repository: repository)
+        case 404: throw UpdateError.missingFeed
+        case 403, 429: throw UpdateError.rateLimited
+        default: throw UpdateError.network("GitHub answered \(status).")
+        }
     }
 
     /// Only GitHub may serve an update, and only over https. (`allowFiles` is for tests.)
@@ -44,7 +64,7 @@ public struct ReleaseInfo: Equatable, Sendable {
 }
 
 public enum UpdateError: Error, Equatable, Sendable {
-    case badFeed, noRelease, missingAsset(String), untrustedSource
+    case badFeed, missingFeed, missingAsset(String), untrustedSource
     case network(String)
     case rateLimited
     case checksumMissing, checksumMismatch
@@ -58,7 +78,7 @@ public enum UpdateError: Error, Equatable, Sendable {
     public var message: String {
         switch self {
         case .badFeed: "The update information could not be read."
-        case .noRelease: "No release was found."
+        case .missingFeed: "The latest release has no update information."
         case .missingAsset(let name): "The release has no \(name)."
         case .untrustedSource: "The update is not from GitHub, so it was refused."
         case .network(let why): "Could not reach GitHub. \(why)"

@@ -29,7 +29,7 @@ private enum Sandbox {
         return app
     }
 
-    /// A "release" in a folder: the zip, its checksum list and the feed JSON, all reachable by file:// URL.
+    /// A "release" in a folder: the zip and its checksum list, reachable by file:// URL.
     static func makeRelease(in folder: URL, tag: String, app: URL, tamper: Bool = false, withChecksums: Bool = true) -> ReleaseInfo {
         let zip = folder.appendingPathComponent("CaptureDeck.zip")
         try? FileManager.default.removeItem(at: zip)
@@ -38,10 +38,9 @@ private enum Sandbox {
         let hash = try! Checksums.sha256(of: zip)
         try! "\(hash)  CaptureDeck.zip\n".write(to: sums, atomically: true, encoding: .utf8)
         if tamper { var data = try! Data(contentsOf: zip); data.append(contentsOf: [0, 1, 2]); try! data.write(to: zip) }
-        var assets: [[String: Any]] = [["name": "CaptureDeck.zip", "browser_download_url": zip.absoluteString, "size": 1]]
-        if withChecksums { assets.append(["name": "SHA256SUMS.txt", "browser_download_url": sums.absoluteString, "size": 1]) }
-        let json: [String: Any] = ["tag_name": tag, "body": "Notes", "html_url": "https://github.com/jhrahman/CaptureDeck/releases/tag/\(tag)", "assets": assets]
-        return try! ReleaseInfo.parse(try! JSONSerialization.data(withJSONObject: json))
+        var assets = [ReleaseInfo.Asset(name: "CaptureDeck.zip", url: zip)]
+        if withChecksums { assets.append(ReleaseInfo.Asset(name: "SHA256SUMS.txt", url: sums)) }
+        return ReleaseInfo(tag: tag, version: SemanticVersion(tag)!, pageURL: nil, assets: assets)
     }
 
     static let copy: UpdateInstaller.Download = { url, destination in
@@ -68,26 +67,56 @@ struct VersionAndFeedTests {
         #expect(v("1.2.3").description == "1.2.3" && v("v2.0.0-rc1").description == "2.0.0-rc1")
     }
 
-    @Test func theRealGitHubAnswerForVersion030IsRead() throws {
-        // The shape GitHub returns for releases/latest (trimmed to the fields used).
-        let json = """
-        {"tag_name":"v0.3.0","name":"CaptureDeck v0.3.0","draft":false,"prerelease":false,"body":"Editor redesign",
-         "html_url":"https://github.com/jhrahman/CaptureDeck/releases/tag/v0.3.0",
-         "assets":[{"name":"CaptureDeck.dmg","size":4877805,"browser_download_url":"https://github.com/jhrahman/CaptureDeck/releases/download/v0.3.0/CaptureDeck.dmg"},
-                   {"name":"CaptureDeck.zip","size":4165069,"browser_download_url":"https://github.com/jhrahman/CaptureDeck/releases/download/v0.3.0/CaptureDeck.zip"},
-                   {"name":"SHA256SUMS.txt","size":164,"browser_download_url":"https://github.com/jhrahman/CaptureDeck/releases/download/v0.3.0/SHA256SUMS.txt"}]}
-        """
-        let release = try ReleaseInfo.parse(Data(json.utf8))
-        #expect(release.version == SemanticVersion("0.3.0")! && release.tag == "v0.3.0")
-        #expect(release.archive?.url.lastPathComponent == "CaptureDeck.zip" && release.checksums?.size == 164)
+    private let repository = "jhrahman/CaptureDeck"
+    private let mac = OperatingSystemVersion(majorVersion: 14, minorVersion: 2, patchVersion: 0)
+
+    private func feed(_ text: String) throws -> ReleaseInfo? { try ReleaseInfo.parseFeed(Data(text.utf8), repository: repository, system: mac) }
+
+    @Test func theFeedNamesAVersionAndTheAddressesAreWorkedOutFromIt() throws {
+        let release = try #require(try feed(#"{"version":"0.5.1","minimumSystemVersion":"13.0"}"#))
+        #expect(release.version == SemanticVersion("0.5.1")! && release.tag == "v0.5.1")
+        #expect(release.archive?.url.absoluteString == "https://github.com/jhrahman/CaptureDeck/releases/download/v0.5.1/CaptureDeck.zip")
+        #expect(release.checksums?.url.absoluteString == "https://github.com/jhrahman/CaptureDeck/releases/download/v0.5.1/SHA256SUMS.txt")
         #expect(release.assets.allSatisfy { ReleaseInfo.isTrusted($0.url) })
+        #expect(ReleaseInfo.feedURL(repository: repository)?.absoluteString == "https://github.com/jhrahman/CaptureDeck/releases/latest/download/update.json")
+        #expect(ReleaseInfo.feedURL(repository: repository)?.host != "api.github.com", "the API has an hourly limit")
     }
 
-    @Test func draftsPreReleasesAndGarbageAreNotUpdates() {
-        #expect(throws: UpdateError.noRelease) { try ReleaseInfo.parse(Data(#"{"tag_name":"v9.0.0","draft":true}"#.utf8)) }
-        #expect(throws: UpdateError.noRelease) { try ReleaseInfo.parse(Data(#"{"tag_name":"v9.0.0","prerelease":true}"#.utf8)) }
-        #expect(throws: UpdateError.badFeed) { try ReleaseInfo.parse(Data("<html>".utf8)) }
-        #expect(throws: UpdateError.badFeed) { try ReleaseInfo.parse(Data(#"{"tag_name":"nightly"}"#.utf8)) }
+    @Test func aFeedCanNeverSupplyAnAddressOfItsOwn() throws {
+        let release = try #require(try feed(#"{"version":"9.0.0","url":"https://evil.example.com/x.zip"}"#))
+        #expect(release.assets.allSatisfy { $0.url.host == "github.com" })
+        for bad in [#"{"version":"1.0.0-beta"}"#, #"{"version":"../../evil"}"#, #"{"version":"1.0.0/../x"}"#, #"{"version":"nightly"}"#, #"{}"#, "<html>"] {
+            #expect(throws: UpdateError.badFeed, "\(bad)") { try feed(bad) }
+        }
+    }
+
+    @Test func aReleaseForANewerMacOSIsNotOffered() throws {
+        #expect(try feed(#"{"version":"2.0.0","minimumSystemVersion":"15.0"}"#) == nil)
+        #expect(try feed(#"{"version":"2.0.0","minimumSystemVersion":"14.2"}"#) != nil)
+        #expect(try feed(#"{"version":"2.0.0"}"#) != nil)
+    }
+
+    @Test func eachAnswerFromGitHubMeansTheRightThing() throws {
+        let good = Data(#"{"version":"0.6.0"}"#.utf8), here = URL(string: "https://objects.githubusercontent.com/x/update.json")
+        func read(_ status: Int, _ data: Data = good, _ url: URL? = here) throws -> ReleaseInfo? { try ReleaseInfo.read(status: status, data: data, from: url, repository: repository) }
+        #expect(try read(200)?.version == SemanticVersion("0.6.0")!)
+        #expect(throws: UpdateError.missingFeed) { try read(404) }
+        #expect(throws: UpdateError.rateLimited) { try read(429) }
+        #expect(throws: UpdateError.rateLimited) { try read(403) }
+        #expect(throws: UpdateError.network("GitHub answered 500.")) { try read(500) }
+        #expect(throws: UpdateError.untrustedSource) { try read(200, good, URL(string: "https://evil.example.com/update.json")) }
+        #expect(throws: UpdateError.badFeed) { try read(200, Data(repeating: 32, count: 100_000)) }
+    }
+
+    /// The file the release script writes must be one the app can read.
+    @Test func theReleaseScriptsFeedIsReadByTheApp() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("feed-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: out) }
+        #expect(Run.program("/bin/bash", [root.appendingPathComponent("scripts/make-update-feed.sh").path, out.path]).status == 0)
+        let plist = try PropertySerialization.dictionary(Data(contentsOf: root.appendingPathComponent("Packaging/Info.plist")))
+        let release = try #require(try ReleaseInfo.parseFeed(Data(contentsOf: out), repository: repository))
+        #expect(release.version.description == plist["CFBundleShortVersionString"] as? String)
     }
 
     @Test func onlyGitHubOverHTTPSMaySupplyAnUpdate() {
@@ -167,10 +196,8 @@ struct StagingTests {
     }
 
     @Test func anUntrustedSourceIsRefusedBeforeAnythingIsFetched() async throws {
-        let json: [String: Any] = ["tag_name": "v0.4.0", "assets": [
-            ["name": "CaptureDeck.zip", "browser_download_url": "https://evil.example.com/CaptureDeck.zip", "size": 1],
-            ["name": "SHA256SUMS.txt", "browser_download_url": "https://evil.example.com/SHA256SUMS.txt", "size": 1]]]
-        let release = try ReleaseInfo.parse(JSONSerialization.data(withJSONObject: json))
+        let release = ReleaseInfo(tag: "v0.4.0", version: SemanticVersion("0.4.0")!, pageURL: nil,
+                                  assets: ["CaptureDeck.zip", "SHA256SUMS.txt"].map { ReleaseInfo.Asset(name: $0, url: URL(string: "https://evil.example.com/\($0)")!) })
         let strict = UpdateInstaller(workFolder: Sandbox.folder(), bundleIdentifier: "app.capturedeck.CaptureDeck", currentVersion: SemanticVersion("0.3.0")!)
         await #expect(throws: UpdateError.untrustedSource) { try await strict.stage(release, download: { _, _ in Issue.record("it should not download") }) }
     }
@@ -324,9 +351,12 @@ struct UpdateManagerTests {
         let limited = rig(throwing: .rateLimited)
         await limited.manager.check(userInitiated: true)
         #expect(limited.manager.state == .failed(UpdateError.rateLimited.message))
-        let none = rig(release: { _ in nil })
-        await none.manager.check(userInitiated: true)
-        guard case .upToDate = none.manager.state else { Issue.record("no release should read as up to date"); return }
+        let missing = rig(throwing: .missingFeed)
+        await missing.manager.check(userInitiated: true)
+        #expect(missing.manager.state == .failed(UpdateError.missingFeed.message), "never reported as up to date")
+        let unusable = rig(release: { _ in nil })                                    // needs a newer macOS than this one
+        await unusable.manager.check(userInitiated: true)
+        guard case .upToDate = unusable.manager.state else { Issue.record("a release this Mac cannot run reads as up to date"); return }
     }
 
     @Test func checksAreNotRepeatedMoreOftenThanOncePerHour() {

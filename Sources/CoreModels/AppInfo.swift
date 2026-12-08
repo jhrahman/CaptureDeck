@@ -3,7 +3,7 @@ import Foundation
 /// The app's name and version, read from the app bundle's Info.plist (the single place the version number lives).
 public enum AppInfo {
     /// Used when the code runs outside the app bundle (tests, `swift run`). Kept equal to `Packaging/Info.plist`, which a test checks.
-    public static let fallbackVersion = "0.5.0"
+    public static let fallbackVersion = "0.5.1"
 
     /// For example "0.4.0".
     public static var version: String {

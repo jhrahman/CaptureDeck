@@ -14,6 +14,8 @@ import Settings
 enum SettingID {
     static let updatesAutomatic = "updates.automatic"
     static let updatesLastChecked = "updates.lastChecked"
+    static let updatesLaunches = "updates.launches"
+    static let updatesAsked = "updates.asked"
     static let launchAtLogin = "general.launchAtLogin"
     static let showMenuBarIcon = "general.showMenuBarIcon"
     static let allowLinks = "general.allowURLCommands"
@@ -367,6 +369,10 @@ enum AppSettings {
                   defaultValue: .bool(false), control: .custom("updates"), order: 1),
             .init(id: SettingID.updatesLastChecked, section: .general, title: "Last update check",
                   defaultValue: .double(0), control: .hidden),
+            .init(id: SettingID.updatesLaunches, section: .general, title: "Launches counted before asking about updates",
+                  defaultValue: .int(0), control: .hidden),
+            .init(id: SettingID.updatesAsked, section: .general, title: "Asked about automatic updates",
+                  defaultValue: .bool(false), control: .hidden),
             .init(id: SettingID.captureSound, section: .general, group: "Feedback", title: "Play a sound after each capture",
                   defaultValue: .bool(true), control: .toggle, order: 0),
             .init(id: SettingID.soundName, section: .general, group: "Feedback", title: "Capture sound",
