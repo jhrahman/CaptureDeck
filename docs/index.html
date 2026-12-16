@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark" class="no-js">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#081318" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F5FAFC" media="(prefers-color-scheme: light)">
 <title>CaptureDeck: Capture more. Explain better.</title>
@@ -26,7 +26,7 @@
 d.setAttribute("data-theme",t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"))})();
 </script>
 <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="images/annotate.webp" as="image" type="image/webp" fetchpriority="high">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="tvc/film-poster.webp" imagesrcset="tvc/film-poster-800.webp 800w, tvc/film-poster.webp 1600w" imagesizes="(min-width:1500px) 1400px, 100vw">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -40,8 +40,8 @@ d.setAttribute("data-theme",t||(matchMedia("(prefers-color-scheme: light)").matc
       <a href="#record">Record</a>
       <a href="#edit">Edit</a>
       <a href="#redact">Auto-redact</a>
-      <a href="#film">Film</a>
       <a href="#private">Private</a>
+      <a class="nav-dl btn primary" href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg">Download for Mac</a>
     </nav>
     <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch to light mode">
       <svg class="ico-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
@@ -56,10 +56,10 @@ d.setAttribute("data-theme",t||(matchMedia("(prefers-color-scheme: light)").matc
 
 <main id="main">
 
-<!-- Hero: a capture you can draw on the real editor -->
+<!-- Hero: the brand film -->
 <section class="hero" id="hero">
   <div class="wrap">
-    <div class="grid">
+    <div class="hero-head">
       <h1>Capture the screen, then finish the job.</h1>
       <div class="hero-aside">
         <p class="lead">CaptureDeck is a Mac app for screenshots and screen recording, with an editor, a video editor, secret hiding and sharing built in. Free, no account, and it all runs on your Mac.</p>
@@ -70,28 +70,34 @@ d.setAttribute("data-theme",t||(matchMedia("(prefers-color-scheme: light)").matc
           </a>
           <a class="btn" href="https://github.com/jhrahman/CaptureDeck">View on GitHub</a>
         </div>
-        <p class="hero-meta">Apple silicon and Intel. <a href="https://github.com/jhrahman/CaptureDeck/releases">All releases</a></p>
       </div>
     </div>
 
-    <div class="stage-wrap">
-      <figure class="cap">
-        <div class="shot stage" id="stage">
-          <img src="images/annotate.webp" width="2000" height="1040" alt="The CaptureDeck editor open on a revenue dashboard, with a numbered red box, a highlight and a speech bubble drawn on it" fetchpriority="high">
-          <div class="sel window" id="sel" style="left:25.47%;top:32.79%;width:49.06%;height:56.91%" aria-hidden="true">
-            <i></i><i></i><i></i><i></i>
-            <span class="read mono" id="read">1360 × 820</span>
-          </div>
-        </div>
-      </figure>
-      <div class="stage-bar">
-        <p class="mono" id="stageHint">annotate.png, 2770 × 1440</p>
-        <div class="modes" role="group" aria-label="Try a capture mode on the picture">
-          <button class="mode" type="button" data-mode="full" aria-pressed="false">Full screen <kbd>⌃⇧1</kbd></button>
-          <button class="mode" type="button" data-mode="region" aria-pressed="false">Region <kbd>⌃⇧2</kbd></button>
-          <button class="mode" type="button" data-mode="window" aria-pressed="true">Active window <kbd>⌃⇧3</kbd></button>
-        </div>
+    <div class="film-block" id="film">
+    <figure class="cap film">
+      <div class="shot film-frame" id="filmFrame" data-state="idle">
+        <img class="poster" src="tvc/film-poster.webp" srcset="tvc/film-poster-800.webp 800w, tvc/film-poster.webp 1600w" sizes="(min-width:1500px) 1400px, 100vw" width="1600" height="900" alt="A frame from the film: the CaptureDeck editor open on a travel-booking screenshot, with the annotation tools along the top" fetchpriority="high">
+        <video id="tvc" playsinline preload="none" hidden data-src="tvc/capturedeck-tvc.mp4" data-dur="177.47" aria-label="The CaptureDeck film"></video>
+        <button class="film-start" id="filmStart" type="button" aria-label="Play the CaptureDeck film, 2 minutes 57 seconds">
+          <span class="ring"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></span>
+          <span class="tag tag-l" id="startLabel">Watch the film</span>
+          <span class="tag tag-r mono">2:57</span>
+        </button>
+        <p class="film-note" id="filmNote" role="alert" hidden>The film could not be loaded. <a href="tvc/capturedeck-tvc.mp4">Open the MP4 directly</a>.</p>
+        <a class="film-fallback" href="tvc/capturedeck-tvc.mp4">Watch the film (MP4, 28 MB)</a>
       </div>
+      <figcaption class="mono"><span>capturedeck-tvc.mp4</span><span>1920 × 1080</span></figcaption>
+    </figure>
+      <nav class="chapters" id="chapters" aria-label="Film chapters">
+        <a class="chap" href="tvc/capturedeck-tvc.mp4#t=0" data-t="0" style="--w:30"><span class="mono">0:00</span><b>Capture and crop</b></a>
+        <a class="chap" href="tvc/capturedeck-tvc.mp4#t=30" data-t="30" style="--w:34"><span class="mono">0:30</span><b>Annotate</b></a>
+        <a class="chap" href="tvc/capturedeck-tvc.mp4#t=64" data-t="64" style="--w:20"><span class="mono">1:04</span><b>Read text</b></a>
+        <a class="chap" href="tvc/capturedeck-tvc.mp4#t=84" data-t="84" style="--w:20"><span class="mono">1:24</span><b>Hide secrets</b></a>
+        <a class="chap" href="tvc/capturedeck-tvc.mp4#t=104" data-t="104" style="--w:22"><span class="mono">1:44</span><b>Image tools</b></a>
+        <a class="chap" href="tvc/capturedeck-tvc.mp4#t=126" data-t="126" style="--w:16"><span class="mono">2:06</span><b>Beautify</b></a>
+        <a class="chap" href="tvc/capturedeck-tvc.mp4#t=142" data-t="142" style="--w:18"><span class="mono">2:22</span><b>Record and trim</b></a>
+        <a class="chap" href="tvc/capturedeck-tvc.mp4#t=160" data-t="160" style="--w:17"><span class="mono">2:40</span><b>Light on your Mac</b></a>
+      </nav>
     </div>
   </div>
 </section>
@@ -239,19 +245,6 @@ d.setAttribute("data-theme",t||(matchMedia("(prefers-color-scheme: light)").matc
   </div>
 </section>
 
-<!-- Film -->
-<section class="sec" id="film">
-  <div class="wrap film">
-    <div class="film-text">
-      <h2>The short version, on film.</h2>
-      <p class="body">A three-minute film of CaptureDeck at work.</p>
-    </div>
-    <button class="film-btn" id="openTheater" type="button" aria-label="Watch the CaptureDeck film, 2 minutes 58 seconds">
-      <img src="tvc/poster.jpg" width="1600" height="900" alt="The CaptureDeck film: the app name and the line Capture more. Explain better., with a play button" loading="lazy">
-          </button>
-  </div>
-</section>
-
 <!-- Private -->
 <section class="sec" id="private">
   <div class="wrap private">
@@ -300,10 +293,6 @@ d.setAttribute("data-theme",t||(matchMedia("(prefers-color-scheme: light)").matc
   </div>
 </footer>
 
-<dialog class="theater" id="theater" aria-label="CaptureDeck film">
-  <header><span>CaptureDeck brand film</span><button class="btn sm" id="closeTheater" type="button">Close</button></header>
-  <video id="tvc" data-src="./tvc/capturedeck-tvc.mp4" poster="./tvc/poster.jpg" controls playsinline preload="none"></video>
-</dialog>
 
 <script src="app.js" defer></script>
 </body>

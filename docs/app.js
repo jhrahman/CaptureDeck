@@ -64,88 +64,75 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && nav.classList.contains('open')) { setMenu(false); menuBtn.focus(); } });
   window.addEventListener('resize', function () { if (window.innerWidth > 900) setMenu(false); });
 
-  /* Hero: draw a capture over the real editor. Sizes are read in the picture's own pixels. */
+  /* The brand film. It loads only when someone asks for it (27 MB), and the chapters are a clickable timeline. */
   (function () {
-    var stage = $('#stage'), sel = $('#sel'), read = $('#read'), hint = $('#stageHint');
-    if (!stage) return;
-    var W = 2770, H = 1440;
-    var presets = {
-      full: { x: 0, y: 0, w: 1, h: 1, label: W + ' × ' + H },
-      region: { x: 0.3482, y: 0.5168, w: 0.2543, h: 0.347 },
-      window: { x: 0.2547, y: 0.3279, w: 0.4906, h: 0.5691, label: '1360 × 820', cls: 'window' }
-    };
-    var buttons = $$('.mode');
-    var current = 'window';
-    function label(r) { return r.label || Math.round(r.w * W) + ' × ' + Math.round(r.h * H); }
-    function place(r, cls) {
-      sel.style.left = r.x * 100 + '%'; sel.style.top = r.y * 100 + '%';
-      sel.style.width = r.w * 100 + '%'; sel.style.height = r.h * 100 + '%';
-      sel.classList.toggle('window', cls === 'window');
-      read.textContent = label(r);
-      read.classList.toggle('in', r.y < 0.07);
+    var frame = $('#filmFrame'), video = $('#tvc'), start = $('#filmStart'), note = $('#filmNote'), label = $('#startLabel');
+    if (!frame || !video) return;
+    var poster = $('.poster', frame);
+    var chaps = $$('.chap'), total = parseFloat(video.dataset.dur) || 177;
+    var starts = chaps.map(function (c) { return +c.dataset.t; });
+    var lite = navigator.connection && navigator.connection.saveData;
+    function fmt(t) { t = Math.floor(t); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+    function load() {
+      if (!video.getAttribute('src')) video.src = video.dataset.src;
+      video.preload = 'auto';
     }
-    function choose(name) {
-      current = name;
-      buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === name)); });
-      place(presets[name], presets[name].cls);
-      hint.textContent = 'annotate.png, ' + W + ' × ' + H;
+    function play(at) {
+      note.hidden = true;
+      load();
+      video.hidden = false;
+      video.controls = true;
+      frame.dataset.state = 'playing';
+      if (typeof at === 'number') {
+        if (video.readyState >= 1) video.currentTime = at;
+        else video.addEventListener('loadedmetadata', function () { video.currentTime = at; }, { once: true });
+      } else if (video.ended) video.currentTime = 0;
+      var p = video.play();
+      if (p && p.catch) p.catch(function () {});          // the native controls are showing: the viewer can press play
     }
-    buttons.forEach(function (b) { b.addEventListener('click', function () { choose(b.dataset.mode); }); });
-
-    /* The one authored moment: the selection draws itself once. */
-    if (!reduce) {
-      var end = presets.window;
-      sel.classList.add('live');
-      sel.style.opacity = '0';
-      place({ x: end.x, y: end.y, w: 0, h: 0, label: '0 × 0' }, 'window');
-      setTimeout(function () {
-        sel.classList.remove('live');
-        sel.style.opacity = '';
-        place(end, 'window');
-        var t0 = performance.now();
-        (function tick(now) {
-          var p = Math.min(1, (now - t0) / 700), e = 1 - Math.pow(1 - p, 4);
-          read.textContent = Math.round(1360 * e) + ' × ' + Math.round(820 * e);
-          if (p < 1) requestAnimationFrame(tick); else read.textContent = end.label;
-        })(t0);
-      }, 450);
+    start.addEventListener('click', function () { play(); video.focus({ preventScroll: true }); });
+    // A little head start: on intent (not on page load) fetch just the file's header.
+    function prefetch() {
+      if (lite || video.getAttribute('src')) return;
+      video.preload = 'metadata';
+      video.src = video.dataset.src;
     }
-
-    /* Drag to draw your own region (mouse and pen; touch keeps scrolling the page). */
-    var start = null;
-    function pt(e) {
-      var b = stage.getBoundingClientRect();
-      return { x: Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), y: Math.min(1, Math.max(0, (e.clientY - b.top) / b.height)) };
-    }
-    stage.addEventListener('pointerdown', function (e) {
-      if (e.pointerType === 'touch' || e.button !== 0) return;
-      start = pt(e);
-      stage.setPointerCapture(e.pointerId);
-      sel.classList.add('live');
-      buttons.forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
-      place({ x: start.x, y: start.y, w: 0, h: 0 }, '');
-      e.preventDefault();
+    start.addEventListener('pointerenter', prefetch);
+    start.addEventListener('focus', prefetch);
+    chaps.forEach(function (c, i) {
+      c.setAttribute('aria-label', 'Chapter ' + (i + 1) + ': ' + c.querySelector('b').textContent + ', from ' + fmt(starts[i]));
+      c.addEventListener('click', function (e) { e.preventDefault(); play(+c.dataset.t); });
     });
-    stage.addEventListener('pointermove', function (e) {
-      if (!start) return;
-      var p = pt(e);
-      place({ x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) }, '');
-    });
-    function end(e) {
-      if (!start) return;
-      var p = pt(e), tiny = Math.abs(p.x - start.x) < 0.012 || Math.abs(p.y - start.y) < 0.012;
-      start = null;
-      sel.classList.remove('live');
-      if (tiny) choose(current);
-      else hint.textContent = 'Your region, ' + read.textContent + '. Esc resets it.';
+    // Where the film is: highlight the chapter and fill its timeline segment.
+    function sync() {
+      var t = video.currentTime || 0, current = -1;
+      chaps.forEach(function (c, i) {
+        var from = starts[i], to = i + 1 < starts.length ? starts[i + 1] : total;
+        if (t >= from) current = i;
+        c.style.setProperty('--p', Math.max(0, Math.min(1, (t - from) / (to - from))) * 100 + '%');
+      });
+      chaps.forEach(function (c, i) {
+        if (i === current && frame.dataset.state === 'playing') c.setAttribute('aria-current', 'true');
+        else c.removeAttribute('aria-current');
+      });
     }
-    stage.addEventListener('pointerup', end);
-    stage.addEventListener('pointercancel', end);
-    stage.addEventListener('lostpointercapture', end);
-    document.addEventListener('keydown', function (e) {
-      if (e.key !== 'Escape' || document.getElementById('theater').open) return;
-      start = null; sel.classList.remove('live'); choose('window');
+    video.addEventListener('timeupdate', sync);
+    video.addEventListener('seeked', sync);
+    video.addEventListener('ended', function () {
+      frame.dataset.state = 'ended';
+      video.controls = false;
+      video.hidden = true;
+      label.textContent = 'Watch again';
+      poster.style.display = 'block';
     });
+    video.addEventListener('playing', function () { poster.style.display = ''; });
+    video.addEventListener('error', function () {
+      if (!video.getAttribute('src')) return;
+      note.hidden = false;
+      frame.dataset.state = 'idle';
+      video.hidden = true;
+    });
+    sync();
   })();
 
   /* Editor tabs. */
@@ -238,19 +225,5 @@
       status.textContent = 'Back as it was. Choose what to hide.';
       undo.hidden = true; hide.hidden = false; hide.focus();
     });
-  })();
-
-  /* The film. */
-  (function () {
-    var dlg = $('#theater'), video = $('#tvc'), open = $('#openTheater');
-    if (!dlg || !dlg.showModal) { if (open) open.addEventListener('click', function () { window.location.href = 'tvc/capturedeck-tvc.mp4'; }); return; }
-    open.addEventListener('click', function () {
-      if (!video.src) video.src = video.dataset.src;
-      dlg.showModal();
-      video.play().catch(function () {});
-    });
-    $('#closeTheater').addEventListener('click', function () { dlg.close(); });
-    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
-    dlg.addEventListener('close', function () { video.pause(); });
   })();
 })();
