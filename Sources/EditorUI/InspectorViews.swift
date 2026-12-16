@@ -577,14 +577,20 @@ private struct FindingRow: View {
                     if checked { Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white) }
                 }
                 .frame(width: 18, height: 18)
-                Text(finding.text).font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.text)).lineLimit(1).truncationMode(.middle)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(finding.text).font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.text)).lineLimit(1).truncationMode(.middle)
+                    if let reason = finding.reason {
+                        Text(reason).font(.system(size: 11)).foregroundStyle(Color(editor: EditorTheme.muted)).lineLimit(1)
+                    }
+                }
                 Spacer(minLength: 6)
                 Text(finding.category.tag).font(.system(size: 12)).foregroundStyle(Color(nsColor: AutoRedactModel.colour(for: finding.category)))
             }
-            .frame(height: 36).padding(.horizontal, 6).contentShape(Rectangle())
+            .frame(height: finding.reason == nil ? 36 : 44).padding(.horizontal, 6).contentShape(Rectangle())
             .background(RoundedRectangle(cornerRadius: 8).fill(hot ? Color(editor: EditorTheme.chip) : .clear))
         }
         .buttonStyle(.plain)
+        .help(finding.reason ?? finding.category.title)
         .accessibilityLabel("Hide \(finding.text)").accessibilityValue(checked ? "on" : "off")
         .accessibilityAddTraits(.isButton)
     }

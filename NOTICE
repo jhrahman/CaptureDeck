@@ -6,3 +6,7 @@ License Condition v1.0: you may not sell CaptureDeck without the author's
 written permission. See the LICENSE file for the full terms.
 
 https://github.com/jhrahman/CaptureDeck
+
+Auto-redact's list of secret formats (Sources/EditorEngine/Privacy/SecretRules.swift) is written from the public key formats
+documented by each provider and follows the approach of the open-source gitleaks project (https://github.com/gitleaks/gitleaks,
+MIT License, Copyright (c) 2019 Zachary Rice). No code was copied.

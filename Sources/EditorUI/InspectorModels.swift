@@ -426,6 +426,11 @@ final class AutoRedactModel: ObservableObject {
         case .key: NSColor(srgbRed: 1, green: 0.690, blue: 0.125, alpha: 1)
         case .face: NSColor(srgbRed: 0.184, green: 0.749, blue: 0.443, alpha: 1)
         case .name: NSColor(srgbRed: 0.839, green: 0.200, blue: 0.424, alpha: 1)
+        case .password: NSColor(srgbRed: 0.945, green: 0.357, blue: 0.188, alpha: 1)
+        case .username: NSColor(srgbRed: 0.231, green: 0.510, blue: 0.965, alpha: 1)
+        case .network: NSColor(srgbRed: 0.075, green: 0.647, blue: 0.608, alpha: 1)
+        case .identity: NSColor(srgbRed: 0.659, green: 0.333, blue: 0.969, alpha: 1)
+        case .address: NSColor(srgbRed: 0.545, green: 0.451, blue: 0.333, alpha: 1)
         }
     }
 }

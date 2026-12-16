@@ -328,7 +328,7 @@ public enum EditorToolRegistry {
         hint: "Drag between two points to read a distance")
     public static let autoRedact = EditorToolDescriptor(
         id: "autoRedact", title: "Auto-redact", symbol: "wand.and.stars", key: "⇧e", kind: .object,
-        iconColor: "#E11D48", hint: "Finds emails, faces and other private details for you", inspector: .autoRedact)
+        iconColor: "#E11D48", hint: "Finds keys, passwords, emails, faces and other private details for you", inspector: .autoRedact)
     public static let adjust = EditorToolDescriptor(
         id: "adjust", title: "Adjust", symbol: "slider.horizontal.3", key: "", kind: .object,
         iconColor: "#8B5CF6", hint: "Brightness, contrast, saturation and sharpness", inspector: .adjust)

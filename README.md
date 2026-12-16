@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.5.1" src="https://img.shields.io/badge/version-0.5.1-14213D">
+  <img alt="Version 0.5.2" src="https://img.shields.io/badge/version-0.5.2-14213D">
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-lightgrey?logo=apple">
   <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white">
   <img alt="Universal binary" src="https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-success">
@@ -78,7 +78,7 @@ CaptureDeck began as a way to avoid opening a second app every time a screenshot
   <tr>
     <td valign="top">
       <h3>Redact</h3>
-      Click a word to cover it, or let Auto-redact find emails, phone numbers, card numbers, API keys and faces. Detection runs entirely on your Mac.
+      Click a word to cover it, or let Auto-redact find emails, phone numbers, cards, API keys, passwords, usernames, IP addresses, IDs and faces. Detection runs entirely on your Mac.
     </td>
     <td valign="top">
       <h3>Customize</h3>
@@ -126,7 +126,7 @@ CaptureDeck began as a way to avoid opening a second app every time a screenshot
     </td>
     <td width="50%" valign="top">
       <a href="Features.md#redact-and-keep-secrets-safe"><img src="docs/images/auto-redact.png" alt="Auto-redact outlining an email, keys and a phone number" width="100%"></a>
-      <b>Auto-redact.</b> Detects emails, phone numbers, card numbers, API keys and faces, then hides the ones you select in a single undo step.
+      <b>Auto-redact.</b> Detects emails, phone numbers, cards, API keys, passwords, usernames, IP addresses, IDs and faces, then hides the ones you select in a single undo step.
     </td>
   </tr>
   <tr>

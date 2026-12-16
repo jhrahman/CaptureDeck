@@ -22,7 +22,7 @@
   <img alt="No analytics" src="https://img.shields.io/badge/analytics-none-informational">
 </p>
 
-> This page describes **version 0.5.1**.
+> This page describes **version 0.5.2**.
 
 <p align="center">
   <img src="docs/images/annotate.png" alt="The CaptureDeck editor: tabs for Annotate, Redact, Image and Beautify, a tool ribbon, and a dashboard with numbered steps, a highlight and a speech bubble" width="900">
@@ -125,7 +125,7 @@ Four ways to hide information, from quick to thorough. For passwords, keys and a
 | **Redact brush** (`E`) | Paint over anything, with live blur, pixelate or solid |
 | **Blur** (`B`) and **Pixelate** (`X`) | Drag a box over a region |
 | **Erase** (`⇧X`) | Drag over text or an object and the spot is filled with the background around it, gradients included. The Redact brush, Hide Text and Auto-redact can also hide with **Erase** |
-| **Auto-redact** (`⇧E`) | Finds private details for you |
+| **Auto-redact** (`⇧E`) | Finds keys, passwords, emails, phone numbers, IDs and faces for you |
 
 <p align="center">
   <img src="docs/images/auto-redact.png" alt="Auto-redact: an email, two keys and a phone number outlined on the picture and listed in the panel, ready to hide with a solid cover" width="900">
@@ -138,11 +138,18 @@ Auto-redact reads the image on your Mac and outlines what looks private. Review 
 | Detects | How |
 | --- | --- |
 | **Emails** | Pattern matching on the recognized words |
-| **Phone numbers** | Including numbers split across several words, such as `+46 70 123 45 67` |
-| **Card numbers** | Only those that pass the Luhn check, so an order number is not mistaken for a card |
-| **API keys and secrets** | Stripe-style `sk_live_`, `nw_live_`, `whsec_`, AWS, GitHub, Slack and Google keys, and web tokens |
+| **Phone numbers** | Including numbers split across several words, such as `+46 70 123 45 67`, and international formats |
+| **Cards & bank** | Card numbers that pass the Luhn check (so an order number is not mistaken for a card), IBANs that pass their check digits, crypto wallet addresses, and CVV, expiry and account numbers written next to their label |
+| **Keys & secrets** | About 50 known formats (Google, AWS, GitHub, GitLab, Slack, Stripe, OpenAI, Anthropic, npm, Twilio, SendGrid and more), web tokens, private key blocks, `Authorization` headers, passwords inside web addresses, and long random-looking strings that match no known format |
+| **Passwords** | The value next to or under a *Password*, *PIN*, *Passcode* or *Recovery code* label, and `PASSWORD=` style lines |
+| **Usernames** | Values next to a *Username* label, `@handles`, names in a shell prompt (`maya@MacBook-Pro`) and in home-folder paths (`/Users/maya`) |
+| **IP & MAC** | IPv4, IPv6 and MAC addresses (loopback and `0.0.0.0` are skipped) |
+| **ID numbers** | US Social Security numbers, and passport, tax and national ID numbers and dates of birth written next to their label |
 | **Faces** | Apple's face detector, covered with a single round patch |
-| **Names** | Off by default, since any capitalized word can look like one |
+| **Names** | Off by default, since any capitalized words can look like a name |
+| **Addresses** | Street addresses. Off by default |
+
+Each finding says why it was flagged ("Google API key", "Next to 'Password'"), so you can decide quickly. Text is matched after fixing common reading slips (a `q` read as `ą`, curly quotes, look-alike letters), and a label's value is found even when it sits on the line below it, as in a form or a key dialog. Lines that look like a misread key are read a second time, magnified. Nothing leaves your Mac.
 
 <p align="center">
   <img src="docs/images/hide.png" alt="Redact brush hiding an email with blur, an API key with a solid cover and a secret with pixelation" width="900">
@@ -292,7 +299,7 @@ Every screenshot is kept, so you can find it again, search it and keep editing i
 
 ## Cloud upload
 
-> **Google Drive is not switched on in version 0.5.1.** The code is in place and will work once the app has a Google client ID. S3-compatible storage works now.
+> **Google Drive is not switched on in version 0.5.2.** The code is in place and will work once the app has a Google client ID. S3-compatible storage works now.
 
 Send a screenshot to your own storage and get a link on the clipboard. Nothing is uploaded unless you press **Upload**, or turn on automatic upload yourself.
 

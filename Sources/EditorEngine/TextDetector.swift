@@ -83,6 +83,25 @@ public enum TextDetector {
         }
     }
 
+
+    /// Reads one line of a picture again, magnified, for a second opinion on a misread key or number. Returns words in the picture's own pixels.
+    public static func reread(_ image: CGImage, rect: CGRect) -> [DetectedWord] {
+        let box = rect.insetBy(dx: -6, dy: -4).intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height)).integral
+        guard box.width > 4, box.height > 4, let crop = image.cropping(to: box) else { return [] }
+        let scale: CGFloat = 3
+        let width = Int(box.width * scale), height = Int(box.height * scale)
+        guard width < 12_000, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return [] }
+        context.interpolationQuality = .high
+        context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let big = context.makeImage() else { return [] }
+        func back(_ r: CGRect) -> CGRect { CGRect(x: r.minX / scale + box.minX, y: r.minY / scale + box.minY, width: r.width / scale, height: r.height / scale) }
+        return read(big, offsetY: 0, options: TextReadingOptions(language: "en-US")).map {
+            DetectedWord(text: $0.text, rect: back($0.rect), lineRect: back($0.lineRect), confidence: $0.confidence)
+        }
+    }
+
     private static func duplicate(_ a: DetectedWord, _ b: DetectedWord) -> Bool {
         guard a.text == b.text else { return false }
         let overlap = a.rect.intersection(b.rect)

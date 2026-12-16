@@ -14,7 +14,7 @@
 
   var TABS = {
     annotate: ['Annotate', 'Point at what matters and say what it is.', ['Rectangle', 'Ellipse', 'Line', 'Arrow', 'Curved arrow', 'Pencil', 'Highlighter', 'Text', 'Speech bubble', 'Step numbers', 'Spotlight', 'Magnifier', 'Stamp', 'Measure']],
-    redact: ['Redact', 'Hide emails, keys and faces before anything leaves your Mac.', ['Auto-redact', 'Hide Text', 'Redact brush', 'Blur', 'Pixelate', 'Erase']],
+    redact: ['Redact', 'Hide emails, keys, passwords and faces before anything leaves your Mac.', ['Auto-redact', 'Hide Text', 'Redact brush', 'Blur', 'Pixelate', 'Erase']],
     image: ['Image', 'Shape the capture to fit where it is going.', ['Crop', 'Rotate and flip', 'Resize', 'Canvas size', 'Adjust', 'Remove background', 'Extract Text', 'Pick Color']],
     beautify: ['Beautify', 'Turn a plain capture into something worth sharing.', ['One-click looks', 'Backgrounds', 'Padding', 'Rounded corners', 'Shadow', 'Window frames', 'Social, square and slide sizes']]
   };

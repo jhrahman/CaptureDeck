@@ -4,7 +4,7 @@
 
 <h1 align="center">CaptureDeck User Guide</h1>
 
-<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.5.1</b>, on macOS 13 or later.<br>For a short overview, see <a href="Features.md"><b>Features</b></a>.</p>
+<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.5.2</b>, on macOS 13 or later.<br>For a short overview, see <a href="Features.md"><b>Features</b></a>.</p>
 
 ---
 
@@ -220,7 +220,7 @@ The title bar has **Undo**, **Redo**, **Copy**, **Pin**, **Share** and **Save**.
   <img src="docs/images/auto-redact.png" alt="Auto-redact: an email, two keys and a phone number outlined on the picture and listed in the panel" width="760">
 </p>
 
-Finds emails, phone numbers, card numbers (checked with the Luhn test), API keys, faces and, if you switch them on, names. Everything is read on your Mac. Each find is outlined on the picture and listed on the right: click a box or a row to leave it out, choose **Blur**, **Pixelate** or **Solid**, then **Hide**. All of it is one undo step, and every cover is a normal object. Always check the picture yourself before sharing: reading text from pixels is not perfect.
+Finds emails, phone numbers, card and bank numbers, API keys and other secrets, passwords, usernames, IP and MAC addresses, ID numbers and faces. Names and street addresses can be switched on. Everything is read on your Mac. Each find says why it was flagged, such as "Google API key" or "Next to 'Password'". Keys are found by their format, by the label next to them (also when the key is on the line below its label) and, for formats it does not know, by looking random. Each find is outlined on the picture and listed on the right: click a box or a row to leave it out, choose **Blur**, **Pixelate** or **Solid**, then **Hide**. All of it is one undo step, and every cover is a normal object. Always check the picture yourself before sharing: reading text from pixels is not perfect.
 
 ### Adjust, Remove BG and Beautify
 
@@ -518,7 +518,7 @@ The check downloads a small file published with the latest release. Only a stand
 
 Send a picture to your own storage and copy the link. Choose where in **Settings → Cloud Upload**: **S3-compatible storage** (Amazon S3, Cloudflare R2, MinIO and others) or **Google Drive**.
 
-> **Google Drive is not switched on in version 0.5.1**, so its **Connect** button cannot be used yet. S3-compatible storage works.
+> **Google Drive is not switched on in version 0.5.2**, so its **Connect** button cannot be used yet. S3-compatible storage works.
 
 1. **S3:** enter the endpoint, bucket and (if needed) region, then save your access key and secret key. They are kept in your Keychain. Press **Test connection**, which writes and removes a tiny file, to check everything is right.
 2. **Google Drive:** press **Connect Google Drive** and sign in. CaptureDeck can only see files it creates itself, in a folder you name. **Disconnect** removes the saved sign-in from your Mac.
