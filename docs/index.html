@@ -1,8 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#081318" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F5FAFC" media="(prefers-color-scheme: light)">
 <title>CaptureDeck: Capture more. Explain better.</title>
 <meta name="description" content="CaptureDeck is a native macOS app for screenshots, screen recording and editing. Annotate, redact secrets, beautify and record, all on your Mac. Free to use, source on GitHub.">
 <link rel="canonical" href="https://jhrahman.github.io/CaptureDeck/">
@@ -19,310 +21,290 @@
 <meta name="twitter:title" content="CaptureDeck: Capture more. Explain better.">
 <meta name="twitter:description" content="CaptureDeck is a native macOS app for screenshots, screen recording and editing. Annotate, redact secrets, beautify and record, all on your Mac. Free to use, source on GitHub.">
 <meta name="twitter:image" content="https://jhrahman.github.io/CaptureDeck/tvc/poster.jpg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<style>
-*{box-sizing:border-box}
-:root{--bg:#081318;--surface:#0E1D24;--surface2:#0A1419;--chrome:#0B181E;--border:#1B3039;--text:#E8F3F7;--muted:#9DB6C0;--muted2:#8AA5B0;--accent:#4CC0E4;--brand:#1D87A9;--onbrand:#021014;--glow:rgba(29,135,169,0.28)}
-:root[data-theme="light"]{--bg:#F5FAFC;--surface:#FFFFFF;--surface2:#EAF3F7;--chrome:#F0F6F9;--border:#CFE0E7;--text:#0B1F27;--muted:#3F5963;--muted2:#4F6872;--accent:#14698A;--brand:#1D87A9;--onbrand:#021014;--glow:rgba(29,135,169,0.22)}
-body{margin:0;background:var(--bg)}
-.page{background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;line-height:1.55;overflow-x:clip}
-.ico-light{display:none}.ico-dark{display:inline-flex}
-:root[data-theme="light"] .ico-light{display:inline-flex}:root[data-theme="light"] .ico-dark{display:none}
-.tab{cursor:pointer;font-size:16px;font-weight:600;padding:12px 22px;min-height:44px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
-.tab[aria-pressed="true"]{border-color:var(--brand);background:var(--brand);color:var(--onbrand)}
-.dl{display:inline-flex;align-items:center;justify-content:center;gap:12px;background:linear-gradient(180deg,#2398BE,var(--brand));color:var(--onbrand);padding:8px 22px;min-height:52px;border-radius:14px;border:1px solid var(--accent);box-shadow:0 10px 34px var(--glow),inset 0 1px 0 rgba(255,255,255,.25);transition:transform .15s ease,box-shadow .15s ease,filter .15s}
-.dl:hover{transform:translateY(-2px);box-shadow:0 16px 44px var(--glow),inset 0 1px 0 rgba(255,255,255,.25)}
-.dl:active{transform:none}
-.dl-apple{display:inline-flex;align-items:center}
-.dl-text{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;text-align:left}
-.dl-title{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:17px;letter-spacing:-.01em}
-.dl-sub{font-weight:600;font-size:12px;opacity:.85}
-.dl-apple svg{width:24px;height:24px}
-.dl-arrow{width:20px;height:20px}
-.cta-row>.ghost{min-height:52px;padding:0 24px!important;font-size:16px!important;border-radius:14px!important}
-.dl-arrow{opacity:.9}
-.dl-sm{min-height:48px;padding:8px 22px;gap:10px}
-.dl-sm .dl-title{font-size:16px}
-.dl-sm .dl-apple svg{width:20px;height:20px}
-
-
-html{scroll-behavior:smooth;scroll-padding-top:84px}
-.topbar{position:sticky;top:0;z-index:60;background:color-mix(in srgb,var(--bg) 78%,transparent);-webkit-backdrop-filter:saturate(160%) blur(14px);backdrop-filter:saturate(160%) blur(14px);border-bottom:1px solid transparent;transition:border-color .25s,box-shadow .25s}
-.topbar.scrolled{border-bottom-color:var(--border);box-shadow:0 8px 30px rgba(0,0,0,.18)}
-.nav a:not(.btn){position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;font-weight:500;transition:color .2s,background-color .2s}
-.nav a:not(.btn):hover{color:var(--text);background:var(--surface)}
-.nav a:not(.btn)::after{content:"";position:absolute;left:14px;right:14px;bottom:6px;height:2px;border-radius:2px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
-.nav a[aria-current="true"]{color:var(--text)}
-.nav a[aria-current="true"]::after{transform:scaleX(1)}
-.nav .btn{display:inline-flex;align-items:center;min-height:44px}
-.btn,.ghost,.tab,#themeToggle,.dl{transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .2s,background-color .2s,border-color .2s,color .2s,filter .2s}
-.btn:hover{transform:translateY(-1px);box-shadow:0 8px 24px var(--glow)}
-.btn:active,.ghost:active,.tab:active,#themeToggle:active{transform:scale(.97)}
-.ghost:hover{background:var(--surface);transform:translateY(-1px)}
-.tab:hover:not([aria-pressed="true"]){border-color:var(--accent);background:var(--surface2);transform:translateY(-1px)}
-#themeToggle:hover{border-color:var(--accent);transform:rotate(14deg)}
-#features>div:last-child>div{transition:transform .25s cubic-bezier(.2,.8,.2,1),border-color .25s,box-shadow .25s}
-#features>div:last-child>div:hover{transform:translateY(-6px);border-color:var(--brand);box-shadow:0 20px 50px var(--glow)}
-.filmbtn{transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
-.filmimg{transition:transform .8s cubic-bezier(.2,.8,.2,1)}
-.filmbtn:hover{transform:translateY(-3px)}
-.filmbtn:hover .filmimg{transform:scale(1.04)}
-.filmbtn:hover #tabDesc,#tabTools,#tabTitle{transition:opacity .18s ease,transform .18s ease}
-.tab-swap #tabDesc,.tab-swap #tabTools,.tab-swap #tabTitle{opacity:0;transform:translateY(6px)}
-#tabTools span{transition:border-color .2s,transform .2s}
-#tabTools span:hover{border-color:var(--accent)!important;transform:translateY(-2px)}
-.theming,.theming *{transition:background-color .35s,border-color .35s,color .35s,fill .35s,stroke .35s!important}
-.js .rv{opacity:0;transform:translateY(24px);transition:opacity .7s cubic-bezier(.2,.8,.2,1),transform .7s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d,0s)}
-.js .rv.in{opacity:1;transform:none}
-@media(max-width:700px){.nav a:not(.btn){display:none}.nav{gap:12px!important}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}.js .rv{opacity:1;transform:none}}
-
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-.hide-s{display:inline}.swipe-hint{display:none;margin:0;font-size:13px;color:var(--muted2)}
-@media(hover:none){.btn:hover,.dl:hover,.ghost:hover,.tab:hover:not([aria-pressed="true"]),#features>div:last-child>div:hover,.filmbtn:hover,#tabTools span:hover,#themeToggle:hover{transform:none!important}}
-@media(max-width:700px){
-.page header{padding:10px 20px!important;gap:8px!important}
-.page header>a{font-size:18px!important;gap:10px!important}
-.nav{margin-left:auto}
-.page section{padding-left:20px!important;padding-right:20px!important}
-.page section:not(#top){padding-top:64px!important;padding-bottom:16px!important}
-.page section#top{padding-top:32px!important;padding-bottom:8px!important;gap:22px!important}
-.page section:last-of-type{padding-top:56px!important;padding-bottom:72px!important}
-.page h2{font-size:30px!important;line-height:1.1!important}
-.page section:last-of-type h2{font-size:40px!important}
-.page section#top p{font-size:17px!important}
-#features>div:first-child{margin-bottom:28px!important}
-#features>div:last-child>div{padding:24px!important;flex-basis:100%!important}
-#editor{gap:28px!important}
-#editor>div{flex-basis:100%!important}
-#editor>div:nth-child(2){padding:22px!important}
-#editor p{font-size:16px!important}
-.shot-wrap{margin-top:8px!important}
-.shot{overflow-x:auto!important;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;border-radius:14px!important}
-.shot img{width:760px!important;max-width:none!important}
-.swipe-hint{display:block}
-.film-wrap,#film{margin-top:20px!important}
-.filmbtn{border-radius:16px!important;min-height:200px!important}
-.cta-row{flex-direction:column;align-items:stretch;width:100%}
-.cta-row>a{justify-content:center;text-align:center}
-.dl{width:100%;padding:8px 18px;gap:12px;min-height:52px}
-.dl-title{font-size:18px}
-#open>div{gap:12px!important}
-#open>div>div{flex-basis:100%!important}
-footer{padding:24px 20px!important;line-height:1.7}
-#theater{padding:12px!important}
-#theater>div>div:first-child{font-size:15px!important}
-}
-@media(max-width:480px){
-.hide-s{display:none}
-.dl-arrow{display:none}
-.dl{justify-content:flex-start;padding-left:22px}
-.dl-title{font-size:17px!important;white-space:nowrap}
-.dl-sm{justify-content:center}
-.nav .btn{padding:10px 16px!important;font-size:14px}
-.page h1{font-size:clamp(38px,11.5vw,48px)!important}
-.tabs{display:grid!important;grid-template-columns:repeat(4,1fr);gap:6px!important}
-.tab{padding:10px 4px!important;font-size:14px!important;min-height:44px;text-align:center}
-#tabTools{gap:8px!important}
-#tabTools span{padding:9px 13px!important;font-size:14px!important}
-}
-
-.skip{position:absolute;left:12px;top:-60px;z-index:200;background:var(--brand);color:var(--onbrand);font-weight:600;padding:12px 18px;border-radius:10px;transition:top .2s}
-.skip:focus{top:12px}
-.hl{transition:transform .25s cubic-bezier(.2,.8,.2,1),border-color .25s,box-shadow .25s}
-.hl:hover{transform:translateY(-4px);border-color:var(--brand);box-shadow:0 20px 50px var(--glow)}
-@media(max-width:700px){.hl h3{font-size:21px!important}.hl>div:last-child{padding:20px!important}.hl{flex-basis:100%!important}}
-@media(hover:none){.hl:hover{transform:none}}
-
-#menuBtn{display:none;flex:none;cursor:pointer;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-#menuBtn svg path{transition:d .3s ease}
-.scrim{position:fixed;inset:0;z-index:55;background:rgba(2,10,14,.55);opacity:0;visibility:hidden;transition:opacity .3s ease,visibility 0s linear .3s;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
-.scrim.show{opacity:1;visibility:visible;transition:opacity .3s ease}
-.menu{position:absolute;left:0;right:0;top:100%;background:var(--bg);border-bottom:1px solid var(--border);box-shadow:0 24px 50px rgba(0,0,0,.35);padding:6px 20px 16px;display:flex;flex-direction:column;opacity:0;visibility:hidden;transform:translateY(-10px);transition:opacity .25s ease,transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s linear .3s}
-.menu.open{opacity:1;visibility:visible;transform:none;transition:opacity .25s ease,transform .3s cubic-bezier(.2,.8,.2,1)}
-.menu a{display:flex;align-items:center;justify-content:space-between;min-height:54px;font-size:18px;font-weight:600;border-bottom:1px solid var(--border);-webkit-tap-highlight-color:transparent}
-.menu a::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted2);border-top:2px solid var(--muted2);transform:rotate(45deg);opacity:.7}
-.menu a:last-child{border-bottom:0}
-.menu a:active{background:var(--surface)}
-.menu a[aria-current="true"]{color:var(--accent)}
-@media(min-width:701px){.menu,.scrim{display:none}}
-@media(max-width:700px){
-#menuBtn{display:inline-flex}
-.page header{flex-wrap:nowrap!important;gap:12px!important}
-.page header>a{margin-right:auto;min-width:0}
-.nav{margin-left:0!important;flex-wrap:nowrap!important;gap:8px!important}
-}
-@media(max-width:430px){.page header>a{font-size:0!important;gap:0!important}.page header>a img{width:34px;height:34px}}
-[hidden]{display:none!important}
-a{text-decoration:none;color:inherit}
-.nav a:hover{color:var(--text)}
-.btn:hover{filter:brightness(1.1)}
-.ghost{display:inline-flex;align-items:center;justify-content:center}
-.ghost:hover{border-color:var(--accent)}
-button{font-family:inherit}
-a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-@keyframes cdfade{from{opacity:0}to{opacity:1}}
-@keyframes cdrise{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
-</style>
+<script>
+(function(){var d=document.documentElement,t=null;d.className="js";try{t=localStorage.getItem("cd-theme")}catch(e){}
+d.setAttribute("data-theme",t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"))})();
+</script>
+<link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="images/annotate.webp" as="image" type="image/webp" fetchpriority="high">
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
-<script>document.documentElement.classList.add("js")</script>
-<a class="skip" href="#features">Skip to content</a>
-<div class="page">
+<a class="skip" href="#main">Skip to content</a>
 
-<!-- NAV -->
-<div class="scrim" id="scrim"></div>
-<div class="topbar" id="topbar"><header style="max-width:1200px;margin:0 auto;padding:12px 32px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px">
-<button id="menuBtn" class="ghost" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menuPanel" style="cursor:pointer;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path class="m1" d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-<a href="#top" style="display:flex;align-items:center;gap:12px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:20px;color:var(--text)">
-<img src="images/logo.svg" width="36" height="36" alt="" style="display:block;border-radius:9px">
-CaptureDeck</a>
-<nav class="nav" style="display:flex;flex-wrap:wrap;align-items:center;gap:28px;font-size:15px;color:var(--muted)">
-<a href="#features">Features</a><a href="#editor">Editor</a><a href="#highlights">Highlights</a><a href="#film">Film</a><a href="#open">Free &amp; private</a>
-<button id="themeToggle" class="ghost" aria-label="Switch to light mode" style="cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text)">
-<span class="ico-light"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.500 4 6.500 6.500 0 0 0 20 14.500z"/></svg></span>
-<span class="ico-dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M2 12h2M20 12h2M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400"/></svg></span>
-</button>
-<a class="btn" href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg" style="background:var(--brand);color:var(--onbrand);font-weight:600;padding:12px 20px;border-radius:10px;min-height:20px">Download<span class="hide-s">&nbsp;for Mac</span></a>
-</nav>
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="brand" href="#hero" aria-label="CaptureDeck, back to top"><img src="images/logo.svg" width="30" height="30" alt="">CaptureDeck</a>
+    <nav class="nav" id="nav" aria-label="Sections">
+      <a href="#capture">Capture</a>
+      <a href="#record">Record</a>
+      <a href="#edit">Edit</a>
+      <a href="#redact">Auto-redact</a>
+      <a href="#film">Film</a>
+      <a href="#private">Private</a>
+    </nav>
+    <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch to light mode">
+      <svg class="ico-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+      <svg class="ico-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+    <a class="btn primary sm" href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg">Download</a>
+    <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </div>
 </header>
-<nav id="menuPanel" class="menu" aria-label="Sections" aria-hidden="true"><a href="#features">Features</a><a href="#editor">Editor</a><a href="#highlights">Highlights</a><a href="#film">Film</a><a href="#open">Free &amp; private</a></nav></div>
 
-<main>
-<!-- HERO -->
-<section id="top" style="max-width:1200px;margin:0 auto;padding:56px 32px 24px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:28px">
-<div style="display:inline-flex;align-items:center;gap:10px;border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:8px 16px;font-size:14px;color:var(--muted)"><span style="width:8px;height:8px;border-radius:50%;background:var(--brand);display:inline-block"></span>Native macOS · Free · Source on GitHub</div>
-<h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:clamp(44px,7.4vw,92px);line-height:1;letter-spacing:-0.03em;max-width:980px">Capture more.<br><span style="color:var(--accent)">Explain better.</span></h1>
-<p style="margin:0;max-width:640px;font-size:20px;color:var(--muted)">CaptureDeck is a screenshot, screen recording and editing studio in one native Mac app. Grab it, mark it up, and send something people actually understand.</p>
-<div class="cta-row" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center">
-<a class="btn dl" href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg" aria-label="Download CaptureDeck.dmg, latest release for macOS"><span class="dl-apple"><svg width="34" height="34" viewBox="0 0 384 512" style="fill:currentColor;flex:none" aria-hidden="true"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg></span><span class="dl-text"><span class="dl-title">Download CaptureDeck.dmg</span><span class="dl-sub" id="dlSub">Latest release for macOS</span></span><svg class="dl-arrow" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.500-4.500M12 15l4.500-4.500M5 20h14"/></svg></a>
-<a class="ghost" href="https://github.com/jhrahman/CaptureDeck" style="border:1px solid var(--border);color:var(--text);font-weight:600;font-size:17px;padding:16px 28px;border-radius:12px">View on GitHub</a>
-</div>
-<div style="font-size:14px;color:var(--muted2)">Free to use · macOS 13 or later · Apple silicon and Intel · <a href="https://github.com/jhrahman/CaptureDeck/releases" style="text-decoration:underline">All releases</a></div>
+<main id="main">
 
-<!-- FILM -->
-<div id="film" style="width:100%;max-width:1040px;margin-top:40px">
-<button id="openTheater" class="filmbtn" aria-label="Play the CaptureDeck brand film in theater mode" style="cursor:pointer;position:relative;display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:16/9;min-height:220px;padding:0;border:1px solid var(--border);border-radius:22px;overflow:hidden;background:var(--surface);color:var(--text);box-shadow:0 40px 120px var(--glow)">
-<img class="filmimg" src="tvc/poster.jpg" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
-</button>
-</div>
+<!-- Hero: a capture you can draw on the real editor -->
+<section class="hero" id="hero">
+  <div class="wrap">
+    <div class="grid">
+      <h1>Capture the screen, then finish the job.</h1>
+      <div class="hero-aside">
+        <p class="lead">CaptureDeck is a Mac app for screenshots and screen recording, with an editor, a video editor, secret hiding and sharing built in. Free, no account, and it all runs on your Mac.</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+            <span class="two">Download for Mac<small id="dlSub">For macOS 13 or later</small></span>
+          </a>
+          <a class="btn" href="https://github.com/jhrahman/CaptureDeck">View on GitHub</a>
+        </div>
+        <p class="hero-meta">Apple silicon and Intel. <a href="https://github.com/jhrahman/CaptureDeck/releases">All releases</a></p>
+      </div>
+    </div>
 
+    <div class="stage-wrap">
+      <figure class="cap">
+        <div class="shot stage" id="stage">
+          <img src="images/annotate.webp" width="2000" height="1040" alt="The CaptureDeck editor open on a revenue dashboard, with a numbered red box, a highlight and a speech bubble drawn on it" fetchpriority="high">
+          <div class="sel window" id="sel" style="left:25.47%;top:32.79%;width:49.06%;height:56.91%" aria-hidden="true">
+            <i></i><i></i><i></i><i></i>
+            <span class="read mono" id="read">1360 × 820</span>
+          </div>
+        </div>
+      </figure>
+      <div class="stage-bar">
+        <p class="mono" id="stageHint">annotate.png, 2770 × 1440</p>
+        <div class="modes" role="group" aria-label="Try a capture mode on the picture">
+          <button class="mode" type="button" data-mode="full" aria-pressed="false">Full screen <kbd>⌃⇧1</kbd></button>
+          <button class="mode" type="button" data-mode="region" aria-pressed="false">Region <kbd>⌃⇧2</kbd></button>
+          <button class="mode" type="button" data-mode="window" aria-pressed="true">Active window <kbd>⌃⇧3</kbd></button>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>
 
-<!-- PILLARS -->
-<section id="features" style="max-width:1200px;margin:0 auto;padding:112px 32px 40px">
-<div style="max-width:720px;margin-bottom:48px">
-<div style="font-size:14px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--accent);margin-bottom:14px">More than a capture tool</div>
-<h2 style="margin:0;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:clamp(34px,4.6vw,56px);line-height:1.05;letter-spacing:-0.02em">Everything between “I see it” and “they get it.”</h2>
-</div>
-<div style="display:flex;flex-wrap:wrap;gap:20px">
-<div style="flex:1 1 320px;border:1px solid var(--border);background:var(--surface);border-radius:18px;padding:32px;display:flex;flex-direction:column;gap:14px">
-<svg width="44" height="44" viewBox="0 0 24 24" fill="none" style="stroke:var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
-<h3 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:26px">Capture</h3>
-<p style="margin:0;color:var(--muted)">Nine capture modes: full screen, region, window, freehand, fixed size, all displays and scrolling pages. Start from the menu bar or a shortcut.</p></div>
-<div style="flex:1 1 320px;border:1px solid var(--border);background:var(--surface);border-radius:18px;padding:32px;display:flex;flex-direction:column;gap:14px">
-<svg width="44" height="44" viewBox="0 0 24 24" fill="none" style="stroke:var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>
-<h3 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:26px">Record</h3>
-<p style="margin:0;color:var(--muted)">Record the screen, a region or a window with system audio and microphone. Trim it, check the file size, then save as MP4, MOV or GIF.</p></div>
-<div style="flex:1 1 320px;border:1px solid var(--border);background:var(--surface);border-radius:18px;padding:32px;display:flex;flex-direction:column;gap:14px">
-<svg width="44" height="44" viewBox="0 0 24 24" fill="none" style="stroke:var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1L19 8a2.100 2.100 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/></svg>
-<h3 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:26px">Edit and explain</h3>
-<p style="margin:0;color:var(--muted)">A full editor with annotation, auto-redaction of emails, keys, passwords and faces, image tools and beautify, so every capture leaves clear and safe to share.</p></div>
-</div>
+<!-- Capture -->
+<section class="sec" id="capture">
+  <div class="wrap grid">
+    <div class="cap-text">
+      <h2>Nine ways to capture, each on its own shortcut.</h2>
+      <p class="body">Start from the menu bar, the floating panel or the keyboard. The screen freezes first, and the window you are about to capture is outlined in red. Scrolling capture scrolls a long page for you and stitches one tall image. Every shortcut can be changed.</p>
+      <figure class="cap panel-shot">
+        <div class="shot"><img src="images/menu-panel.webp" width="600" height="904" alt="The CaptureDeck menu bar panel: capture modes with their keys, record buttons, recent captures and shortcuts to the editor, Studio and history" loading="lazy"></div>
+        <figcaption class="mono"><span>menu-panel.png</span><span>760 × 1144</span></figcaption>
+      </figure>
+    </div>
+    <ul class="cap-list">
+      <li><b>Full screen</b><span>The display under the pointer</span><kbd>⌃⇧1</kbd></li>
+      <li><b>Region</b><span>Drag a box. Shift makes it square, Option draws from the center</span><kbd>⌃⇧2</kbd></li>
+      <li><b>Active window</b><span>The frontmost window</span><kbd>⌃⇧3</kbd></li>
+      <li><b>Window or object</b><span>Point at a window, or at a part of one</span><kbd>⌃⇧4</kbd></li>
+      <li><b>Freehand</b><span>Draw around any shape</span><kbd>⌃⇧5</kbd></li>
+      <li><b>Fixed size</b><span>A saved size, such as 1280 × 720</span><kbd>⌃⇧6</kbd></li>
+      <li><b>Repeat last</b><span>The same area again</span><kbd>⌃⇧8</kbd></li>
+      <li><b>All displays</b><span>Every screen at once, each one labeled</span><kbd>⌃⇧9</kbd></li>
+      <li><b>Scrolling window</b><span>Scrolls down or sideways by itself</span><kbd>⌃⇧S</kbd></li>
+      <li><b>Capture Text</b><span>Copy the text in any area to the clipboard</span><kbd>⌃⇧T</kbd></li>
+    </ul>
+  </div>
 </section>
 
-<!-- EDITOR TABS -->
-<section id="editor" style="max-width:1200px;margin:0 auto;padding:96px 32px 40px;display:flex;flex-wrap:wrap;gap:56px;align-items:center">
-<div style="flex:1 1 420px;min-width:0">
-<div style="font-size:14px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--accent);margin-bottom:14px">The editor</div>
-<h2 style="margin:0 0 20px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:clamp(34px,4.4vw,52px);line-height:1.05;letter-spacing:-0.02em">Four tabs. One calm editor.</h2>
-<p style="margin:0 0 28px;color:var(--muted);font-size:18px">The editor groups its tools into tabs, so the toolbar stays calm however much you can do.</p>
-<div class="tabs" style="display:flex;flex-wrap:wrap;gap:8px" role="group" aria-label="Editor tabs">
-<button class="tab" data-tab="annotate" aria-pressed="true">Annotate</button>
-<button class="tab" data-tab="redact" aria-pressed="false">Redact</button>
-<button class="tab" data-tab="image" aria-pressed="false">Image</button>
-<button class="tab" data-tab="beautify" aria-pressed="false">Beautify</button>
-</div>
-</div>
-<div style="flex:1 1 420px;min-width:0;border:1px solid var(--border);background:var(--surface);border-radius:18px;padding:32px;display:flex;flex-direction:column;gap:20px">
-<h3 id="tabTitle" style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:28px">Annotate</h3>
-<p id="tabDesc" style="margin:0;color:var(--muted)">Point at what matters and say what it is.</p>
-<div id="tabTools" style="display:flex;flex-wrap:wrap;gap:10px">
-</div>
-</div>
-<div class="shot-wrap" style="flex:1 1 100%;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:24px">
-<!-- EDITOR SCREENSHOT -->
-<figure class="shot" style="width:100%;max-width:1040px;margin:0;border:1px solid var(--border);border-radius:18px;background:var(--surface);box-shadow:0 40px 120px var(--glow);overflow:hidden">
-<img src="images/annotate.png" alt="The CaptureDeck editor with a highlight, numbered steps and a speech bubble on a revenue dashboard" width="2770" height="1440" loading="lazy" style="display:block;width:100%;height:auto">
-</figure>
-<p class="swipe-hint" aria-hidden="true">Swipe to see the whole editor</p>
-</div>
+<!-- Record and Studio -->
+<section class="sec" id="record">
+  <div class="wrap grid rec">
+    <figure class="cap">
+      <div class="shot"><img src="images/studio.webp" width="1440" height="988" alt="Studio, the video editor: a recording on a gradient background, clip speed buttons, and a timeline with video, two sound lanes and a music lane" loading="lazy"></div>
+      <figcaption class="mono"><span>studio.png</span><span>1720 × 1179</span></figcaption>
+    </figure>
+    <div class="rec-text">
+      <h2>Record the screen. Cut it in Studio.</h2>
+      <p class="body">Recordings open in Studio, a video editor in its own window. Trim, cut, change speed, add zooms, captions and music, then export. Your original file is never changed.</p>
+      <dl class="spec">
+        <dt>Source</dt><dd>Screen, region or window</dd>
+        <dt>Quality</dt><dd>Native resolution, 15 to 120 fps, HEVC, H.264 or ProRes</dd>
+        <dt>Sound</dt><dd>System sound and microphone, mixed or on two tracks</dd>
+        <dt>As you record</dt><dd>Pointer highlight, click ripples, shortcut labels</dd>
+        <dt>Studio</dt><dd>Speed from 0.25× to 8×, zoom on clicks, captions made on this Mac</dd>
+        <dt>Export</dt><dd>MP4, MOV or GIF, up to 4K</dd>
+      </dl>
+      <figure class="cap ctl">
+        <div class="shot"><img src="images/recording-controls.webp" width="498" height="72" alt="The floating recording controls: pause, mute, restart and discard" loading="lazy"></div>
+        <figcaption class="mono"><span>recording-controls.png</span><span>498 × 72</span></figcaption>
+      </figure>
+    </div>
+  </div>
 </section>
 
-<!-- HIGHLIGHTS -->
-<section id="highlights" style="max-width:1200px;margin:0 auto;padding:96px 32px 40px">
-<div style="max-width:720px;margin-bottom:40px">
-<div style="font-size:14px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--accent);margin-bottom:14px">In the app</div>
-<h2 style="margin:0;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:clamp(34px,4.4vw,52px);line-height:1.05;letter-spacing:-0.02em">The details that save you a second app.</h2>
-</div>
-<div style="display:flex;flex-wrap:wrap;gap:20px"><article class="hl" style="flex:1 1 460px;min-width:0;border:1px solid var(--border);background:var(--surface);border-radius:18px;overflow:hidden;display:flex;flex-direction:column">
-<div style="background:var(--surface2);border-bottom:1px solid var(--border);aspect-ratio:16/10;overflow:hidden"><img src="images/auto-redact.png" alt="" width="2770" height="1680" loading="lazy" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover;object-position:top center"></div>
-<div style="padding:24px 28px 28px"><h3 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:24px">Auto-redact</h3><p style="margin:0;color:var(--muted)">Finds emails, phone numbers, cards, API keys, passwords, usernames, IP addresses, IDs and faces, then hides the ones you pick in a single undo step. Detection runs entirely on your Mac.</p></div>
-</article><article class="hl" style="flex:1 1 460px;min-width:0;border:1px solid var(--border);background:var(--surface);border-radius:18px;overflow:hidden;display:flex;flex-direction:column">
-<div style="background:var(--surface2);border-bottom:1px solid var(--border);aspect-ratio:16/10;overflow:hidden"><img src="images/beautify.png" alt="" width="2770" height="1720" loading="lazy" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover;object-position:top center"></div>
-<div style="padding:24px 28px 28px"><h3 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:24px">Beautify</h3><p style="margin:0;color:var(--muted)">Gradients, wallpapers, padding and shadow, with Mac, Windows, Linux, terminal and browser window frames. Presets size it for social posts, squares and slides.</p></div>
-</article><article class="hl" style="flex:1 1 460px;min-width:0;border:1px solid var(--border);background:var(--surface);border-radius:18px;overflow:hidden;display:flex;flex-direction:column">
-<div style="background:var(--surface2);border-bottom:1px solid var(--border);aspect-ratio:16/10;overflow:hidden"><img src="images/remove-background.png" alt="" width="2770" height="1760" loading="lazy" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover;object-position:top center"></div>
-<div style="padding:24px 28px 28px"><h3 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:24px">Remove background</h3><p style="margin:0;color:var(--muted)">Preview the cut-out, refine it with Keep and Erase brushes, soften the edge, then apply. Needs macOS 14 or later.</p></div>
-</article><article class="hl" style="flex:1 1 460px;min-width:0;border:1px solid var(--border);background:var(--surface);border-radius:18px;overflow:hidden;display:flex;flex-direction:column">
-<div style="background:var(--surface2);border-bottom:1px solid var(--border);aspect-ratio:16/10;overflow:hidden"><img src="images/measure.png" alt="" width="2770" height="1480" loading="lazy" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover;object-position:top center"></div>
-<div style="padding:24px 28px 28px"><h3 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:24px">Measure and Stamp</h3><p style="margin:0;color:var(--muted)">A ruler in px, mm, cm, in or ft with a movable label, plus stamps, emoji and rotatable objects.</p></div>
-</article></div>
+<!-- Edit -->
+<section class="sec" id="edit">
+  <div class="wrap">
+    <div class="sec-head"><h2>Mark it up, hide what is private, make it look right.</h2></div>
+    <div class="edit-grid">
+      <div class="edit-side">
+        <div class="tabs" role="tablist" aria-label="Editor tabs">
+          <button class="tab" role="tab" id="tab-annotate" aria-selected="true" aria-controls="tabPanel" data-tab="annotate">Annotate <kbd>⌘1</kbd></button>
+          <button class="tab" role="tab" id="tab-redact" aria-selected="false" aria-controls="tabPanel" data-tab="redact" tabindex="-1">Redact <kbd>⌘2</kbd></button>
+          <button class="tab" role="tab" id="tab-image" aria-selected="false" aria-controls="tabPanel" data-tab="image" tabindex="-1">Image <kbd>⌘3</kbd></button>
+          <button class="tab" role="tab" id="tab-beautify" aria-selected="false" aria-controls="tabPanel" data-tab="beautify" tabindex="-1">Beautify <kbd>⌘4</kbd></button>
+        </div>
+        <div class="tab-panel" id="tabPanel" role="tabpanel" aria-labelledby="tab-annotate" tabindex="0">
+          <p id="tabDesc">Point at what matters and say what it is.</p>
+          <ul class="tools" id="tabTools">
+            <li>Rectangle</li><li>Ellipse</li><li>Line</li><li>Arrow</li><li>Curved arrow</li><li>Pencil</li><li>Highlighter</li><li>Text</li><li>Speech bubble</li><li>Step numbers</li><li>Spotlight</li><li>Magnifier</li><li>Stamp</li><li>Measure</li>
+          </ul>
+        </div>
+      </div>
+      <figure class="cap edit-shot">
+        <div class="shot"><img id="editImg" src="images/measure.webp" width="1000" height="534" alt="The Measure tool: rulers reading 90.0 mm and 186 mm, stamps, a turned rectangle, and the unit buttons in the options bar" loading="lazy"></div>
+        <figcaption class="mono"><span id="editName">measure.png</span><span id="editSize">2770 × 1480</span></figcaption>
+      </figure>
+    </div>
+  </div>
 </section>
 
-<!-- WORKFLOW -->
-<section style="max-width:1200px;margin:0 auto;padding:96px 32px 40px">
-<h2 style="margin:0 0 48px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:clamp(34px,4.4vw,52px);line-height:1.05;letter-spacing:-0.02em;max-width:720px">From screen to shareable in three moves.</h2>
-<div style="display:flex;flex-wrap:wrap;gap:20px">
-<div style="flex:1 1 280px;border-top:2px solid var(--brand);padding-top:20px"><div style="font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--accent);font-weight:600">01</div><h3 style="margin:8px 0;font-family:'Space Grotesk',sans-serif;font-size:24px">Capture</h3><p style="margin:0;color:var(--muted)">Take a screenshot or start a recording from the menu bar or a shortcut.</p></div>
-<div style="flex:1 1 280px;border-top:2px solid var(--brand);padding-top:20px"><div style="font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--accent);font-weight:600">02</div><h3 style="margin:8px 0;font-family:'Space Grotesk',sans-serif;font-size:24px">Mark it up</h3><p style="margin:0;color:var(--muted)">Point, number, label, and hide sensitive details by hand or with Auto-redact.</p></div>
-<div style="flex:1 1 280px;border-top:2px solid var(--brand);padding-top:20px"><div style="font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--accent);font-weight:600">03</div><h3 style="margin:8px 0;font-family:'Space Grotesk',sans-serif;font-size:24px">Share</h3><p style="margin:0;color:var(--muted)">Beautify it, then copy, save, pin, or upload it to imgbb, S3-compatible storage or Google Drive.</p></div>
-</div>
+<!-- Auto-redact demo -->
+<section class="sec" id="redact">
+  <div class="wrap">
+    <div class="demo">
+      <div class="demo-text">
+        <h2>Hide secrets before you share.</h2>
+        <p class="body">Secrets do not survive a screenshot. Auto-redact reads the picture on your Mac and outlines what looks private: emails, phone numbers, cards, API keys, passwords, usernames, IP addresses, IDs and faces. Each find says why it was flagged. You check the list, choose Solid, Blur or Pixelate, and hide it all in one undo step.</p>
+        <p class="body demo-note">Try it on a made-up dialog. Then look over your own pictures before you share them: reading text from pixels is never perfect.</p>
+      </div>
+      <div class="demo-stage" id="demo">
+        <div class="mock" aria-label="A made-up screenshot of an API key dialog">
+          <h3>API key created</h3>
+          <p>Use this key in your application by passing it with the <code>key=API_KEY</code> parameter.</p>
+          <label>Your API key</label>
+          <span class="val"><span id="mKey" data-c="#FFB020"></span></span>
+          <label>Account email</label>
+          <span class="val"><span id="mMail" data-c="#1D87A9">maya.lindqvist@northwind.example</span></span>
+          <label>Password</label>
+          <span class="val"><span id="mPw" data-c="#F15B30">Tr0ub4dor&amp;3</span></span>
+        </div>
+        <div class="side">
+          <h3>Auto-redact</h3>
+          <p class="status" id="demoStatus" role="status" aria-live="polite">Press Scan to read the picture on this Mac.</p>
+          <ul class="finds" id="finds"></ul>
+          <div class="row">
+            <button class="btn primary" id="scanBtn" type="button">Scan</button>
+            <button class="btn" id="hideBtn" type="button" hidden>Hide</button>
+            <button class="btn" id="undoBtn" type="button" hidden>Undo</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>
 
-<!-- OPEN SOURCE -->
-<section id="open" style="max-width:1200px;margin:0 auto;padding:96px 32px 40px">
-<div style="display:flex;flex-wrap:wrap;gap:20px">
-<div style="flex:1 1 280px;padding:8px 0"><h3 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:26px">Free to use</h3><p style="margin:0;color:var(--muted)">No tiers and no paywalled tools. Use it at home or at work.</p></div>
-<div style="flex:1 1 280px;padding:8px 0"><h3 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:26px">Private by design</h3><p style="margin:0;color:var(--muted)">No account and no analytics. Text recognition and redaction run on your Mac. The code is on GitHub under Apache 2.0 with the Commons Clause.</p></div>
-<div style="flex:1 1 280px;padding:8px 0"><h3 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:26px">Native to the Mac</h3><p style="margin:0;color:var(--muted)">A universal app for Apple silicon and Intel, built for macOS 13 or later.</p></div>
-</div>
+<!-- More in the box -->
+<section class="sec" id="more">
+  <div class="wrap">
+    <div class="sec-head"><h2>The rest of the toolbox.</h2></div>
+    <div class="pair">
+      <figure class="cap">
+        <div class="shot"><img src="images/window-frames.webp" width="1000" height="494" alt="The same screenshot in a macOS, Windows 11, Ubuntu, terminal, browser and dark macOS window frame, each on its own background" loading="lazy"></div>
+        <figcaption class="mono"><span>window-frames.png</span><span>2212 × 1092</span></figcaption>
+      </figure>
+      <figure class="cap">
+        <div class="shot"><img src="images/languages.webp" width="800" height="602" alt="Eight languages read by CaptureDeck: Thai, Arabic, Malay, Bengali, Hindi, Urdu, Sinhala and Tamil, each shown as the picture and what was read" loading="lazy"></div>
+        <figcaption class="mono"><span>languages.png</span><span>1560 × 1174</span></figcaption>
+      </figure>
+    </div>
+    <dl class="more">
+      <div><dt>Measure</dt><dd>A ruler in px, pt, mm, cm, in, ft or m. Set the scale from anything of known size.</dd></div>
+      <div><dt>Stamp</dt><dd>300+ searchable emoji, symbols, or your own pictures.</dd></div>
+      <div><dt>Capture Text</dt><dd>Copy text from the screen, decode QR codes, save a searchable PDF, or translate. Recognition runs on your Mac.</dd></div>
+      <div><dt>Remove background</dt><dd>Cut out a subject, then touch up the edge. Needs macOS 14 or later.</dd></div>
+      <div><dt>Beautify</dt><dd>Backgrounds, padding, shadow and window frames, with presets sized for posts, slides and docs.</dd></div>
+      <div><dt>Pin to screen</dt><dd>Float any image above your windows while you work.</dd></div>
+      <div><dt>History</dt><dd>Recent captures stay on your Mac, with every annotation still editable.</dd></div>
+      <div><dt>Share and upload</dt><dd>The share sheet, drag out, or upload to S3-compatible storage and copy the link.</dd></div>
+      <div><dt>Formats</dt><dd>PNG, JPEG, TIFF, HEIC and AVIF where your Mac can write them, plus PDF and editable .deck projects.</dd></div>
+      <div><dt>Automation</dt><dd>Optional capturedeck:// links start captures from Raycast, Alfred or Shortcuts.</dd></div>
+    </dl>
+  </div>
 </section>
 
-<!-- FINAL CTA -->
-<section style="max-width:1200px;margin:0 auto;padding:96px 32px 112px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:24px">
-<h2 style="margin:0;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:clamp(38px,6vw,72px);line-height:1;letter-spacing:-0.03em">Capture more.<br><span style="color:var(--accent)">Explain better.</span></h2>
-<div class="cta-row" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center">
-<a class="btn dl dl-sm" href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg" aria-label="Download CaptureDeck for Mac"><span class="dl-apple"><svg width="22" height="22" viewBox="0 0 384 512" style="fill:currentColor;flex:none" aria-hidden="true"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg></span><span class="dl-title">Download for Mac</span></a>
-<a class="ghost" href="https://github.com/jhrahman/CaptureDeck" style="border:1px solid var(--border);color:var(--text);font-weight:600;font-size:17px;padding:16px 28px;border-radius:12px">GitHub</a>
-</div>
+<!-- Film -->
+<section class="sec" id="film">
+  <div class="wrap film">
+    <div class="film-text">
+      <h2>The short version, on film.</h2>
+      <p class="body">A three-minute film of CaptureDeck at work.</p>
+    </div>
+    <button class="film-btn" id="openTheater" type="button" aria-label="Watch the CaptureDeck film, 2 minutes 58 seconds">
+      <img src="tvc/poster.jpg" width="1600" height="900" alt="The CaptureDeck film: the app name and the line Capture more. Explain better., with a play button" loading="lazy">
+          </button>
+  </div>
 </section>
 
-<div id="theater" hidden style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(2,8,11,0.93);animation:cdfade .5s ease">
-<button data-close aria-label="Close theater mode" style="cursor:zoom-out;position:absolute;left:0;top:0;right:0;bottom:0;width:100%;border:0;background:transparent"></button>
-<div style="position:relative;width:100%;max-width:1280px;display:flex;flex-direction:column;gap:16px;animation:cdrise .6s ease">
-<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;color:#E8F3F7;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:18px"><span>CaptureDeck · Brand film</span>
-<button class="ghost" data-close style="cursor:pointer;min-height:44px;padding:10px 20px;border-radius:10px;border:1px solid #3A4A52;background:transparent;color:#E8F3F7;font-size:15px;font-weight:600">Close</button></div>
-<video id="tvc" data-src="./tvc/capturedeck-tvc.mp4" poster="./tvc/poster.jpg" controls playsinline preload="none" style="display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;box-shadow:0 0 0 1px rgba(255,255,255,0.08),0 40px 160px rgba(29,135,169,0.4)"></video>
-<a href="./tvc/capturedeck-tvc.mp4" download style="text-align:center;font-size:14px;color:#9DB6C0;text-decoration:underline">Video not loading? Download the film (MP4)</a>
-</div>
-</div>
+<!-- Private -->
+<section class="sec" id="private">
+  <div class="wrap private">
+    <h2>Nothing leaves your Mac unless you send it.</h2>
+    <ul>
+      <li><b>No account, no analytics.</b><span>There is nothing to sign up for, and nothing reports back.</span></li>
+      <li><b>Processing is local.</b><span>Text recognition, Hide Text, Auto-redact and Remove BG all run on your Mac.</span></li>
+      <li><b>The network is opt-in.</b><span>Update checks you turn on, uploads you start and online translation you approve are the only things that use the internet.</span></li>
+      <li><b>Secrets stay in the Keychain.</b><span>An upload service's keys are never written to a settings file or a project.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- Download -->
+<section class="sec get" id="get">
+  <div class="wrap">
+    <div class="get-box">
+      <h2>Capture more. Explain better.</h2>
+      <div class="get-side">
+        <a class="btn primary" href="https://github.com/jhrahman/CaptureDeck/releases/latest/download/CaptureDeck.dmg">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+          <span class="two">Download CaptureDeck.dmg<small id="dlSub2">Latest release for macOS</small></span>
+        </a>
+        <dl class="reqs">
+          <dt>macOS</dt><dd>13 or later</dd>
+          <dt>Chip</dt><dd>Apple silicon and Intel</dd>
+          <dt>Permission</dt><dd>Screen Recording, to capture</dd>
+          <dt>Cost</dt><dd>Free to use. Source on GitHub</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
 
 </main>
-<footer style="border-top:1px solid var(--border);padding:28px 32px;text-align:center;font-size:14px;color:var(--muted2)">CaptureDeck · Made for macOS · Free to use · <a href="https://github.com/jhrahman/CaptureDeck" style="text-decoration:underline">Source on GitHub</a></footer>
-</div>
-<script src="./app.js"></script>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>CaptureDeck, made for macOS. © 2026 Jahidur Rahman</span>
+    <nav aria-label="Project links">
+      <a href="https://github.com/jhrahman/CaptureDeck">GitHub</a>
+      <a href="https://github.com/jhrahman/CaptureDeck/releases">Releases</a>
+      <a href="https://github.com/jhrahman/CaptureDeck/blob/main/USER-GUIDE.md">User guide</a>
+      <a href="https://github.com/jhrahman/CaptureDeck/blob/main/Features.md">All features</a>
+    </nav>
+  </div>
+</footer>
+
+<dialog class="theater" id="theater" aria-label="CaptureDeck film">
+  <header><span>CaptureDeck brand film</span><button class="btn sm" id="closeTheater" type="button">Close</button></header>
+  <video id="tvc" data-src="./tvc/capturedeck-tvc.mp4" poster="./tvc/poster.jpg" controls playsinline preload="none"></video>
+</dialog>
+
+<script src="app.js" defer></script>
 </body>
 </html>

@@ -99,3 +99,9 @@ DEVELOPMENT-PLAN.md
 
 # Menu bar UI redesign: kept locally, to be worked on later
 /CaptureDeck-menu-redesign/
+
+# ---- Claude / agent skills (installed locally, never committed; .claude/ is above) ----
+skills/
+.agents/
+.skills/
+skills-lock.json
