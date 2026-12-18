@@ -8,11 +8,11 @@ import Testing
 /// Draws the real Studio screens offscreen. Saved as pictures when STUDIO_SHOTS names a folder, so they can be looked at.
 @MainActor
 struct StudioScreenTests {
-    private func render(_ document: StudioDocument, name: String, dark: Bool = true, tab: StudioInspector.Tab = .edit) throws -> NSBitmapImageRep {
+    private func render(_ document: StudioDocument, name: String, dark: Bool = true, tab: StudioInspector.Tab = .edit, size: NSSize = NSSize(width: 1240, height: 780)) throws -> NSBitmapImageRep {
         document.panel = tab
         let view = StudioView(document: document, openFile: {}, export: {}, reveal: { _ in })
         let host = NSHostingView(rootView: view)
-        host.frame = NSRect(x: 0, y: 0, width: 1240, height: 780)
+        host.frame = NSRect(origin: .zero, size: size)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = host
@@ -73,6 +73,22 @@ struct StudioScreenTests {
         #expect(variety(try render(document, name: "5-timeline-rows")) > 40)
         document.zoomTimeline(by: 3, around: 2)
         #expect(variety(try render(document, name: "6-timeline-zoomed")) > 40)
+        document.close()
+    }
+
+    /// Every panel at the smallest window the app allows, light and dark.
+    @Test func everyPanelFitsTheSmallestWindow() async throws {
+        let document = StudioDocument()
+        document.loadDemo()
+        #expect(await waitUntil(120) { document.isLoaded })
+        #expect(await waitUntil { document.thumbnails.count == 36 })
+        document.seek(toSource: 2); document.split(); document.addText(.title)
+        document.setTransition(.dissolve)
+        for tab in StudioInspector.Tab.allCases {
+            for dark in [false, true] {
+                #expect(variety(try render(document, name: "min-\(tab.rawValue)-\(dark ? "dark" : "light")", dark: dark, tab: tab, size: NSSize(width: 980, height: 640))) > 30)
+            }
+        }
         document.close()
     }
 

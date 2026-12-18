@@ -54,7 +54,14 @@ final class PersonMasker: @unchecked Sendable {
         let live = CIImage(cvPixelBuffer: result)
         let context = SharedCoreImage.context
         guard let copy = context.createCGImage(live, from: live.extent, format: .L8, colorSpace: CGColorSpaceCreateDeviceGray()) else { return recent.last?.mask }
+        // Vision is often only half sure of a patch, which would show as a ghost. Doubtful values are pushed out or in, keeping a soft
+        // step between them for the edge.
+        let steep: CGFloat = 4
         let mask = CIImage(cgImage: copy, options: [.colorSpace: NSNull()])
+            .applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: steep, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: steep, z: 0, w: 0),
+                                                          "inputBVector": CIVector(x: 0, y: 0, z: steep, w: 0),
+                                                          "inputBiasVector": CIVector(x: (1 - steep) / 2, y: (1 - steep) / 2, z: (1 - steep) / 2, w: 0)])
+            .applyingFilter("CIColorClamp")
         recent.append((key, mask))
         if recent.count > 4 { recent.removeFirst() }
         return mask

@@ -636,7 +636,7 @@ Standard video compression is not mathematically lossless, even when it looks sh
   <img src="docs/images/studio.png" alt="The Studio window" width="820">
 </p>
 
-The picture is in the middle. **Play**, **Split**, **Delete** and **Freeze** sit under it, the timeline is along the bottom, and the **Edit**, **Look**, **Effects**, **Audio** and **Export** tabs are on the right.
+The picture is in the middle. **Play**, **Split**, **Delete** and **Freeze** sit under it and the timeline is along the bottom. The tools are along the top (**Media, Clip, Crop, Adjust, Transitions, Text, Cutout, Erase, Background, Effects, Audio, Export, History**); picking one opens its panel on the right. Your original files are never changed.
 
 When you stop a recording, it opens in **Studio**, the video editor. (Turn off **Settings > Recording > Saving > Edit in Studio before saving** to save straight to the folder. If something went wrong while recording, Studio still opens.)
 
@@ -644,16 +644,42 @@ When you stop a recording, it opens in **Studio**, the video editor. (Turn off *
 - **Save As** (`⌘E`) lets you choose another place.
 - **Delete** removes the recording after asking you.
 - Closing the window asks: **Save**, **Keep for Later** (CaptureDeck offers it again at the next launch) or **Delete**.
-- The **Export** tab and the Save dialog show the **video size, length and file size** before you save. See [Saving](#saving).
+- The **Export** panel and the Save dialog show the **video size, length and file size** before you save. See [Saving](#saving).
 
 ### Trim, cut and speed up
 
 - **Drag the yellow handles** on the timeline, or press `I` and `O` at the playhead, to choose the part to keep.
 - **Split** at the playhead with `S` and **delete** a clip with `Delete`. **Split**, **Delete** and **Freeze** are also buttons next to Play.
 - Click a clip to pick it (`Esc` unpicks). With none picked, Delete and Speed act on the clip under the playhead, outlined with dashes.
-- Set a **speed** from 0.25× to 8× for that clip, or use it for every clip.
+- Set a **speed** from 0.25× to 10× for that clip, or use it for every clip. **Smooth slow motion** blends between frames; **Keep voice pitch** stops voices sounding high or low.
 - `Space` plays or pauses, `←` `→` move one frame (`⇧` one second).
 - A message over the picture says what each action did, with an **Undo** button, or why it could not be done. `⌘Z` undoes any change, including zooms, labels, captions, sound and background.
+
+### Several clips
+
+Press **Add Media** (`⌘I`), or drop videos and pictures on the window or at a place on the timeline. Drag a clip along the timeline to move it, or use **Earlier** and **Later** in the Clip panel. Drag either end of a clip to trim it. A picture shows for 5 seconds; change that in **Media**. Music and `.srt` or `.vtt` files can be dropped in too.
+
+### Crop, rotate and video shape
+
+Open **Crop**. Choose a shape or a social media size for the whole video. **Crop** shows the clip whole: drag the box (Shift keeps its shape, Option resizes about the middle), then press Return. You can also rotate, flip, straighten, choose **Fit**, **Fill** or **Stretch**, zoom and move the picture, and pick what shows around it.
+
+### Colour and transitions
+
+**Adjust** has filters and sliders that change the picture as you drag; hold the eye button or `\` to compare. **Transitions**: click one, or drag it onto the point where two clips meet. Set its length, use it at every join, or add fades from and to black.
+
+### Titles, pictures and captions
+
+Open **Text** and click a style, or press `T` for a title. Drag it on the preview, pull the corner to resize, double-click to type. Set font, colour, panel, outline and movement in the panel, and drag its bar on the timeline to change when it shows. **Picture or logo** lays an image on top.
+
+### Remove a background or an object
+
+**Cutout** keeps people, or any subject (macOS 14 or later; it looks through the video once), and puts a colour, blur, picture or nothing behind. To export see-through, use MOV.
+
+**Erase**: press **Mark something** and draw a box. **Fill** paints it from the surroundings and works best on plain or softly shaded areas. **Other moments** uses frames where the spot is uncovered, for popups over a still screen; it does not handle a moving camera. **Follow it as it moves** tracks an object.
+
+### Undo and History
+
+`⌘Z` and `⇧⌘Z` undo and redo without limit. **History** (`⌘Y`) lists every change; click one to go back to it.
 
 ### Exact cut
 
@@ -695,19 +721,18 @@ Saving a recording puts the Mac's sound and microphone into one track when that 
 
 ### Make it look good
 
-Background, Pointer and Camera are in the **Look** tab, Zoom and Labels in **Effects**, Captions and Sound in **Audio**. Everything shows in the preview and in the saved file, and is remembered for the video.
+Background, Pointer and Camera are in **Background**, Zoom in **Effects**, Sound in **Audio**, and labels and captions in **Text**. Everything shows in the preview and in the saved file, and is remembered for the video.
 
 - **Background**: pick a look, then set padding, corners, shadow, window bar and shape.
 - **Pointer** (recordings made with **Edit in Studio before saving** on): show or hide it, make it bigger, turn the click ripple on or off. CaptureDeck records only where the pointer was and where you clicked, never what you type.
 - **Camera** (turn on **Settings > Recording > Camera**): place the bubble in a corner, pick its size and shape, mirror it or hide it. macOS asks for permission the first time.
 - **Zoom**: **Zoom on clicks** adds a zoom at every recorded click; **Add here** adds one at the playhead. Choose how much each one magnifies, or remove it.
-- **Labels and boxes**: add text or a highlight box for a few seconds, then move it with the sliders. Use **Start here** and **End here** to set when it shows.
-- **Captions**: **Make captions** listens to the video on this Mac (macOS asks to allow speech recognition the first time). Edit the lines, choose whether to show them on the video, and **Save .srt** for YouTube or a player. **Open .srt** reads one you already have.
+- **Captions**: **Make captions** listens to the video on this Mac (macOS asks to allow speech recognition the first time). Edit the lines, choose whether to show them on the video, and **Export** an `.srt` or `.vtt` for YouTube or a player. **Import** reads one you already have.
 - **Sound**: see [Sound and music](#sound-and-music).
 
 ### Saving
 
-Choose MP4, MOV or GIF, the quality, and a size: **Original, 480p, 720p, 1080p, 2K (1440p) or 4K (2160p)**. The number is the picture's shorter side. A size larger than your video is marked **upscaled**: the file grows but the picture gets no sharper. Before you save, the window shows the picture size, length and file size. The file size is measured by encoding in the background, for MP4, MOV and GIF. Videos over 20 seconds, and GIFs longer than a few seconds, are worked out from samples, so treat the number as approximate. After saving: **Show in Finder**, **Copy** (to paste the file into a chat or email), or **Upload**.
+Press **Export video**, or first choose where it is going. Under **Advanced** you can set MP4, MOV or GIF, the quality, and a size: **Original, 480p, 720p, 1080p, 2K (1440p) or 4K (2160p)**. The number is the picture's shorter side. A size larger than your video is marked **upscaled**: the file grows but the picture gets no sharper. Before you save, the window shows the picture size, length and file size. The file size is measured by encoding in the background, for MP4, MOV and GIF. Videos over 20 seconds, and GIFs longer than a few seconds, are worked out from samples, so treat the number as approximate. After saving: **Show in Finder**, **Copy** (to paste the file into a chat or email), drag it out, or **Upload**. **Replace original…** saves over the file you opened, after asking, and moves the old one to the Trash.
 
 Keys: `Space` play or pause, `S` split, `Delete` remove a clip, `M` mute it, `F` freeze, `I` and `O` trim, `Esc` unpick, `⌘Z` undo, `J` and `L` play backwards and forwards (press again for 2× and 4×), `K` stop.
 

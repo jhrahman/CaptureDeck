@@ -30,7 +30,7 @@ struct StudioCutoutPanel: View {
                         Button("Stop") { document.setCutout("Keep people") { $0?.subject = .people }; document.cancelMasks() }.controlSize(.small)
                     }
                     if let message = document.maskMessage { Text(message).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
-                    Text(cutout.subject == .people ? "Finds people as the video plays." :
+                    Text(cutout.subject == .people ? "Finds people as the video plays. For pets, products and other things choose “Any subject”." :
                             (Cutout.anythingIsAvailable ? "Looks through the whole video once, then plays smoothly." : "Needs macOS 14 or later."))
                         .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).fixedSize(horizontal: false, vertical: true)
                     StudioSlider(title: "Soft edge", value: cutout.feather, range: 0...1, neutral: 0.25, document: document) { value in

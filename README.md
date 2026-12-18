@@ -93,6 +93,12 @@ CaptureDeck began as a way to avoid opening a second app every time a screenshot
 
 ---
 
+## What's new in 0.5.3 (beta)
+
+Studio grows into a fuller video editor: several clips with drag and drop, crop and social media sizes, colour adjustments, transitions, styled and animated titles, `.srt` and `.vtt` captions, background removal, erasing logos and watermarks, unlimited undo with a history list, and one-click export. Everything runs on your Mac and your files are never changed. See [Studio](Features.md#studio-video-editor).
+
+---
+
 ## What's new in 0.5.0
 
 **Studio**, a video editor, and a new **menu bar panel**. Recordings now open in Studio, where you can trim, cut, speed up, adjust sound and add music before saving.
@@ -146,7 +152,7 @@ CaptureDeck began as a way to avoid opening a second app every time a screenshot
 | **Adjust** | Brightness, contrast, saturation, sharpness, presets and Invert, all editable until you save |
 | **Save menu** | PNG, JPEG, TIFF, HEIC, AVIF, searchable PDF, and editable `.deck` projects that open from Finder |
 | **Pin and share** | Pin an image above all windows, drag it out of the editor, share it, or upload it to imgbb or S3-compatible storage (Google Drive is not switched on yet) |
-| **Studio extras** | A background, a restyled pointer, zoom on clicks, a camera bubble, labels, captions, freeze frames, and a built-in sample to try it with |
+| **Studio extras** | A background, a restyled pointer, zoom on clicks, a camera bubble, titles, captions, freeze frames, and a built-in sample to try it with |
 | **Links and settings** | `capturedeck://` links for Raycast, Alfred and Shortcuts (off by default), settings export and import, an option to hide the menu bar icon, and file names with `{app}`, `{window}` and folders |
 | **Pin** | Pin any image above all windows from the menu bar panel (Pin clip) or from the capture preview, back where it was taken |
 | **More languages** | OCR for Thai, Arabic and Malay, with Arabic and Urdu copied right to left. An optional reader adds Bengali, Hindi, Sinhala, Tamil and exact Urdu |

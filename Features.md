@@ -326,22 +326,29 @@ A video editor in its own window, for any recording or video file. Open it from 
 | | |
 | --- | --- |
 | **Timeline** | A ruler, pictures along the video, clips, what was cut out (hatched, click to put it back), speed changes, trim handles and a playhead. Zoom in with a pinch or the buttons; drag the ruler to move along. Guides snap to cuts, splits and zooms, flags show markers, and rows show zooms, labels and captions |
+| **Several clips** | Add videos and pictures (**Add Media**, or drop them on the window or the timeline), drag clips to reorder them, and move split pieces around. Everything stays with its clip. A moved file can be located again |
+| **Crop and shape** | Drag a crop box, rotate, flip and straighten, choose Fit, Fill or Stretch, zoom and position, and fill the space around with black, a colour or a blur. Video shapes 16:9, 9:16, 1:1, 4:5, 4:3, 3:4, 2:3, 21:9, sizes for YouTube, Instagram, TikTok, Facebook, Snapchat, LinkedIn, X and Pinterest, or your own |
+| **Adjust** | Filters and sliders for exposure, brightness, contrast, highlights, shadows, saturation, vibrance, warmth, tint, sharpen, blur and vignette, live while the video plays |
+| **Transitions** | Dissolve, through black or white, slide, push, wipe and zoom between clips, and fades at the start and end. Sound cross-fades with them |
+| **Speed** | 0.25× to 10×, for one clip or all, with **smooth slow motion** and a choice to keep voice pitch |
+| **Remove background** | Keeps people (live) or any subject (macOS 14+, one pass through the video), with a colour, blur, picture or nothing behind. A see-through result needs MOV |
+| **Erase** | Draw a box over a logo, watermark or popup: fill it from its surroundings, take the background from other moments, or blur, pixelate or cover it. A box can follow a moving object |
 | **Freeze** | Hold a picture for two seconds or more (`F`) |
-| **Edit** | **Split**, **Delete** and **Freeze** beside Play: split at the playhead, delete a clip (later footage closes the gap), **speed** from 0.25× to 8× for a clip or every clip, **trim** by dragging or with `I` and `O` |
-| **Undo** | Every change is one undo step, up to 200: edits, zooms, labels, captions, sound and background |
+| **Edit** | **Split**, **Delete** and **Freeze** beside Play: split at the playhead, delete a clip (later footage closes the gap), **trim** by dragging either end of the video or of a clip, or with `I` and `O` |
+| **Undo** | Every change is undone step by step, with no limit. **History** (`⌘Y`) lists every change and jumps back to any of them |
 | **Feedback** | A message over the picture says what each action did, with **Undo**, or why it could not be done. The clip an action will affect is outlined on the timeline |
 | **Safe** | Your original file is never changed. Edits are saved for each video and come back when you open it again |
-| **Export** | **MP4**, **MOV** or **GIF**, at original quality or as a smaller file, with progress and a cancel that work from any tab. An unedited video is copied as it is. Sound keeps its pitch when sped up |
-| **Keys** | `Space` play, `J` `K` `L` play backwards, stop, play forwards (press again for 2× and 4×), `←` `→` one frame (`⇧` one second), `S` split, `Delete` cut out, `M` mute the clip, `F` freeze, `Esc` unpick, `⌘Z` undo, `⌘E` export, `⌘O` open, `⌘V` paste a copied video |
+| **Export** | One button, or pick where it is going (YouTube, Reels and TikTok, Instagram, LinkedIn, X, small file, GIF). Format, size and quality are under **Advanced**. **MP4**, **MOV** or **GIF**, with progress and cancel. An unedited video is copied as it is. **Replace original** saves over the opened file after asking, and moves the old one to the Trash |
+| **Keys** | `Space` play, `J` `K` `L` backwards, stop, forwards, `←` `→` one frame (`⇧` one second), `⌥←` `⌥→` move a clip, `S` split, `Delete` remove, `M` mute, `F` freeze, `C` crop, `T` add a title, hold `\` to see the original colours, `⌘I` add media, `⌘Y` history, `⌘Z` undo, `⌘E` export, `⌘O` open, `⌘V` paste a copied video. Every action is also in the menu bar |
 | **Background** | Put the video on a gradient, wallpaper or solid colour, with padding, rounded corners, a shadow and a Mac, Windows, Linux, browser or terminal window bar. Eight ready-made looks, and square, 16:9 or other shapes |
 | **Pointer** | With **Edit in Studio before saving** on, the pointer is recorded apart from the picture, so you can make it bigger, hide it or add a click ripple afterwards. Only where it was and where you clicked is kept, never what you typed |
 | **Zoom** | **Zoom on clicks** magnifies the screen around each recorded click and eases back out; add a zoom at the playhead by hand, and choose 1.5×, 2×, 3× or 4× for each one |
 | **Camera** | Record the camera along with the screen (Settings > Recording > Camera). It is saved as its own video, so Studio can move it to any corner, resize it, make it a circle or rounded, mirror it or hide it. It follows your cuts and speed changes |
-| **Labels** | Text labels and highlight boxes that show for a few seconds, fade in and out, zoom with the picture and follow your cuts |
-| **Captions** | **Make captions** writes down what is said, on this Mac, or open an `.srt` file. Edit any line, draw them on the picture or not, and save an `.srt` that matches the edited video (cut parts left out, speed changes followed) |
+| **Text and pictures** | Titles, subtitles, lower thirds, callouts and labels in any installed font, with colour, panel, outline, shadow and alignment. Fade, slide, pop, blur or typewriter in and out. Lay a logo or picture on top with its own opacity. Drag them on the preview (they snap to the middle and thirds), resize by the corner, double-click to type, and retime them on the timeline |
+| **Captions** | **Make captions** writes down what is said, on this Mac, or open an `.srt` or `.vtt` file. Edit, divide, join and retime lines, choose their place, size and style, draw them on the picture or not, and save `.srt` or `.vtt` that matches the edited video |
 | **Sound lanes** | A lane for each sound track (a recording's Mac sound and microphone separately) with mute and volume, per-clip volume and mute (`M`), and fades dragged on the timeline |
 | **Music lane** | Add music or a voice-over, drag to move it, drag its ends to trim, repeat it, set its volume and fades |
-| **Size** | Save at the original size, 480p, 720p, 1080p, 2K or 4K (a size above your video's is marked upscaled). The picture size, length and file size are shown before you save, in the Export tab and the Save dialog |
+| **Size** | Save at the original size, 480p, 720p, 1080p, 2K or 4K (a size above your video's is marked upscaled). The picture size, length and file size are shown before you save, in the Export panel and the Save dialog |
 | **After exporting** | Show in Finder, **Copy** the file (to paste into a chat or email), or **Upload** to your cloud destination |
 
 A recording you have just made opens in Studio: trim, cut and speed it up, see the file size, then **Save** it into your recordings folder, **Save As** somewhere else, or **Delete** it. Close the window and you can keep it for later. Studio opens with Edit in Studio before saving on (the default); turn it off to save straight to the folder.
