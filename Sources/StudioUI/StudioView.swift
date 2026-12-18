@@ -275,6 +275,8 @@ struct StudioInspector: View {
                     case .text:
                         StudioTextPanel(document: document)
                         captionsSection
+                    case .cutout:
+                        StudioCutoutPanel(document: document)
                     case .look:
                         backgroundSection
                         if document.pointerTrack != nil { pointerSection }

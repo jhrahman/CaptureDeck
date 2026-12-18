@@ -42,10 +42,12 @@ public struct ClipLook: Codable, Equatable, Sendable {
     public var panX = 0.0, panY = 0.0
     public var backdrop = CanvasBackdrop()
     public var colors = ClipColors()
+    /// Set when the background is removed.
+    public var cutout: Cutout?
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case turns, flipHorizontal, flipVertical, crop, straighten, fit, zoom, panX, panY, backdrop, colors }
+    private enum CodingKeys: String, CodingKey { case turns, flipHorizontal, flipVertical, crop, straighten, fit, zoom, panX, panY, backdrop, colors, cutout }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -60,6 +62,7 @@ public struct ClipLook: Codable, Equatable, Sendable {
         panY = try c.decodeIfPresent(Double.self, forKey: .panY) ?? 0
         backdrop = try c.decodeIfPresent(CanvasBackdrop.self, forKey: .backdrop) ?? CanvasBackdrop()
         colors = try c.decodeIfPresent(ClipColors.self, forKey: .colors) ?? ClipColors()
+        cutout = try c.decodeIfPresent(Cutout.self, forKey: .cutout)
     }
 
     public var isPlain: Bool { self == ClipLook() }

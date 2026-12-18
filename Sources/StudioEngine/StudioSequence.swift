@@ -43,6 +43,10 @@ public struct StudioSequence: Codable, Equatable, Sendable {
     public var smoothSlowMotion = false
     /// Voices keep their pitch when sped up or slowed down.
     public var keepsPitch = true
+    /// Ready-made subject masks, by the path of the file they belong to. Filled in when playing or exporting, never saved.
+    public var masks: [String: String] = [:]
+    /// Set for export: people are found more carefully.
+    public var carefulMasks = false
 
     public init(clips: [SequenceClip] = [], canvas: CanvasSpec? = nil, looks: [LookSegment] = []) {
         self.clips = clips.filter { $0.duration > 0.0005 }

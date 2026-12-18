@@ -121,7 +121,11 @@ public enum StudioExporter {
                 progress(1)
                 return
             }
-            let built = try await StudioComposition.assemble(asset: asset, timeline: timeline, webcam: webcam, audio: format == .gif ? nil : audio, sequence: sequence)
+            var careful = sequence
+            careful?.carefulMasks = true
+            // Transparency survives only in a MOV; an MP4 shows black there.
+            let keepsAlpha = format == .mov && (sequence?.looks.contains { $0.look.cutout?.behind == .transparent } ?? false)
+            let built = try await StudioComposition.assemble(asset: asset, timeline: timeline, webcam: webcam, audio: format == .gif ? nil : audio, sequence: careful)
             let composition = built.composition
             if format == .gif {
                 try await RecordingExporter.gif(composition, to: destination, options: gif, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping, layout: built.layout))
@@ -131,7 +135,7 @@ public enum StudioExporter {
             try await encode(composition, to: destination, container: format == .mp4 ? .mp4 : .mov, quality: quality, scale: scale,
                          audioMix: try await StudioComposition.audioMix(for: composition, audio: audio, mapping: timeline.mapping, sourceTracks: built.sourceAudioTracks),
                          videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping, layout: built.layout),
-                         minimumRate: built.layout == nil ? 1 : 24, keepsPitch: built.keepsPitch, progress: progress)
+                         minimumRate: built.layout == nil ? 1 : 24, keepsPitch: built.keepsPitch, keepsAlpha: keepsAlpha, progress: progress)
         } catch {
             try? FileManager.default.removeItem(at: destination)           // never leave half a file behind
             throw error
@@ -139,8 +143,8 @@ public enum StudioExporter {
     }
 
     private static func encode(_ composition: AVAsset, to destination: URL, container: MovieContainer, quality: StudioQuality, scale: StudioScale, audioMix: AVAudioMix?, videoComposition: AVVideoComposition?,
-                               minimumRate: Double, keepsPitch: Bool, progress: @escaping @Sendable (Double) -> Void) async throws {
-        let encoder = try await StudioEncoder(composition: composition, to: destination, container: container, quality: quality, scale: scale, videoComposition: videoComposition, audioMix: audioMix, minimumRate: minimumRate, keepsPitch: keepsPitch, progress: progress)
+                               minimumRate: Double, keepsPitch: Bool, keepsAlpha: Bool, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let encoder = try await StudioEncoder(composition: composition, to: destination, container: container, quality: quality, scale: scale, videoComposition: videoComposition, audioMix: audioMix, minimumRate: minimumRate, keepsPitch: keepsPitch, keepsAlpha: keepsAlpha, progress: progress)
         try await withTaskCancellationHandler { try await encoder.run() } onCancel: { encoder.cancel() }
     }
 }

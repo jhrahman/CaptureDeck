@@ -49,7 +49,7 @@ public enum StudioFraming {
         let zoom = zoom.flatMap { $0.isEmpty ? nil : $0 }
         let tracks = try await composition.loadTracks(withMediaType: .video)
         // In order: the videos' own track or two, the frame-ahead track of smooth slow motion, the camera.
-        let videos = ((mapping?.pieces.contains { $0.overlap > 0 } ?? false) ? 2 : 1) + (clips?.aheadTrack != nil ? 1 : 0)
+        let videos = ((mapping?.pieces.contains { $0.overlap > 0 } ?? false) ? 2 : 1) + (clips?.aheadTrack != nil ? 1 : 0) + (clips?.maskTracks.count ?? 0)
         let camera = (webcam?.draws ?? false) && tracks.count > videos ? tracks[videos] : nil
         guard framed || pointer != nil || zoom != nil || camera != nil || !annotations.isEmpty || clips != nil else { return nil }
         guard let track = tracks.first else { throw StudioError.noVideo }
@@ -85,7 +85,7 @@ public enum StudioFraming {
         // The camera's track is added after the videos' own, of which there are two when clips blend.
         let lanes = mapping.pieces.contains { $0.overlap > 0 } && tracks.count > 1 ? 2 : 1
         layout.instructions = [StudioFrameInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), trackID: track.trackID, secondID: lanes > 1 ? tracks[1].trackID : nil,
-                                                      aheadID: clips?.aheadTrack, cameraID: camera?.trackID, scene: scene)]
+                                                      aheadID: clips?.aheadTrack, maskIDs: clips?.maskTracks ?? [], cameraID: camera?.trackID, scene: scene)]
         return layout
     }
 }
@@ -275,6 +275,10 @@ final class StudioFrameScene: @unchecked Sendable {
     private let layout: StudioLayout?
     /// What turns each clip's frames upright.
     private let uprights: [CGAffineTransform]
+    private lazy var people = PersonMasker(accurate: layout?.carefulMasks ?? false)
+    private let peopleLock = NSLock()
+    private var masker: PersonMasker { peopleLock.withLock { people } }
+    private var pictureCache: [String: CIImage] = [:]
     /// The looks, which can be changed while the video plays.
     let looks: StudioLiveLooks
 
@@ -322,17 +326,61 @@ final class StudioFrameScene: @unchecked Sendable {
     }
 
     /// The clip's own picture for the frame at `source` seconds, on the canvas. Black where it does not reach, or with no frame at all.
-    func picture(_ frame: CIImage?, atSource source: Double) -> CIImage {
+    func picture(_ frame: CIImage?, atSource source: Double, buffer: CVPixelBuffer? = nil, mask: CVPixelBuffer? = nil) -> CIImage {
         guard layout != nil, let index = item(atSource: source) else { return frame?.transformed(by: upright) ?? CIImage.empty() }
         let canvas = CGRect(origin: .zero, size: picture.size)
         let black = CIImage(color: .black).cropped(to: canvas)
         guard let frame else { return black }
         let look = looks.look(at: source)
         let geometry = geometry(index, atSource: source)
-        let kept = look.colors.apply(to: frame.transformed(by: uprights[index].concatenating(geometry.orient)).cropped(to: geometry.cropRect))
+        let turn = uprights[index].concatenating(geometry.orient)
+        var kept = look.colors.apply(to: frame.transformed(by: turn).cropped(to: geometry.cropRect))
+        let original = kept
+        var removed = false
+        if let cutout = look.cutout, let alpha = subjectMask(cutout, buffer: buffer, ready: mask, source: source, frame: frame.extent) {
+            let soft = cutout.feather > 0 ? alpha.clampedToExtent().applyingGaussianBlur(sigma: cutout.feather * Double(max(frame.extent.width, frame.extent.height)) / 400).cropped(to: frame.extent) : alpha
+            let turned = soft.transformed(by: turn).cropped(to: geometry.cropRect)
+            kept = kept.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: CIImage(color: .clear).cropped(to: geometry.cropRect), kCIInputMaskImageKey: turned])
+                .cropped(to: geometry.cropRect)
+            removed = true
+        }
         // Straightening turns the picture inside its window, so it is cut to the window after it is placed.
         let placed = kept.transformed(by: geometry.place).cropped(to: geometry.window.intersection(canvas))
-        return placed.composited(over: Self.backdrop(look.backdrop, from: kept, crop: geometry.cropRect, canvas: canvas, black: black)).cropped(to: canvas)
+        let behind: CIImage
+        if removed, let cutout = look.cutout { behind = self.behind(cutout, original: original, crop: geometry.cropRect, canvas: canvas) }
+        else { behind = Self.backdrop(look.backdrop, from: original, crop: geometry.cropRect, canvas: canvas, black: black) }
+        return placed.composited(over: behind).cropped(to: canvas)
+    }
+
+    /// White where the picture is to stay, the size of the frame; nil when it cannot be told yet, and the frame shows whole.
+    private func subjectMask(_ cutout: Cutout, buffer: CVPixelBuffer?, ready: CVPixelBuffer?, source: Double, frame: CGRect) -> CIImage? {
+        let small: CIImage?
+        if cutout.subject == .anything, let ready { small = CIImage(cvPixelBuffer: ready, options: [.colorSpace: NSNull()]) }
+        else { small = buffer.flatMap { masker.mask(for: $0, key: Int((source * 240).rounded())) } }          // until the pass is done, people
+        guard let small, small.extent.width > 0, small.extent.height > 0 else { return nil }
+        return small.transformed(by: CGAffineTransform(scaleX: frame.width / small.extent.width, y: frame.height / small.extent.height)).cropped(to: frame)
+    }
+
+    /// What goes behind a subject whose own background was removed.
+    private func behind(_ cutout: Cutout, original: CIImage, crop: CGRect, canvas: CGRect) -> CIImage {
+        let clear = CIImage(color: .clear).cropped(to: canvas)
+        switch cutout.behind {
+        case .transparent: return clear
+        case .color: return CIImage(color: CIColor(red: cutout.color.red, green: cutout.color.green, blue: cutout.color.blue)).cropped(to: canvas)
+        case .blur: return Self.backdrop(CanvasBackdrop(kind: .blur), from: original, crop: crop, canvas: canvas, black: clear)
+        case .image:
+            guard let path = cutout.imagePath else { return CIImage(color: .black).cropped(to: canvas) }
+            let loaded = peopleLock.withLock { () -> CIImage? in
+                if let found = pictureCache[path] { return found }
+                guard let image = CIImage(contentsOf: URL(fileURLWithPath: path), options: [.applyOrientationProperty: true]), image.extent.width > 0 else { return nil }
+                pictureCache[path] = image
+                return image
+            }
+            guard let loaded else { return CIImage(color: .black).cropped(to: canvas) }
+            let scale = max(canvas.width / loaded.extent.width, canvas.height / loaded.extent.height)
+            return loaded.transformed(by: CGAffineTransform(translationX: -loaded.extent.midX, y: -loaded.extent.midY)
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale)).concatenating(CGAffineTransform(translationX: canvas.midX, y: canvas.midY))).cropped(to: canvas)
+        }
     }
 
     /// What shows where the picture does not reach.
@@ -393,12 +441,12 @@ final class StudioFrameScene: @unchecked Sendable {
     }
 
     /// One clip's frame as it appears on the canvas: placed, coloured, with its labels, and magnified where a zoom says so.
-    func content(_ buffer: CVPixelBuffer?, atSource seconds: Double, next: (buffer: CVPixelBuffer, amount: Double)? = nil) -> CIImage {
+    func content(_ buffer: CVPixelBuffer?, atSource seconds: Double, next: (buffer: CVPixelBuffer, amount: Double)? = nil, mask: CVPixelBuffer? = nil) -> CIImage {
         var frame = buffer.map { CIImage(cvPixelBuffer: $0) }
         if let next, let now = frame, next.amount > 0.02 {
             frame = now.applyingFilter("CIDissolveTransition", parameters: [kCIInputTargetImageKey: CIImage(cvPixelBuffer: next.buffer), kCIInputTimeKey: next.amount]).cropped(to: now.extent)
         }
-        var upright = picture(frame, atSource: seconds)
+        var upright = picture(frame, atSource: seconds, buffer: buffer, mask: mask)
         if let annotations { upright = annotations.draw(on: upright, atSource: seconds) }        // drawn on the picture, so they zoom with it
         return upright.transformed(by: zoomTransform(view(atSource: seconds)))
     }
@@ -437,13 +485,15 @@ final class StudioFrameInstruction: NSObject, AVVideoCompositionInstructionProto
     /// The videos' track, and the second one that blended joins use.
     let videoIDs: [CMPersistentTrackID]
     let aheadID: CMPersistentTrackID?
+    let maskIDs: [CMPersistentTrackID]
 
-    init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, secondID: CMPersistentTrackID? = nil, aheadID: CMPersistentTrackID? = nil, cameraID: CMPersistentTrackID? = nil, scene: StudioFrameScene) {
+    init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, secondID: CMPersistentTrackID? = nil, aheadID: CMPersistentTrackID? = nil, maskIDs: [CMPersistentTrackID] = [], cameraID: CMPersistentTrackID? = nil, scene: StudioFrameScene) {
         self.timeRange = timeRange
         self.cameraID = cameraID
         videoIDs = [trackID] + (secondID.map { [$0] } ?? [])
         self.aheadID = aheadID
-        requiredSourceTrackIDs = (videoIDs + [aheadID, cameraID].compactMap { $0 }).map { NSNumber(value: $0) }
+        self.maskIDs = maskIDs
+        requiredSourceTrackIDs = (videoIDs + maskIDs + [aheadID, cameraID].compactMap { $0 }).map { NSNumber(value: $0) }
         self.scene = scene
     }
 }
@@ -480,11 +530,12 @@ final class StudioFrameCompositor: NSObject, AVVideoCompositing, @unchecked Send
         if moment.next == nil, let id = instruction.aheadID, let amount = scene.blendToNext(atSource: moment.source, time: now), let buffer = request.sourceFrame(byTrackID: id) {
             ahead = (buffer, amount)
         }
-        var content = scene.content(source, atSource: moment.source, next: ahead)
+        func mask(_ lane: Int) -> CVPixelBuffer? { instruction.maskIDs.indices.contains(lane) ? request.sourceFrame(byTrackID: instruction.maskIDs[lane]) : nil }
+        var content = scene.content(source, atSource: moment.source, next: ahead, mask: mask(moment.lane))
         var seconds = moment.source
         if let next = moment.next {
             let incoming = buffer(next.lane)
-            let other = scene.content(incoming, atSource: next.source)
+            let other = scene.content(incoming, atSource: next.source, mask: mask(next.lane))
             content = next.kind.blend(from: content, to: other, progress: next.progress, frame: CGRect(origin: .zero, size: scene.picture.size))
             // The pointer and colour space follow whichever clip is the greater part of the blend.
             if next.progress >= 0.5 { seconds = next.source; source = incoming }

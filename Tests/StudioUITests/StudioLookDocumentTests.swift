@@ -197,3 +197,64 @@ struct StudioTextDocumentTests {
         document.close()
     }
 }
+
+@MainActor
+struct StudioCutoutDocumentTests {
+    @Test func removingTheBackgroundIsUndoableSavedAndSwitchesToMOVForTransparency() async throws {
+        let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studio-cut-\(UUID().uuidString)"))
+        let document = try await openDocument(store: store)
+        document.panel = .cutout
+        document.setCutout("Remove background") { $0 = Cutout() }
+        #expect(document.activeCutout != nil && !document.isCopied)
+        document.setCutout("Transparent background") { $0?.behind = .transparent }
+        #expect(document.exportFormat == .mov)
+        document.undo(); document.undo()
+        #expect(document.activeCutout == nil && document.isCopied)
+        document.redo()
+        document.close()
+        let again = try await openDocument(store: store)
+        #expect(again.activeCutout?.behind == .color)
+        again.close()
+    }
+
+    @Test(.enabled(if: Cutout.anythingIsAvailable)) func anySubjectMakesItsMaskOnceAndRemembersIt() async throws {
+        let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studio-mask-\(UUID().uuidString)"))
+        let document = try await openDocument(store: store)
+        document.setCutout("Remove background") { $0 = Cutout(); $0?.subject = .anything }
+        #expect(document.maskProgress != nil)
+        #expect(await waitUntil(240) { document.maskProgress == nil })
+        #expect(document.maskMessage == nil, "\(document.maskMessage ?? "")")
+        #expect(document.readyMasks.count == 1)
+        #expect(await waitUntil { !document.isUpdating })
+        document.close()
+        let again = try await openDocument(store: store)
+        #expect(again.readyMasks.count == 1 && again.maskProgress == nil)
+        again.close()
+    }
+
+    @Test(.enabled(if: Cutout.anythingIsAvailable && FileManager.default.fileExists(atPath: "/Library/User Pictures/Animals/Parrot.heic")))
+    func aPictureClipGetsItsOwnMaskToo() async throws {
+        let document = try await openDocument(store: StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studio-pmask-\(UUID().uuidString)")))
+        let parrot = URL(fileURLWithPath: "/Library/User Pictures/Animals/Parrot.heic")
+        document.add([parrot])
+        #expect(await waitUntil { document.sequence.clips.count == 2 })
+        document.seek(toSource: document.sequence.offsets[1] + 1)
+        document.selectedClip = document.timeline.clips[1]
+        document.setCutout("Remove background") { $0 = Cutout(); $0?.subject = .anything }
+        #expect(await waitUntil(240) { document.maskProgress == nil && document.readyMasks[parrot.path] != nil })
+        #expect(await waitUntil { !document.isUpdating })
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("parrot-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: out) }
+        document.export(to: out)
+        #expect(await waitUntil { if case .done = document.exportState { true } else { false } })
+        document.close()
+    }
+
+    @Test(.enabled(if: Cutout.anythingIsAvailable)) func choosingPeopleAgainStopsThePass() async throws {
+        let document = try await openDocument()
+        document.setCutout("Remove background") { $0 = Cutout(); $0?.subject = .anything }
+        document.setCutout("Keep people") { $0?.subject = .people }
+        #expect(document.maskProgress == nil && document.maskTask == nil)
+        document.close()
+    }
+}

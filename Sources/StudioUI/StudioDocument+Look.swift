@@ -173,7 +173,7 @@ extension StudioDocument {
         return size
     }
 
-    var wantsLiveLooks: Bool { panel == .picture || panel == .adjust || panel == .text }
+    var wantsLiveLooks: Bool { panel == .picture || panel == .adjust || panel == .text || panel == .cutout }
 
     /// Called when a tool is opened: gets the preview ready for live controls.
     func prepareTool() {

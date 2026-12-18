@@ -77,6 +77,8 @@ extension StudioDocument {
         if let video = try? await asset.loadTracks(withMediaType: .video).first { setVideoSize(await canvasSize(of: video)) }
         loadThumbnails(asset)
         loadWaveform(asset)
+        findReadyMasks()
+        makeMissingMasks()
     }
 
     // MARK: Changing the clips

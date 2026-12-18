@@ -50,6 +50,9 @@ public struct StudioLayout: Sendable, Equatable {
     public var frameStep: Double? = nil
     /// The composition's track that holds, during slowed stretches, the frame after the one showing.
     public var aheadTrack: CMPersistentTrackID? = nil
+    /// Tracks holding ready-made subject masks, one beside each of the videos' tracks; empty when there are none.
+    public var maskTracks: [CMPersistentTrackID] = []
+    public var carefulMasks = false
 
     public func item(at time: Double) -> Item? { items.first { time < $0.span.end - 0.0005 } ?? items.last }
 }
@@ -97,6 +100,9 @@ public enum StudioComposition {
         /// Held so the tracks stay readable.
         var asset: AVAsset
         var isRecording = false
+        /// The file's ready-made subject mask, on the same clock.
+        var mask: AVAssetTrack? = nil
+        var maskAsset: AVAsset? = nil
     }
 
     /// Whether the clips are just the one video that was opened, whole and as it is.
@@ -110,6 +116,13 @@ public enum StudioComposition {
         guard let video = try await asset.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
         return Media(span: span, fileStart: fileStart, video: video, audio: still ? [] : try await asset.loadTracks(withMediaType: .audio), still: still,
                      natural: try await video.load(.naturalSize), transform: try await video.load(.preferredTransform), asset: asset)
+    }
+
+    private static func attachMask(to media: inout Media, path: String, in sequence: StudioSequence) async throws {
+        guard sequence.looks.contains(where: { $0.look.cutout?.subject == .anything }), let file = sequence.masks[path] else { return }
+        let asset = AVURLAsset(url: URL(fileURLWithPath: file))
+        media.mask = try? await asset.loadTracks(withMediaType: .video).first
+        media.maskAsset = asset
     }
 
     private static func media(of sequence: StudioSequence, recording: URL?) async throws -> [Media] {
@@ -126,6 +139,7 @@ public enum StudioComposition {
             assets[url.path] = asset
             var media = try await load(asset, span: span, fileStart: still ? 0 : clip.start, still: still)
             media.isRecording = !still && clip.path == recording?.standardizedFileURL.path
+            if !clip.isMissing { try await attachMask(to: &media, path: clip.path, in: sequence) }
             result.append(media)
         }
         return result
@@ -139,6 +153,7 @@ public enum StudioComposition {
         if single {
             var whole = try await load(asset, span: TimeSpan(0, .greatestFiniteMagnitude), fileStart: 0, still: false)
             whole.isRecording = true
+            if let sequence, let path = url?.standardizedFileURL.path { try await attachMask(to: &whole, path: path, in: sequence) }
             list = [whole]
         } else {
             list = try await media(of: sequence ?? StudioSequence(), recording: url)
@@ -171,6 +186,7 @@ public enum StudioComposition {
             frameStep = 1 / min(120, max(10, rate > 0 ? rate : 30))
         }
         let ahead = try frameStep.map { _ in try addTrack(.video) }
+        let maskTargets = list.contains { $0.mask != nil } ? try videoTargets.map { _ in try addTrack(.video) } : []
 
         var cursors = [CMTime.zero, CMTime.zero]
         var lane = 0
@@ -195,6 +211,16 @@ public enum StudioComposition {
                     }
                 }
                 var sources: [(AVAssetTrack, AVMutableCompositionTrack)] = [(media.video, videoTargets[lane])]
+                if let mask = media.mask, maskTargets.indices.contains(lane) {
+                    // The mask video is on the file's own clock, so it is cut and retimed exactly like the picture.
+                    let usable = CMTimeMinimum(length, CMTimeSubtract(try await mask.load(.timeRange).end, from))
+                    let target = maskTargets[lane]
+                    if usable > .zero {
+                        try? target.insertTimeRange(CMTimeRange(start: from, duration: usable), of: mask, at: cursor)
+                        if media.still { target.scaleTimeRange(CMTimeRange(start: cursor, duration: usable), toDuration: newLength) }
+                        else if retimed { target.scaleTimeRange(CMTimeRange(start: cursor, duration: usable), toDuration: CMTimeMultiplyByFloat64(usable, multiplier: 1 / piece.factor)) }
+                    }
+                }
                 if !hold { sources += zip(media.audio, audioTargets[lane]).map { ($0, $1) } }          // a held picture is silent
                 for (source, target) in sources {
                     do { try target.insertTimeRange(CMTimeRange(start: from, duration: length), of: source, at: cursor) } catch {
@@ -222,7 +248,7 @@ public enum StudioComposition {
             let canvas = sequence?.canvas?.size ?? CGSize(width: max(2, Int(own.width) & ~1), height: max(2, Int(own.height) & ~1))
             composition.naturalSize = canvas
             layout = StudioLayout(canvas: canvas, items: items, looks: sequence?.looks ?? [], fadeIn: sequence?.fadeIn ?? 0, fadeOut: sequence?.fadeOut ?? 0,
-                                  frameStep: frameStep, aheadTrack: ahead?.trackID)
+                                  frameStep: frameStep, aheadTrack: ahead?.trackID, maskTracks: maskTargets.map(\.trackID), carefulMasks: sequence?.carefulMasks ?? false)
         }
         return StudioAssembly(composition: composition, layout: layout, sourceAudioTracks: audioCount * (blended ? 2 : 1), lanes: blended ? 2 : 1, keepsPitch: sequence?.keepsPitch ?? true)
     }

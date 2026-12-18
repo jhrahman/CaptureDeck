@@ -25,7 +25,7 @@ final class StudioEncoder: @unchecked Sendable {
     }
 
     init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, scale: StudioScale = .original, videoComposition framed: AVVideoComposition? = nil, audioMix: AVAudioMix? = nil, range: CMTimeRange? = nil,
-         minimumRate: Double = 1, keepsPitch: Bool = true, progress: @escaping @Sendable (Double) -> Void) async throws {
+         minimumRate: Double = 1, keepsPitch: Bool = true, keepsAlpha: Bool = false, progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let videoTrack = try await composition.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
         let audioTracks = try await composition.loadTracks(withMediaType: .audio)
         duration = max(0.001, try await composition.load(.duration).seconds)
@@ -45,7 +45,7 @@ final class StudioEncoder: @unchecked Sendable {
         layout.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(24, steady)))
         let allVideo = try await composition.loadTracks(withMediaType: .video)
         let video = AVAssetReaderVideoCompositionOutput(videoTracks: allVideo.isEmpty ? [videoTrack] : allVideo, videoSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferPixelFormatTypeKey as String: keepsAlpha ? kCVPixelFormatType_32BGRA : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
         ])
         video.videoComposition = layout
         guard reader.canAdd(video) else { throw StudioError.failed("The edited video could not be read.") }
@@ -71,7 +71,7 @@ final class StudioEncoder: @unchecked Sendable {
         writer.shouldOptimizeForNetworkUse = true
         let saved = scale.apply(to: size)
         let width = Int(saved.width), height = Int(saved.height)          // video sizes must be even
-        videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        var settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height, AVVideoScalingModeKey: AVVideoScalingModeResizeAspect,
             AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                                         AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
@@ -80,7 +80,12 @@ final class StudioEncoder: @unchecked Sendable {
                                               // Frames in a screen recording can be seconds apart. With reordering, the encoder would push the whole
                                               // video back by that gap and the saved file would run long.
                                               AVVideoAllowFrameReorderingKey: false],
-        ])
+        ]
+        if keepsAlpha {
+            // See-through parts are kept: HEVC with alpha, which only MOV carries.
+            settings = [AVVideoCodecKey: AVVideoCodecType.hevcWithAlpha, AVVideoWidthKey: width, AVVideoHeightKey: height, AVVideoScalingModeKey: AVVideoScalingModeResizeAspect]
+        }
+        videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         videoInput.expectsMediaDataInRealTime = false
         guard writer.canAdd(videoInput) else { throw StudioError.failed("The video could not be written.") }
         writer.add(videoInput)

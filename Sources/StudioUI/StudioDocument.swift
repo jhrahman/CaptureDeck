@@ -81,6 +81,11 @@ final class StudioDocument: ObservableObject {
     @Published var isComparing = false
     /// The join between clips picked for a transition, as the source time where the second clip begins.
     @Published var selectedJoin: Double?
+    /// Subject masks that are ready, by file path; and how far the one being made is.
+    @Published var readyMasks: [String: String] = [:]
+    @Published var maskProgress: Double?
+    @Published var maskMessage: String?
+    var maskTask: Task<Void, Never>?
     var clipSizes: [String: CGSize] = [:]
     var stageCache: (style: BeautifyStyle, video: CGSize, size: CGSize, inside: CGRect)?
     /// Frame rate and width for a GIF. A recording starts with the values chosen in Settings.
@@ -152,6 +157,7 @@ final class StudioDocument: ObservableObject {
     @Published private(set) var historyPosition = 0
     var mediaTask: Task<Void, Never>?
     private let store: StudioProjectStore
+    var maskStore: StudioProjectStore { store }
     private let recents: RecentVideos
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
@@ -235,6 +241,8 @@ final class StudioDocument: ObservableObject {
             showsCaptions = saved?.showsCaptions ?? true
             captionLook = saved?.captionLook ?? CaptionLook()
             selectedLabel = nil; editingLabel = nil
+            maskTask?.cancel(); maskProgress = nil; maskMessage = nil
+            readyMasks = [:]
             audio = saved?.audio ?? StudioAudio()
             sequence = StudioSequence(clips: saved?.clips ?? [SequenceClip(path: url.standardizedFileURL.path, duration: length)],
                                       canvas: saved?.canvas, looks: saved?.looks ?? [])
@@ -269,6 +277,7 @@ final class StudioDocument: ObservableObject {
             selectedClip = nil
             playhead = 0
             timelineZoom = 1; timelineStart = 0
+            findReadyMasks()
             // Ready means it can play: the window shows "Opening…" until the edited video is built.
             let playable = await updatePlayer(resumePlaying: false)
             try Task.checkCancellation()
@@ -301,6 +310,7 @@ final class StudioDocument: ObservableObject {
     func close() {
         noticeTask?.cancel()
         mediaTask?.cancel()
+        maskTask?.cancel()
         musicTask?.cancel(); waveformTask?.cancel(); transcription?.cancel(); loadTask?.cancel(); rebuild?.cancel(); thumbnailTask?.cancel(); exportTask?.cancel()
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -1008,7 +1018,7 @@ final class StudioDocument: ObservableObject {
         // While cropping, the whole of the clip is shown with nothing around or over it, so the box can be drawn on it.
         let cropping = cropEditing != nil
         let timeline = self.timeline, framing = cropping ? nil : self.framing, pointer = cropping ? nil : self.pointerSetup, zoom = cropping ? ZoomTrack() : self.zoomTrack
-        let webcam = cropping ? nil : self.webcamSetup, notes = cropping ? [] : self.shownLabels, sound = self.audio, clips = self.previewSequence
+        let webcam = cropping ? nil : self.webcamSetup, notes = cropping ? [] : self.shownLabels, sound = self.audio, clips = withMasks(self.previewSequence)
         let task = Task { [weak self] () -> Bool in
             self?.isUpdating = true
             defer { self?.isUpdating = false }
@@ -1244,7 +1254,7 @@ final class StudioDocument: ObservableObject {
             return
         }
         dismissNotice()
-        let timeline = self.timeline, format = exportFormat, quality = exportQuality, scale = exportScale, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio, clips = self.sequence
+        let timeline = self.timeline, format = exportFormat, quality = exportQuality, scale = exportScale, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio, clips = withMasks(self.sequence)
         exportState = .working(0)
         let mixes = format != .gif && mixesSoundTracks
         exportTask = Task { [weak self] in
@@ -1318,11 +1328,11 @@ final class StudioDocument: ObservableObject {
         if exportFormat == .gif {
             guard !isTooLongForGIF else { return nil }                              // a GIF has no sound, so a missing music file does not matter
             return try? await StudioExporter.sampledGIFBytes(asset: asset, timeline: timeline, gif: gifOptions, framing: framing, pointer: pointerSetup,
-                                                             zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, sequence: sequence)
+                                                             zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, sequence: withMasks(sequence))
         }
         guard musicProblem == nil else { return nil }
         return try? await StudioExporter.sampledBytes(asset: asset, timeline: timeline, quality: exportQuality, scale: exportScale, framing: framing, pointer: pointerSetup,
-                                                      zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio, sequence: sequence)
+                                                      zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio, sequence: withMasks(sequence))
     }
 
     /// Whether that size is bigger than the picture really is.
