@@ -246,7 +246,8 @@ struct InstallTests {
         try inst.install(staged, replacing: installed, waitingFor: sleeper.processIdentifier, relaunch: false)       // detached
         try await Task.sleep(nanoseconds: 1_000_000_000)
         #expect(Sandbox.version(of: installed) == "0.3.0", "still the old app while the process runs")
-        sleeper.waitUntilExit()
+        // Polled rather than `waitUntilExit`, which can miss the exit when called from a concurrent task and then never returns.
+        while sleeper.isRunning { try await Task.sleep(nanoseconds: 100_000_000) }
         let end = Date().addingTimeInterval(15)
         while Sandbox.version(of: installed) != "0.4.0", Date() < end { try await Task.sleep(nanoseconds: 200_000_000) }
         #expect(Sandbox.version(of: installed) == "0.4.0", "replaced once it had quit")
