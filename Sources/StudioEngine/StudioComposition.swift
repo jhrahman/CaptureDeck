@@ -23,6 +23,7 @@ public struct StudioPlayable: @unchecked Sendable {
     public let composition: AVMutableComposition
     public let videoComposition: AVVideoComposition?
     public let audioMix: AVAudioMix?
+    public var keepsPitch = true
 }
 
 /// Where each clip's picture goes on the finished one, when the video is made of several files (or of a picture).
@@ -45,6 +46,10 @@ public struct StudioLayout: Sendable, Equatable {
     public var items: [Item]
     public var looks: [LookSegment] = []
     public var fadeIn = 0.0, fadeOut = 0.0
+    /// Seconds of the source clock between one source frame and the next, when slow motion is smoothed.
+    public var frameStep: Double? = nil
+    /// The composition's track that holds, during slowed stretches, the frame after the one showing.
+    public var aheadTrack: CMPersistentTrackID? = nil
 
     public func item(at time: Double) -> Item? { items.first { time < $0.span.end - 0.0005 } ?? items.last }
 }
@@ -58,6 +63,7 @@ public struct StudioAssembly {
     public let sourceAudioTracks: Int
     /// 2 when clips blend into each other, else 1.
     public var lanes = 1
+    public var keepsPitch = true
 }
 
 public enum StudioComposition {
@@ -66,7 +72,8 @@ public enum StudioComposition {
         let built = try await assemble(asset: asset, timeline: timeline, webcam: webcam, audio: audio, sequence: sequence)
         return StudioPlayable(composition: built.composition,
                               videoComposition: try await StudioFraming.videoComposition(for: built.composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping, layout: built.layout),
-                              audioMix: try await audioMix(for: built.composition, audio: audio, mapping: timeline.mapping, sourceTracks: built.sourceAudioTracks))
+                              audioMix: try await audioMix(for: built.composition, audio: audio, mapping: timeline.mapping, sourceTracks: built.sourceAudioTracks),
+                              keepsPitch: built.keepsPitch)
     }
 
     /// A common clock that divides evenly into 24, 25, 30, 50 and 60 frames per second.
@@ -157,6 +164,14 @@ public enum StudioComposition {
             composition.naturalSize = first.natural
         }
 
+        // Smooth slow motion: a second copy of each slowed stretch, one source frame ahead, to blend towards.
+        var frameStep: Double?
+        if sequence?.smoothSlowMotion == true, pieces.contains(where: { $0.factor < 0.999 && !TimelineMapping.isHold($0) }) {
+            let rate = Double(try await first.video.load(.nominalFrameRate))
+            frameStep = 1 / min(120, max(10, rate > 0 ? rate : 30))
+        }
+        let ahead = try frameStep.map { _ in try addTrack(.video) }
+
         var cursors = [CMTime.zero, CMTime.zero]
         var lane = 0
         for piece in pieces {
@@ -170,6 +185,15 @@ public enum StudioComposition {
                 // A picture is one frame stretched over its time; a video is read where the clip says.
                 let from = media.still ? CMTime.zero : time(media.fileStart + part.start - (single ? 0 : media.span.start))
                 let length = media.still ? CMTime(value: 1, timescale: CMTimeScale(StillClip.frameRate)) : (retimed ? time(part.duration) : time(part.end) - time(part.start))
+                if let ahead, let frameStep, !hold, !media.still, piece.factor < 0.999 {
+                    let next = CMTimeAdd(from, time(frameStep)), end = try await media.video.load(.timeRange).end
+                    let usable = CMTimeMinimum(length, CMTimeSubtract(end, next))
+                    if usable > .zero {
+                        let at = CMTimeMaximum(ahead.timeRange.isValid ? ahead.timeRange.end : .zero, cursor)
+                        try? ahead.insertTimeRange(CMTimeRange(start: next, duration: usable), of: media.video, at: at)
+                        ahead.scaleTimeRange(CMTimeRange(start: at, duration: usable), toDuration: CMTimeMultiplyByFloat64(usable, multiplier: 1 / piece.factor))
+                    }
+                }
                 var sources: [(AVAssetTrack, AVMutableCompositionTrack)] = [(media.video, videoTargets[lane])]
                 if !hold { sources += zip(media.audio, audioTargets[lane]).map { ($0, $1) } }          // a held picture is silent
                 for (source, target) in sources {
@@ -190,16 +214,17 @@ public enum StudioComposition {
 
         var layout: StudioLayout?
         let plain = sequence?.hasPlainPicture ?? true
-        if !single || !plain || blended {
+        if !single || !plain || blended || ahead != nil {
             var items: [StudioLayout.Item] = []
             for media in list { items.append(StudioLayout.Item(span: media.span, natural: media.natural, transform: media.transform, recordingStart: media.isRecording ? media.fileStart : nil)) }
             // The finished picture keeps the shape of the video that was opened, wherever its clips are moved.
             let own = (list.firstIndex { $0.isRecording }.map { items[$0] } ?? items[0]).display
             let canvas = sequence?.canvas?.size ?? CGSize(width: max(2, Int(own.width) & ~1), height: max(2, Int(own.height) & ~1))
             composition.naturalSize = canvas
-            layout = StudioLayout(canvas: canvas, items: items, looks: sequence?.looks ?? [], fadeIn: sequence?.fadeIn ?? 0, fadeOut: sequence?.fadeOut ?? 0)
+            layout = StudioLayout(canvas: canvas, items: items, looks: sequence?.looks ?? [], fadeIn: sequence?.fadeIn ?? 0, fadeOut: sequence?.fadeOut ?? 0,
+                                  frameStep: frameStep, aheadTrack: ahead?.trackID)
         }
-        return StudioAssembly(composition: composition, layout: layout, sourceAudioTracks: audioCount * (blended ? 2 : 1), lanes: blended ? 2 : 1)
+        return StudioAssembly(composition: composition, layout: layout, sourceAudioTracks: audioCount * (blended ? 2 : 1), lanes: blended ? 2 : 1, keepsPitch: sequence?.keepsPitch ?? true)
     }
 
     /// Puts the camera on a second video track, cut and retimed exactly like the screen, and lined up by its offset.

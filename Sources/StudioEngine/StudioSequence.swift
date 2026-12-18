@@ -39,6 +39,10 @@ public struct StudioSequence: Codable, Equatable, Sendable {
 
     /// Seconds the picture comes up from black at the start and goes to black at the end.
     public var fadeIn = 0.0, fadeOut = 0.0
+    /// Slowed stretches blend from one frame to the next instead of holding each frame.
+    public var smoothSlowMotion = false
+    /// Voices keep their pitch when sped up or slowed down.
+    public var keepsPitch = true
 
     public init(clips: [SequenceClip] = [], canvas: CanvasSpec? = nil, looks: [LookSegment] = []) {
         self.clips = clips.filter { $0.duration > 0.0005 }

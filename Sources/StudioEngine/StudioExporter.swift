@@ -77,7 +77,7 @@ extension StudioExporter {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("studio-sample-\(UUID().uuidString).mp4")
             defer { try? FileManager.default.removeItem(at: file) }
             let range = CMTimeRange(start: StudioComposition.time(stretch.start), duration: StudioComposition.time(stretch.duration))
-            let encoder = try await StudioEncoder(composition: composition, to: file, container: .mp4, quality: quality, scale: scale, videoComposition: video, audioMix: mix, range: range) { _ in }
+            let encoder = try await StudioEncoder(composition: composition, to: file, container: .mp4, quality: quality, scale: scale, videoComposition: video, audioMix: mix, range: range, keepsPitch: built.keepsPitch) { _ in }
             try await withTaskCancellationHandler { try await encoder.run() } onCancel: { encoder.cancel() }
             bytes += Double((try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int64) ?? 0)
             seconds += stretch.duration
@@ -131,7 +131,7 @@ public enum StudioExporter {
             try await encode(composition, to: destination, container: format == .mp4 ? .mp4 : .mov, quality: quality, scale: scale,
                          audioMix: try await StudioComposition.audioMix(for: composition, audio: audio, mapping: timeline.mapping, sourceTracks: built.sourceAudioTracks),
                          videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping, layout: built.layout),
-                         minimumRate: built.layout == nil ? 1 : 24, progress: progress)
+                         minimumRate: built.layout == nil ? 1 : 24, keepsPitch: built.keepsPitch, progress: progress)
         } catch {
             try? FileManager.default.removeItem(at: destination)           // never leave half a file behind
             throw error
@@ -139,8 +139,8 @@ public enum StudioExporter {
     }
 
     private static func encode(_ composition: AVAsset, to destination: URL, container: MovieContainer, quality: StudioQuality, scale: StudioScale, audioMix: AVAudioMix?, videoComposition: AVVideoComposition?,
-                               minimumRate: Double, progress: @escaping @Sendable (Double) -> Void) async throws {
-        let encoder = try await StudioEncoder(composition: composition, to: destination, container: container, quality: quality, scale: scale, videoComposition: videoComposition, audioMix: audioMix, minimumRate: minimumRate, progress: progress)
+                               minimumRate: Double, keepsPitch: Bool, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let encoder = try await StudioEncoder(composition: composition, to: destination, container: container, quality: quality, scale: scale, videoComposition: videoComposition, audioMix: audioMix, minimumRate: minimumRate, keepsPitch: keepsPitch, progress: progress)
         try await withTaskCancellationHandler { try await encoder.run() } onCancel: { encoder.cancel() }
     }
 }

@@ -217,3 +217,119 @@ struct ClipColorTests {
         #expect(each < 16)
     }
 }
+
+struct SpeedMotionTests {
+    /// A video whose brightness steps up by a fixed amount each frame, 10 frames a second.
+    private func steps(in folder: URL) async throws -> URL {
+        let url = folder.appendingPathComponent("steps.mp4")
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 160, AVVideoHeightKey: 120,
+            AVVideoCompressionPropertiesKey: [AVVideoMaxKeyFrameIntervalKey: 1, AVVideoAverageBitRateKey: 2_000_000, AVVideoAllowFrameReorderingKey: false]])
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 160, kCVPixelBufferHeightKey as String: 120])
+        writer.add(input); writer.startWriting(); writer.startSession(atSourceTime: .zero)
+        for index in 0..<20 {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer)
+            CVPixelBufferLockBaseAddress(buffer!, [])
+            memset(CVPixelBufferGetBaseAddress(buffer!), Int32(index * 12), CVPixelBufferGetDataSize(buffer!))
+            CVPixelBufferUnlockBaseAddress(buffer!, [])
+            adaptor.append(buffer!, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: 10))
+        }
+        input.markAsFinished()
+        writer.endSession(atSourceTime: CMTime(value: 20, timescale: 10))
+        await writer.finishWriting()
+        return url
+    }
+
+    private func levels(smooth: Bool, in folder: URL) async throws -> [Int] {
+        let source = try await steps(in: folder.appendingPathComponent(smooth ? "a" : "b"))
+        var sequence = StudioSequence(clips: [SequenceClip(path: source.path, duration: 2)])
+        sequence.smoothSlowMotion = smooth
+        var edit = EditTimeline(sourceDuration: 2)
+        edit.setSpeed(0.25, over: TimeSpan(0, 2))
+        let out = folder.appendingPathComponent("\(smooth).mp4")
+        try await StudioExporter.export(asset: AVURLAsset(url: source), sourceURL: source, timeline: edit, to: out, format: .mp4, quality: .original, sequence: sequence) { _ in }
+        #expect(abs(try await AVURLAsset(url: out).load(.duration).seconds - 8) < 0.2)
+        var result: [Int] = []
+        for index in 0..<16 { result.append(try await TestMedia.color(of: out, at: 2 + Double(index) * 0.05).g) }
+        return result
+    }
+
+    @Test func slowMotionBlendsBetweenFramesInsteadOfHoldingThem() async throws {
+        let folder = try TestMedia.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["a", "b"] { try FileManager.default.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true) }
+        let held = try await levels(smooth: false, in: folder), blended = try await levels(smooth: true, in: folder)
+        // Over 0.8 s of the slowed video two source frames go by: held they give about 2 or 3 levels, blended many more.
+        #expect(Set(held).count <= 4, "\(held)")
+        #expect(Set(blended).count >= 8, "\(blended)")
+        #expect(zip(blended, blended.dropFirst()).allSatisfy { $1 >= $0 - 3 }, "\(blended)")
+    }
+
+    @Test func pitchChoiceIsUsedForTheExportedSound() async throws {
+        let folder = try TestMedia.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tone = try makeTone(seconds: 2)
+        let picture = try await TestMedia.video((1, 0, 0), width: 160, height: 120, seconds: 2, in: folder)
+        let composition = AVMutableComposition()
+        let video = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)!
+        let audio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)!
+        let range = CMTimeRange(start: .zero, duration: CMTime(seconds: 2, preferredTimescale: 600))
+        try await video.insertTimeRange(range, of: AVURLAsset(url: picture).loadTracks(withMediaType: .video)[0], at: .zero)
+        try await audio.insertTimeRange(range, of: AVURLAsset(url: tone).loadTracks(withMediaType: .audio)[0], at: .zero)
+        let source = folder.appendingPathComponent("tone.mov")
+        let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality)!
+        session.outputURL = source; session.outputFileType = .mov
+        await session.export()
+        /// Zero crossings a second: twice the pitch in hertz.
+        func pitch(_ url: URL) async throws -> Double {
+            let asset = AVURLAsset(url: url)
+            let reader = try AVAssetReader(asset: asset)
+            let output = AVAssetReaderTrackOutput(track: try await asset.loadTracks(withMediaType: .audio)[0], outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM,
+                AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false, AVNumberOfChannelsKey: 1, AVSampleRateKey: 44_100])
+            reader.add(output); reader.startReading()
+            var samples: [Int16] = []
+            while let buffer = output.copyNextSampleBuffer(), let block = CMSampleBufferGetDataBuffer(buffer) {
+                var data = [Int16](repeating: 0, count: CMBlockBufferGetDataLength(block) / 2)
+                data.withUnsafeMutableBytes { _ = CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+                samples += data
+            }
+            let middle = samples.dropFirst(samples.count / 4).prefix(samples.count / 2)
+            var crossings = 0
+            for (a, b) in zip(middle, middle.dropFirst()) where (a < 0) != (b < 0) { crossings += 1 }
+            return Double(crossings) / (Double(middle.count) / 44_100) / 2
+        }
+        var edit = EditTimeline(sourceDuration: 2)
+        edit.setSpeed(2, over: TimeSpan(0, 2))
+        var sequence = StudioSequence(clips: [SequenceClip(path: source.path, duration: 2)])
+        for (keeps, expected) in [(true, 440.0), (false, 880.0)] {
+            sequence.keepsPitch = keeps
+            let out = folder.appendingPathComponent("\(keeps).mp4")
+            try await StudioExporter.export(asset: AVURLAsset(url: source), sourceURL: source, timeline: edit, to: out, format: .mp4, quality: .original, sequence: sequence) { _ in }
+            let heard = try await pitch(out)
+            #expect(abs(heard - expected) < expected * 0.1, "keeps \(keeps): \(heard) Hz")
+        }
+    }
+}
+
+struct StillSourceMotionTests {
+    /// Fades and animations over a source that does not change (a picture, or a screen where nothing happens) still move smoothly.
+    @Test func aFadeOverAStillPictureIsSmooth() async throws {
+        let folder = try TestMedia.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let png = folder.appendingPathComponent("white.png")
+        try TestMedia.picture((1, 1, 1), width: 320, height: 240, at: png)
+        let still = try await StillClip.video(for: png)
+        var sequence = StudioSequence(clips: [SequenceClip(path: png.path, kind: .image, duration: 4)])
+        sequence.fadeIn = 3
+        let out = folder.appendingPathComponent("out.mp4")
+        try await StudioExporter.export(asset: AVURLAsset(url: still), sourceURL: still, timeline: EditTimeline(sourceDuration: 4), to: out, format: .mp4, quality: .original, sequence: sequence) { _ in }
+        var levels: [Int] = []
+        for index in 1...8 { levels.append(try await TestMedia.color(of: out, at: Double(index) * 0.23).g) }          // the fade is held to half the clip
+        #expect(Set(levels).count == 8, "\(levels)")
+        #expect(zip(levels, levels.dropFirst()).allSatisfy { $1 > $0 }, "\(levels)")
+    }
+}

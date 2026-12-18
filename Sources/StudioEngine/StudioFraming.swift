@@ -48,7 +48,8 @@ public enum StudioFraming {
         let pointer = pointer.flatMap { $0.draws ? $0 : nil }
         let zoom = zoom.flatMap { $0.isEmpty ? nil : $0 }
         let tracks = try await composition.loadTracks(withMediaType: .video)
-        let videos = (mapping?.pieces.contains { $0.overlap > 0 } ?? false) ? 2 : 1
+        // In order: the videos' own track or two, the frame-ahead track of smooth slow motion, the camera.
+        let videos = ((mapping?.pieces.contains { $0.overlap > 0 } ?? false) ? 2 : 1) + (clips?.aheadTrack != nil ? 1 : 0)
         let camera = (webcam?.draws ?? false) && tracks.count > videos ? tracks[videos] : nil
         guard framed || pointer != nil || zoom != nil || camera != nil || !annotations.isEmpty || clips != nil else { return nil }
         guard let track = tracks.first else { throw StudioError.noVideo }
@@ -68,6 +69,12 @@ public enum StudioFraming {
         let layout = AVMutableVideoComposition(propertiesOf: composition)
         layout.customVideoCompositorClass = StudioFrameCompositor.self
         layout.renderSize = size
+        // Frames are made at a steady rate. Left to follow the source, a picture clip or a screen where nothing changes would give one frame
+        // for seconds on end, and whatever is drawn over it (a fade, moving text, a zoom, the pointer) would jump instead of moving.
+        let fastest = try await track.load(.minFrameDuration)
+        let rate = fastest.isValid && fastest.seconds > 0 ? (1 / fastest.seconds).rounded() : 30
+        layout.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
+        layout.frameDuration = CMTime(value: 1, timescale: CMTimeScale(min(60, max(30, rate))))
         let mapping = mapping ?? TimelineMapping(timeline: EditTimeline(sourceDuration: duration.seconds))
         let scene = StudioFrameScene(size: size, stage: stage, natural: natural, transform: transform, shown: shown, mapping: mapping, zoom: zoom, layout: clips)
         scene.looks.start(annotations.isEmpty ? nil : StudioAnnotationScene(annotations, video: scene.picture.size), size: scene.picture.size)
@@ -78,7 +85,7 @@ public enum StudioFraming {
         // The camera's track is added after the videos' own, of which there are two when clips blend.
         let lanes = mapping.pieces.contains { $0.overlap > 0 } && tracks.count > 1 ? 2 : 1
         layout.instructions = [StudioFrameInstruction(timeRange: CMTimeRange(start: .zero, duration: duration), trackID: track.trackID, secondID: lanes > 1 ? tracks[1].trackID : nil,
-                                                      cameraID: camera?.trackID, scene: scene)]
+                                                      aheadID: clips?.aheadTrack, cameraID: camera?.trackID, scene: scene)]
         return layout
     }
 }
@@ -377,9 +384,21 @@ final class StudioFrameScene: @unchecked Sendable {
         return value
     }
 
+    /// How far the frame at `source` seconds is towards the next source frame, when that frame should be blended in.
+    func blendToNext(atSource source: Double, time: Double) -> Double? {
+        guard let step = layout?.frameStep,
+              mapping.pieces.contains(where: { time >= $0.start && time < $0.end && $0.factor < 0.999 && !TimelineMapping.isHold($0) }) else { return nil }
+        let into = source / step
+        return into - into.rounded(.down)
+    }
+
     /// One clip's frame as it appears on the canvas: placed, coloured, with its labels, and magnified where a zoom says so.
-    func content(_ buffer: CVPixelBuffer?, atSource seconds: Double) -> CIImage {
-        var upright = picture(buffer.map { CIImage(cvPixelBuffer: $0) }, atSource: seconds)
+    func content(_ buffer: CVPixelBuffer?, atSource seconds: Double, next: (buffer: CVPixelBuffer, amount: Double)? = nil) -> CIImage {
+        var frame = buffer.map { CIImage(cvPixelBuffer: $0) }
+        if let next, let now = frame, next.amount > 0.02 {
+            frame = now.applyingFilter("CIDissolveTransition", parameters: [kCIInputTargetImageKey: CIImage(cvPixelBuffer: next.buffer), kCIInputTimeKey: next.amount]).cropped(to: now.extent)
+        }
+        var upright = picture(frame, atSource: seconds)
         if let annotations { upright = annotations.draw(on: upright, atSource: seconds) }        // drawn on the picture, so they zoom with it
         return upright.transformed(by: zoomTransform(view(atSource: seconds)))
     }
@@ -407,7 +426,9 @@ extension StudioFraming {
 final class StudioFrameInstruction: NSObject, AVVideoCompositionInstructionProtocol, @unchecked Sendable {
     let timeRange: CMTimeRange
     let enablePostProcessing = false
-    let containsTweening = false
+    /// What is drawn changes with time even while the source frame stays the same (text moving, a fade, a zoom, a blend), so every frame
+    /// has to be asked for; otherwise AVFoundation reuses the last one.
+    let containsTweening = true
     let requiredSourceTrackIDs: [NSValue]?
     let passthroughTrackID = kCMPersistentTrackID_Invalid
     let scene: StudioFrameScene
@@ -415,12 +436,14 @@ final class StudioFrameInstruction: NSObject, AVVideoCompositionInstructionProto
     let cameraID: CMPersistentTrackID?
     /// The videos' track, and the second one that blended joins use.
     let videoIDs: [CMPersistentTrackID]
+    let aheadID: CMPersistentTrackID?
 
-    init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, secondID: CMPersistentTrackID? = nil, cameraID: CMPersistentTrackID? = nil, scene: StudioFrameScene) {
+    init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, secondID: CMPersistentTrackID? = nil, aheadID: CMPersistentTrackID? = nil, cameraID: CMPersistentTrackID? = nil, scene: StudioFrameScene) {
         self.timeRange = timeRange
         self.cameraID = cameraID
         videoIDs = [trackID] + (secondID.map { [$0] } ?? [])
-        requiredSourceTrackIDs = (videoIDs + (cameraID.map { [$0] } ?? [])).map { NSNumber(value: $0) }
+        self.aheadID = aheadID
+        requiredSourceTrackIDs = (videoIDs + [aheadID, cameraID].compactMap { $0 }).map { NSNumber(value: $0) }
         self.scene = scene
     }
 }
@@ -453,7 +476,11 @@ final class StudioFrameCompositor: NSObject, AVVideoCompositing, @unchecked Send
         let now = request.compositionTime.seconds + 0.0001
         let moment = scene.moment(at: now)
         var source = buffer(moment.lane)
-        var content = scene.content(source, atSource: moment.source)
+        var ahead: (buffer: CVPixelBuffer, amount: Double)?
+        if moment.next == nil, let id = instruction.aheadID, let amount = scene.blendToNext(atSource: moment.source, time: now), let buffer = request.sourceFrame(byTrackID: id) {
+            ahead = (buffer, amount)
+        }
+        var content = scene.content(source, atSource: moment.source, next: ahead)
         var seconds = moment.source
         if let next = moment.next {
             let incoming = buffer(next.lane)

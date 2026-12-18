@@ -325,7 +325,8 @@ struct StudioInspector: View {
                         Button("Unpick") { document.selectedClip = nil }.buttonStyle(.link).font(.system(size: 11)).help("Esc")
                     }
                 }
-                Text("\(Timecode.precise(clip.start)) to \(Timecode.precise(clip.end))  (\(String(format: "%.1f", clip.duration)) s)")
+                Text("\(Timecode.precise(clip.start)) to \(Timecode.precise(clip.end))  (\(String(format: "%.1f", clip.duration)) s" +
+                     (abs(document.currentSpeed - 1) > 0.001 ? ", plays \(String(format: "%.1f", clip.duration / document.currentSpeed)) s)" : ")"))
                     .font(.system(size: 11, design: .monospaced)).foregroundStyle(Color(Theme.textSecondary))
             } else {
                 hint(document.isLoaded ? "The playhead is in a part that was cut out." : "Open a video to start.")
@@ -345,6 +346,13 @@ struct StudioInspector: View {
                     .accessibilityLabel("Speed \(speedTitle(value))").accessibilityAddTraits(on ? .isSelected : [])
                 }
             }.disabled(!document.isLoaded)
+            if document.isLoaded {
+                CustomSpeed(document: document)
+                Toggle("Smooth slow motion", isOn: Binding(get: { document.sequence.smoothSlowMotion }, set: { document.setSmoothSlowMotion($0) }))
+                    .font(.system(size: 12)).help("Blends from one frame to the next where the video is slowed down")
+                Toggle("Keep voice pitch", isOn: Binding(get: { document.sequence.keepsPitch }, set: { document.setKeepsPitch($0) }))
+                    .font(.system(size: 12)).help("Off: faster sounds higher and slower sounds lower")
+            }
             if document.timeline.clips.count > 1 {
                 HStack {
                     Button { document.moveActivePiece(by: -1) } label: { Label("Earlier", systemImage: "arrow.left").frame(maxWidth: .infinity) }
@@ -729,6 +737,30 @@ private struct FramingControls: View {
     }
 }
 
+
+/// Any speed from a quarter to ten times, set when the slider is let go.
+private struct CustomSpeed: View {
+    @ObservedObject var document: StudioDocument
+    @State private var position = 0.0
+
+    /// The slider is even in ratios: halving and doubling take the same distance.
+    private func speed(_ position: Double) -> Double { (pow(2, position) * 20).rounded() / 20 }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Custom").font(.system(size: 11)).frame(width: 52, alignment: .leading)
+            Slider(value: $position, in: log2(EditTimeline.minimumSpeed)...log2(EditTimeline.maximumSpeed)) { dragging in
+                if !dragging { document.setSpeed(speed(position)) }
+            }.accessibilityLabel("Custom speed").accessibilityValue(String(format: "%g times", speed(position)))
+            Text(String(format: "%g×", speed(position))).font(.system(size: 10, design: .monospaced)).frame(width: 42, alignment: .trailing)
+        }
+        .disabled(document.activeClip == nil)
+        .onAppear { sync() }
+        .onChange(of: document.currentSpeed) { _ in sync() }
+    }
+
+    private func sync() { position = log2(document.currentSpeed) }
+}
 
 private struct VolumeSlider: View {
     let value: Double

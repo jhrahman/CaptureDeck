@@ -32,6 +32,9 @@ public struct StudioProject: Codable, Equatable, Sendable {
     /// Seconds of fade from black and to black; nil when there is neither.
     public var fades: [Double]?
     public var captionLook: CaptionLook?
+    /// Nil means off, and on.
+    public var smoothSlowMotion: Bool?
+    public var keepsPitch: Bool?
 }
 
 public struct StudioProjectStore: Sendable {
@@ -80,7 +83,7 @@ public struct StudioProjectStore: Sendable {
     }
 
     /// Saves the edits, or forgets them when there are none. Safe to call from any thread.
-    public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], fades: [Double] = [0, 0], captionLook: CaptionLook? = nil, for source: URL) {
+    public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], fades: [Double] = [0, 0], captionLook: CaptionLook? = nil, smoothSlowMotion: Bool = false, keepsPitch: Bool = true, for source: URL) {
         let file = url(for: source)
         let framing = framing.flatMap { $0.isPlain ? nil : $0 }
         let pointer = pointer.flatMap { $0 == PointerStyle() ? nil : $0 }
@@ -88,9 +91,9 @@ public struct StudioProjectStore: Sendable {
         let webcam = webcam.flatMap { $0 == WebcamStyle() ? nil : $0 }
         let fades = fades.contains { $0 > 0 } ? fades : nil
         let captionLook = captionLook.flatMap { $0 == CaptionLook() ? nil : $0 }
-        if captionLook == nil && fades == nil && timeline.isUnedited && timeline.splits.isEmpty && framing == nil && pointer == nil && zoom == nil && webcam == nil && annotations.isEmpty && captions.isEmpty && audio.isDefault && clips == nil && canvas == nil && looks.isEmpty { try? FileManager.default.removeItem(at: file); return }
+        if !smoothSlowMotion && keepsPitch && captionLook == nil && fades == nil && timeline.isUnedited && timeline.splits.isEmpty && framing == nil && pointer == nil && zoom == nil && webcam == nil && annotations.isEmpty && captions.isEmpty && audio.isDefault && clips == nil && canvas == nil && looks.isEmpty { try? FileManager.default.removeItem(at: file); return }
         let project = StudioProject(sourcePath: source.standardizedFileURL.path, sourceDuration: timeline.sourceDuration, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations.isEmpty ? nil : annotations,
-                                   captions: captions.isEmpty ? nil : captions, showsCaptions: showsCaptions ? nil : false, audio: audio.isDefault ? nil : audio, clips: clips, canvas: canvas, looks: looks.isEmpty ? nil : looks, fades: fades, captionLook: captionLook)
+                                   captions: captions.isEmpty ? nil : captions, showsCaptions: showsCaptions ? nil : false, audio: audio.isDefault ? nil : audio, clips: clips, canvas: canvas, looks: looks.isEmpty ? nil : looks, fades: fades, captionLook: captionLook, smoothSlowMotion: smoothSlowMotion ? true : nil, keepsPitch: keepsPitch ? nil : false)
         guard let data = try? JSONEncoder().encode(project) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)

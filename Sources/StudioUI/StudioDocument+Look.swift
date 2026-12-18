@@ -72,6 +72,11 @@ extension StudioDocument {
         _ = showLooks(looks)
     }
 
+    // MARK: Motion
+
+    func setSmoothSlowMotion(_ on: Bool) { commit(on ? "Smooth slow motion" : "Plain slow motion") { $0.sequence.smoothSlowMotion = on } }
+    func setKeepsPitch(_ on: Bool) { commit(on ? "Keep voice pitch" : "Let pitch follow speed") { $0.sequence.keepsPitch = on } }
+
     // MARK: Transitions
 
     /// The join a transition from the panel goes to: the one picked, or else the one nearest the playhead.

@@ -210,9 +210,9 @@ struct SaveOrderTests {
         var latest = EditTimeline(sourceDuration: 10); latest.cut(TimeSpan(5, 6))
         for round in 0..<300 {
             let gate = SaveGate()
-            gate.schedule(old, for: video, store: store, after: round % 3 == 0 ? 0 : 0.001)     // about to run, as the flush happens
+            gate.schedule(after: round % 3 == 0 ? 0 : 0.001) { [old] in store.save(old, for: video) }     // about to run, as the flush happens
             if round % 2 == 0 { try await Task.sleep(nanoseconds: 1_000_000) }
-            gate.flush(latest, for: video, store: store)
+            gate.flush { [latest] in store.save(latest, for: video) }
             try await Task.sleep(nanoseconds: 3_000_000)                                       // let anything still queued run
             #expect(store.load(for: video, duration: 10) == latest, "round \(round): the older edits overwrote the newer ones")
         }
