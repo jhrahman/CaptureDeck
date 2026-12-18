@@ -143,22 +143,23 @@ final class StudioPointerScene: @unchecked Sendable {
     static let rippleSeconds = 0.45
 
     /// `frame` with the pointer (and recent click ripples) drawn on it. `source` is the time in the original video; `view` is the zoom in effect.
-    /// `area` is the part of the picture the recording covers, as fractions from the top left.
-    func draw(on frame: CIImage, atSource source: Double, view: ZoomView, area: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) -> CIImage {
-        guard let place = track.position(at: source) else { return frame }
+    /// `map` takes a point of the recording to its place on the picture (both fractions from the top left); nil means cropped away.
+    func draw(on frame: CIImage, atSource source: Double, view: ZoomView, map: (Double, Double) -> CGPoint? = { CGPoint(x: $0, y: $1) }) -> CIImage {
+        guard let found = track.position(at: source), let place = map(found.x, found.y) else { return frame }
         func spot(_ x: Double, _ y: Double) -> CGPoint {
-            let m = view.map(x: area.minX + CGFloat(x) * area.width, y: area.minY + CGFloat(y) * area.height)
+            let m = view.map(x: x, y: y)
             return CGPoint(x: picture.minX + CGFloat(m.x) * picture.width, y: canvas.height - (picture.minY + CGFloat(m.y) * picture.height))
         }
         let grow = CGFloat(view.scale)                           // the pointer is magnified with the picture
-        let at = spot(place.x, place.y)
+        let at = spot(Double(place.x), Double(place.y))
         let arrow = cursor.transformed(by: CGAffineTransform(translationX: -hotspot.x, y: -hotspot.y).concatenating(CGAffineTransform(scaleX: grow, y: grow))
             .concatenating(CGAffineTransform(translationX: at.x, y: at.y)))
         var result = arrow.composited(over: frame)
         if style.clickEffect {
             for click in track.clicks(before: source, within: Self.rippleSeconds) {
                 let progress = (source - click.time) / Self.rippleSeconds
-                let target = spot(click.x, click.y)
+                guard let point = map(click.x, click.y) else { continue }
+                let target = spot(Double(point.x), Double(point.y))
                 let scale = (0.25 + 1.0 * progress) * 56 * unit / 128 * CGFloat(style.size) * grow
                 let ripple = ring.transformed(by: CGAffineTransform(translationX: -64, y: -64).concatenating(CGAffineTransform(scaleX: scale, y: scale))
                     .concatenating(CGAffineTransform(translationX: target.x, y: target.y)))
@@ -224,6 +225,15 @@ final class StudioWebcamScene: @unchecked Sendable {
     }
 }
 
+/// The clips' looks, read for every frame and replaced while a control is dragged, so the preview follows without being rebuilt.
+public final class StudioLiveLooks: @unchecked Sendable {
+    private let lock = NSLock()
+    private var segments: [LookSegment]
+    public init(_ segments: [LookSegment]) { self.segments = segments }
+    public func set(_ segments: [LookSegment]) { lock.withLock { self.segments = segments } }
+    func look(at time: Double) -> ClipLook { lock.withLock { segments.look(at: time) } }
+}
+
 /// Everything a frame needs besides the frame itself. Made once, never changed after it is handed over, so any thread may read it.
 final class StudioFrameScene: @unchecked Sendable {
     let size: CGSize
@@ -240,21 +250,17 @@ final class StudioFrameScene: @unchecked Sendable {
     var pointer: StudioPointerScene?
     var webcam: StudioWebcamScene?
     var annotations: StudioAnnotationScene?
-    /// For each clip of a video made of several: turns its frames upright and fits them in the middle of the canvas.
-    private let placed: [Placed]
-    private struct Placed { let span: TimeSpan, transform: CGAffineTransform, area: CGRect, recordingStart: Double? }
+    /// Set when the video is made of several files, or any clip is cropped, turned or put on a canvas of its own.
+    private let layout: StudioLayout?
+    /// What turns each clip's frames upright.
+    private let uprights: [CGAffineTransform]
+    /// The looks, which can be changed while the video plays.
+    let looks: StudioLiveLooks
 
     init(size: CGSize, stage: BeautifyStage?, natural: CGSize, transform: CGAffineTransform, shown: CGRect, mapping: TimelineMapping, zoom: ZoomTrack?, layout: StudioLayout? = nil) {
-        placed = layout.map { layout in
-            layout.items.map { item in
-                let fit = Self.fit(item, into: layout.canvas)
-                let area = CGRect(origin: .zero, size: item.natural).applying(fit)           // y up, on the canvas
-                return Placed(span: item.span, transform: fit,
-                              area: CGRect(x: area.minX / layout.canvas.width, y: 1 - area.maxY / layout.canvas.height,
-                                           width: area.width / layout.canvas.width, height: area.height / layout.canvas.height),
-                              recordingStart: item.recordingStart)
-            }
-        } ?? []
+        self.layout = layout
+        uprights = layout?.items.map { Self.uprightTransform(natural: $0.natural, transform: $0.transform) } ?? []
+        looks = StudioLiveLooks(layout?.looks ?? [])
         self.size = size
         self.mapping = mapping
         self.zoom = zoom
@@ -274,30 +280,59 @@ final class StudioFrameScene: @unchecked Sendable {
         return down.concatenating(transform).concatenating(origin).concatenating(up)
     }
 
-    /// Upright, then as large as fits on the canvas, in the middle.
-    static func fit(_ item: StudioLayout.Item, into canvas: CGSize) -> CGAffineTransform {
-        let display = item.display
-        let scale = min(canvas.width / max(display.width, 1), canvas.height / max(display.height, 1))
-        return uprightTransform(natural: item.natural, transform: item.transform)
-            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
-            .concatenating(CGAffineTransform(translationX: (canvas.width - display.width * scale) / 2, y: (canvas.height - display.height * scale) / 2))
+    private func item(atSource source: Double) -> Int? {
+        guard let layout, !layout.items.isEmpty else { return nil }
+        return layout.items.firstIndex { source < $0.span.end - 0.0005 } ?? layout.items.count - 1
     }
 
-    /// For the frame at `source` seconds: the screen recording's own time and where it sits on the picture; nil when another clip shows.
-    func recording(atSource source: Double) -> (time: Double, area: CGRect)? {
-        guard !placed.isEmpty else { return (source, CGRect(x: 0, y: 0, width: 1, height: 1)) }
-        let place = placed.first { source < $0.span.end - 0.0005 } ?? placed[placed.count - 1]
-        return place.recordingStart.map { ($0 + source - place.span.start, place.area) }
+    /// Where the frame at `source` seconds goes.
+    private func geometry(_ index: Int, atSource source: Double) -> LookGeometry {
+        LookGeometry(display: layout!.items[index].display, canvas: picture.size, look: looks.look(at: source))
+    }
+
+    /// For the frame at `source` seconds: the screen recording's own time, and how a point of it maps onto the picture; nil when another
+    /// clip shows.
+    func recording(atSource source: Double) -> (time: Double, map: (Double, Double) -> CGPoint?)? {
+        guard let layout, let index = item(atSource: source) else { return (source, { CGPoint(x: $0, y: $1) }) }
+        let item = layout.items[index]
+        guard let start = item.recordingStart else { return nil }
+        let geometry = geometry(index, atSource: source)
+        return (start + source - item.span.start, { geometry.canvasPoint(x: $0, y: $1, display: item.display) })
     }
 
     /// The clip's own picture for the frame at `source` seconds, on the canvas. Black where it does not reach, or with no frame at all.
     func picture(_ frame: CIImage?, atSource source: Double) -> CIImage {
-        guard !placed.isEmpty else { return frame?.transformed(by: upright) ?? CIImage.empty() }
+        guard layout != nil, let index = item(atSource: source) else { return frame?.transformed(by: upright) ?? CIImage.empty() }
         let canvas = CGRect(origin: .zero, size: picture.size)
         let black = CIImage(color: .black).cropped(to: canvas)
         guard let frame else { return black }
-        let place = placed.first { source < $0.span.end - 0.0005 } ?? placed[placed.count - 1]
-        return frame.transformed(by: place.transform).composited(over: black).cropped(to: canvas)
+        let look = looks.look(at: source)
+        let geometry = geometry(index, atSource: source)
+        let kept = frame.transformed(by: uprights[index].concatenating(geometry.orient)).cropped(to: geometry.cropRect)
+        // Straightening turns the picture inside its window, so it is cut to the window after it is placed.
+        let placed = kept.transformed(by: geometry.place).cropped(to: geometry.window.intersection(canvas))
+        return placed.composited(over: Self.backdrop(look.backdrop, from: kept, crop: geometry.cropRect, canvas: canvas, black: black)).cropped(to: canvas)
+    }
+
+    /// What shows where the picture does not reach.
+    private static func backdrop(_ backdrop: CanvasBackdrop, from kept: CIImage, crop: CGRect, canvas: CGRect, black: CIImage) -> CIImage {
+        switch backdrop.kind {
+        case .black: return black
+        case .color: return CIImage(color: CIColor(red: backdrop.red, green: backdrop.green, blue: backdrop.blue)).cropped(to: canvas)
+        case .blur:
+            // Blurred small and enlarged again: the same soft look for a fraction of the work.
+            let small: CGFloat = 0.125
+            let target = CGSize(width: canvas.width * small, height: canvas.height * small)
+            let scale = max(target.width / crop.width, target.height / crop.height)
+            let filled = kept.transformed(by: CGAffineTransform(translationX: -crop.midX, y: -crop.midY)
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+                .concatenating(CGAffineTransform(translationX: target.width / 2, y: target.height / 2)))
+            return filled.clampedToExtent().applyingGaussianBlur(sigma: max(target.width, target.height) / 40)
+                .cropped(to: CGRect(origin: .zero, size: target))
+                .transformed(by: CGAffineTransform(scaleX: 1 / small, y: 1 / small))
+                .applyingFilter("CIColorControls", parameters: [kCIInputBrightnessKey: -0.08])
+                .cropped(to: canvas)
+        }
     }
 
     /// The magnification at `source` seconds of the original video.
@@ -310,6 +345,13 @@ final class StudioFrameScene: @unchecked Sendable {
         // In y-up coordinates the corner of the view nearest the bottom is at (originX * w, (1 - originY - 1/scale) * h).
         let left = CGFloat(view.originX) * w, bottom = (1 - CGFloat(view.originY) - 1 / CGFloat(view.scale)) * h
         return CGAffineTransform(translationX: -left, y: -bottom).concatenating(CGAffineTransform(scaleX: CGFloat(view.scale), y: CGFloat(view.scale)))
+    }
+}
+
+extension StudioFraming {
+    /// The looks a video composition made here draws with, to change them while it plays; nil when it has none.
+    public static func liveLooks(of composition: AVVideoComposition?) -> StudioLiveLooks? {
+        (composition?.instructions.first as? StudioFrameInstruction)?.scene.looks
     }
 }
 
@@ -376,7 +418,7 @@ final class StudioFrameCompositor: NSObject, AVVideoCompositing, @unchecked Send
             picture = webcam.draw(CIImage(cvPixelBuffer: cameraFrame), over: picture)
         }
         if let pointer = scene.pointer, let recording = scene.recording(atSource: seconds) {
-            picture = pointer.draw(on: picture, atSource: recording.time, view: view, area: recording.area)
+            picture = pointer.draw(on: picture, atSource: recording.time, view: view, map: recording.map)
         }
         let space = source.flatMap { CVImageBufferGetColorSpace($0)?.takeUnretainedValue() } ?? Self.output
         Self.context.render(picture.cropped(to: bounds), to: target, bounds: bounds, colorSpace: space)

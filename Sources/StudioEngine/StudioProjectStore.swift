@@ -27,6 +27,8 @@ public struct StudioProject: Codable, Equatable, Sendable {
     public var audio: StudioAudio?
     /// The clips, when the video is made of more than the one file, or that file was split up and rearranged; nil otherwise.
     public var clips: [SequenceClip]?
+    public var canvas: CanvasSpec?
+    public var looks: [LookSegment]?
 }
 
 public struct StudioProjectStore: Sendable {
@@ -75,15 +77,15 @@ public struct StudioProjectStore: Sendable {
     }
 
     /// Saves the edits, or forgets them when there are none. Safe to call from any thread.
-    public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, for source: URL) {
+    public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], for source: URL) {
         let file = url(for: source)
         let framing = framing.flatMap { $0.isPlain ? nil : $0 }
         let pointer = pointer.flatMap { $0 == PointerStyle() ? nil : $0 }
         let zoom = zoom.flatMap { $0.isEmpty ? nil : $0 }
         let webcam = webcam.flatMap { $0 == WebcamStyle() ? nil : $0 }
-        if timeline.isUnedited && timeline.splits.isEmpty && framing == nil && pointer == nil && zoom == nil && webcam == nil && annotations.isEmpty && captions.isEmpty && audio.isDefault && clips == nil { try? FileManager.default.removeItem(at: file); return }
+        if timeline.isUnedited && timeline.splits.isEmpty && framing == nil && pointer == nil && zoom == nil && webcam == nil && annotations.isEmpty && captions.isEmpty && audio.isDefault && clips == nil && canvas == nil && looks.isEmpty { try? FileManager.default.removeItem(at: file); return }
         let project = StudioProject(sourcePath: source.standardizedFileURL.path, sourceDuration: timeline.sourceDuration, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations.isEmpty ? nil : annotations,
-                                   captions: captions.isEmpty ? nil : captions, showsCaptions: showsCaptions ? nil : false, audio: audio.isDefault ? nil : audio, clips: clips)
+                                   captions: captions.isEmpty ? nil : captions, showsCaptions: showsCaptions ? nil : false, audio: audio.isDefault ? nil : audio, clips: clips, canvas: canvas, looks: looks.isEmpty ? nil : looks)
         guard let data = try? JSONEncoder().encode(project) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)

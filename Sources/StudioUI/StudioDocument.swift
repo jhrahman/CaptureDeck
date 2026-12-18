@@ -72,6 +72,12 @@ final class StudioDocument: ObservableObject {
     @Published var exportScale = StudioScale.original
     /// The tool whose panel is open on the right.
     @Published var panel = StudioInspector.Tab.edit
+    /// The stretch being cropped on the preview, while the crop box is up.
+    @Published var cropEditing: TimeSpan?
+    /// Whether dragging the crop box keeps its shape.
+    @Published var cropKeepsShape = false
+    var liveLooks: StudioLiveLooks?
+    var clipSizes: [String: CGSize] = [:]
     /// Frame rate and width for a GIF. A recording starts with the values chosen in Settings.
     @Published var gifOptions = GIFOptions()
     /// The background, padding, corners, shadow and window bar around the video; nil shows the video as it is.
@@ -158,7 +164,7 @@ final class StudioDocument: ObservableObject {
     // MARK: Loading
 
     var isLoaded: Bool { phase == .ready }
-    var hasEdits: Bool { (!sequence.isEmpty && !isSingleSource) || !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil || !zoomTrack.isEmpty || (hasWebcam && webcamStyle != WebcamStyle()) || !shownLabels.isEmpty || !audio.isDefault || (pointerTrack != nil && pointerStyle != PointerStyle()) }
+    var hasEdits: Bool { (!sequence.isEmpty && (!isSingleSource || !sequence.hasPlainPicture)) || !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil || !zoomTrack.isEmpty || (hasWebcam && webcamStyle != WebcamStyle()) || !shownLabels.isEmpty || !audio.isDefault || (pointerTrack != nil && pointerStyle != PointerStyle()) }
     /// Everything drawn as text over the picture: the labels, and the captions when they are on.
     var shownLabels: [StudioAnnotation] { annotations + (showsCaptions ? CaptionFiles.labels(captions) : []) }
     var hasWebcam: Bool { webcamFile != nil }
@@ -217,7 +223,9 @@ final class StudioDocument: ObservableObject {
             captions = saved?.captions ?? []
             showsCaptions = saved?.showsCaptions ?? true
             audio = saved?.audio ?? StudioAudio()
-            sequence = StudioSequence(clips: saved?.clips ?? [SequenceClip(path: url.standardizedFileURL.path, duration: length)])
+            sequence = StudioSequence(clips: saved?.clips ?? [SequenceClip(path: url.standardizedFileURL.path, duration: length)],
+                                      canvas: saved?.canvas, looks: saved?.looks ?? [])
+            cropEditing = nil
             captionMessage = nil
             musicProblem = nil
             dismissNotice()
@@ -439,12 +447,20 @@ final class StudioDocument: ObservableObject {
         if next.annotations != annotations { annotations = next.annotations }
         if next.captions != captions { captions = next.captions }
         if next.showsCaptions != showsCaptions { showsCaptions = next.showsCaptions }
-        let sequenceChanged = next.sequence != sequence
-        if sequenceChanged {
+        let sequenceChanged = next.sequence.clips != sequence.clips
+        // A change only to how clips are placed swaps the looks in the frame drawing, with no rebuild.
+        var sameLooks = before
+        sameLooks.sequence.looks = next.sequence.looks
+        let looksOnly = sameLooks == next && next.sequence.looks != sequence.looks
+        if next.sequence != sequence {
             sequence = next.sequence
-            selectedClip = nil
-            playhead = min(playhead, next.timeline.sourceDuration)
-            timelineStart = 0
+            if sequenceChanged {
+                selectedClip = nil
+                playhead = min(playhead, next.timeline.sourceDuration)
+                timelineStart = 0
+            } else {
+                Task { await refreshSize() }
+            }
         }
         let placementChanged = next.audio.placementKey != before.audio.placementKey
         if next.audio != audio {
@@ -459,7 +475,9 @@ final class StudioDocument: ObservableObject {
         // so the picture does not reload and playback carries on.
         var loudnessOnly = sameTiming
         loudnessOnly.audio = next.audio
-        if !timingChanged, loudnessOnly == next, sameTiming.audio != next.audio, !placementChanged, !isUpdating, player.currentItem != nil {
+        // While cropping the preview shows the whole clip, so a new crop box changes nothing in it.
+        if looksOnly, cropEditing != nil || showLooks(next.sequence.looks) {
+        } else if !timingChanged, loudnessOnly == next, sameTiming.audio != next.audio, !placementChanged, !isUpdating, player.currentItem != nil {
             Task { await updateMix() }
         } else if timingChanged || sameTiming != next {
             Task { await updatePlayer(resumePlaying: isPlaying) }
@@ -477,6 +495,7 @@ final class StudioDocument: ObservableObject {
 
     /// Goes straight to the state after `position` steps (0 is the video as it was opened), undoing or redoing as needed.
     func jumpHistory(to position: Int) {
+        endCrop()
         let target = min(max(0, position), undoStack.count + redoStack.count)
         guard target != undoStack.count else { return }
         var current = edits
@@ -492,6 +511,7 @@ final class StudioDocument: ObservableObject {
     var redoName: String? { redoStack.last?.name }
 
     func undo() {
+        endCrop()
         guard let step = undoStack.popLast() else { if isLoaded { refuse("Nothing to undo.") }; return }
         redoStack.append((edits, step.name))
         publishHistory()
@@ -500,6 +520,7 @@ final class StudioDocument: ObservableObject {
     }
 
     func redo() {
+        endCrop()
         guard let step = redoStack.popLast() else { if isLoaded { refuse("Nothing to redo.") }; return }
         undoStack.append((edits, step.name))
         publishHistory()
@@ -957,10 +978,13 @@ final class StudioDocument: ObservableObject {
     /// Rebuilds what plays after a change to the timing. The playhead stays on the same moment of the original.
     /// Returns false only if the edited video could not be built. A rebuild that was replaced by a newer one is not a failure.
     @discardableResult
-    private func updatePlayer(resumePlaying: Bool) async -> Bool {
+    func updatePlayer(resumePlaying: Bool) async -> Bool {
         rebuild?.cancel()
         guard let asset else { return false }
-        let timeline = self.timeline, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio, clips = self.sequence
+        // While cropping, the whole of the clip is shown with nothing around or over it, so the box can be drawn on it.
+        let cropping = cropEditing != nil
+        let timeline = self.timeline, framing = cropping ? nil : self.framing, pointer = cropping ? nil : self.pointerSetup, zoom = cropping ? ZoomTrack() : self.zoomTrack
+        let webcam = cropping ? nil : self.webcamSetup, notes = cropping ? [] : self.shownLabels, sound = self.audio, clips = self.previewSequence
         let task = Task { [weak self] () -> Bool in
             self?.isUpdating = true
             defer { self?.isUpdating = false }
@@ -985,6 +1009,7 @@ final class StudioDocument: ObservableObject {
                 let item = AVPlayerItem(asset: playable.composition)
                 item.audioTimePitchAlgorithm = .spectral
                 item.videoComposition = playable.videoComposition
+                self.liveLooks = StudioFraming.liveLooks(of: playable.videoComposition)
                 item.audioMix = playable.audioMix
                 self.player.replaceCurrentItem(with: item)
                 if let endObserver = self.endObserver { NotificationCenter.default.removeObserver(endObserver) }
@@ -1159,12 +1184,12 @@ final class StudioDocument: ObservableObject {
 
     private func scheduleSave() {
         guard !isDemo, !editsForgotten, let url = sourceURL else { return }
-        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, for: url, store: store, after: 0.8)
+        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, canvas: sequence.canvas, looks: sequence.looks, for: url, store: store, after: 0.8)
     }
 
     private func persistNow() {
         guard !isDemo, !editsForgotten, let url = sourceURL, isLoaded else { return }
-        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, for: url, store: store)
+        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, canvas: sequence.canvas, looks: sequence.looks, for: url, store: store)
     }
 
     // MARK: Export
@@ -1217,14 +1242,14 @@ final class StudioDocument: ObservableObject {
     var estimatedExportBytes: Int64? {
         guard isLoaded, let url = sourceURL else { return nil }
         return StudioExporter.estimatedBytes(sourceBytes: FileSizeText.size(of: url), timeline: timeline, format: exportFormat, quality: exportQuality,
-                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio, scale: exportScale, sequenced: !isSingleSource)
+                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio, scale: exportScale, sequenced: !isSingleSource || !sequence.hasPlainPicture)
     }
 
     /// Whether saving puts the recording's two sound tracks together.
     private var mixesSoundTracks: Bool { (recording?.mixesAudio ?? false) && soundTrackCount > 1 }
 
     /// Whether the video file is simply copied: nothing about the picture, timing or sound was changed.
-    var isCopied: Bool { isSingleSource && timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels) && audio.isDefault && exportScale == .original }
+    var isCopied: Bool { isSingleSource && sequence.hasPlainPicture && timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels) && audio.isDefault && exportScale == .original }
     /// A copy weighs what the original does; putting two sound tracks together changes that a little.
     var estimateIsExact: Bool { isCopied && !mixesSoundTracks }
 
@@ -1319,11 +1344,11 @@ final class SaveGate: @unchecked Sendable {
     private let lock = NSLock()
     private var generation = 0
 
-    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
+    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
         let mine = lock.withLock { generation += 1; return generation }
         queue.asyncAfter(deadline: .now() + delay) { [self] in
             guard lock.withLock({ generation }) == mine else { return }
-            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, for: url)
+            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, canvas: canvas, looks: looks, for: url)
         }
     }
 
@@ -1331,8 +1356,8 @@ final class SaveGate: @unchecked Sendable {
     func cancelPending() { lock.withLock { generation += 1 } }
 
     /// Saves now, and cancels anything still waiting.
-    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, for url: URL, store: StudioProjectStore) {
+    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], for url: URL, store: StudioProjectStore) {
         lock.withLock { generation += 1 }
-        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, for: url) }
+        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, canvas: canvas, looks: looks, for: url) }
     }
 }

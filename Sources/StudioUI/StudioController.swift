@@ -163,7 +163,9 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
         guard flags.isEmpty || flags == .shift else { return false }
         switch event.keyCode {
         case 49: document.togglePlay()                                                              // space
+        case 36, 76: if document.cropEditing != nil { document.endCrop() } else { return false }     // return
         case 53:                                                                                    // escape
+            if document.cropEditing != nil { document.endCrop(); return true }
             guard document.selectedClip != nil else { return false }
             document.selectedClip = nil
             document.selectedTrack = nil
@@ -176,6 +178,7 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
             guard flags.isEmpty else { return false }
             switch key {
             case "s": document.split()
+            case "c": if document.cropEditing != nil { document.endCrop() } else { document.panel = .picture; document.beginCrop() }
             case "m": document.toggleClipMute()
             case "f": if let held = document.freezeAtPlayhead { document.removeFreeze(held.id) } else { document.addFreeze() }
             case "i": document.setTrim(start: document.playhead)

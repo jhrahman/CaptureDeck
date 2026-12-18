@@ -56,6 +56,7 @@ extension StudioDocument {
     /// The size of the finished picture before any background: the first clip's, or the video's own for a single video.
     func canvasSize(of video: AVAssetTrack) async -> CGSize {
         let natural = (try? await video.load(.naturalSize)) ?? videoSize
+        if let canvas = sequence.canvas { return canvas.size }
         let opened = sourceURL?.standardizedFileURL.path
         guard !isSingleSource, let first = sequence.clips.first(where: { $0.path == opened && $0.kind == .video }) ?? sequence.clips.first else { return natural }
         if first.kind == .image { return StillClip.size(of: first.url) ?? natural }
@@ -63,6 +64,11 @@ extension StudioDocument {
               let size = try? await track.load(.naturalSize), let transform = try? await track.load(.preferredTransform) else { return natural }
         let shown = CGRect(origin: .zero, size: size).applying(transform)
         return CGSize(width: abs(shown.width), height: abs(shown.height))
+    }
+
+    func refreshSize() async {
+        guard let video = try? await asset?.loadTracks(withMediaType: .video).first else { return }
+        setVideoSize(await canvasSize(of: video))
     }
 
     /// Reads the sizes, pictures and sound bars again after the clips changed.
@@ -91,6 +97,7 @@ extension StudioDocument {
             edits.annotations = remap.annotations(edits.annotations)
             edits.captions = remap.captions(edits.captions)
             edits.audio = remap.audio(edits.audio)
+            after.looks = remap.looks(edits.sequence.looks)
             edits.sequence = after
         }
     }

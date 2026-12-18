@@ -4,12 +4,13 @@ import SwiftUI
 extension StudioInspector {
     /// The tools across the top of the window. Each opens its own panel on the right.
     enum Tab: String, CaseIterable {
-        case media = "Media", edit = "Clip", look = "Background", effects = "Effects", audio = "Audio", export = "Export", history = "History"
+        case media = "Media", edit = "Clip", picture = "Crop", look = "Background", effects = "Effects", audio = "Audio", export = "Export", history = "History"
 
         var symbol: String {
             switch self {
             case .media: "photo.on.rectangle"
             case .edit: "scissors"
+            case .picture: "crop"
             case .look: "rectangle.inset.filled"
             case .effects: "sparkles"
             case .audio: "waveform"
@@ -22,6 +23,7 @@ extension StudioInspector {
             switch self {
             case .media: "The videos and pictures in your video"
             case .edit: "Speed and trim of the picked clip"
+            case .picture: "Crop, rotate and the shape of the video (C)"
             case .look: "A background around the video"
             case .effects: "Zooms, labels and boxes"
             case .audio: "Loudness, music and captions"

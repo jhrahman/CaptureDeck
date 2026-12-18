@@ -305,7 +305,8 @@ struct StudioTimelineView: View {
     /// Pictures from the video, each at its own shape, showing the nearest one taken to that moment.
     private func filmstrip(_ laneWidth: CGFloat) -> some View {
         let images = document.thumbnails
-        let shape = document.videoSize.height > 0 ? document.videoSize.width / document.videoSize.height : 16.0 / 9
+        // The pictures are of the files themselves, so they keep the files' shape whatever size the finished video is.
+        let shape = images.first.map { $0.size.height > 0 ? $0.size.width / $0.size.height : 16.0 / 9 } ?? 16.0 / 9
         let tile = max(24, laneHeight * shape)
         return Canvas { context, size in
             guard !images.isEmpty else { return }

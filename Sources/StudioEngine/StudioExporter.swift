@@ -108,7 +108,7 @@ public enum StudioExporter {
                 let natural = try await track.load(.naturalSize)
                 sameSize = scale.apply(to: natural) == StudioScale.original.apply(to: natural)
             }
-            let single = StudioComposition.isSingleSource(sequence, url: sourceURL, duration: try await asset.load(.duration).seconds)
+            let single = StudioComposition.isSingleSource(sequence, url: sourceURL, duration: try await asset.load(.duration).seconds) && (sequence?.hasPlainPicture ?? true)
             if format != .gif, single, timeline.isUnedited, !StudioFraming.changesFrames(framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations), audio?.isDefault ?? true, sameSize, let sourceURL {
                 progress(0)
                 var copied = sourceURL

@@ -119,6 +119,8 @@ struct StudioView: View {
                     StudioPlayerView(player: document.player)
                         .contentShape(Rectangle())
                         .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); document.togglePlay() }
+                        .overlay { if document.cropEditing != nil { StudioCropOverlay(document: document) } }
+                        .padding(document.cropEditing != nil ? 18 : 0)          // room for the handles at the edges
                         .overlay(alignment: .topTrailing) { if document.isUpdating { ProgressView().controlSize(.small).padding(10) } }
                 }
             }
@@ -256,6 +258,8 @@ struct StudioInspector: View {
                         trimSection
                         Button { document.resetAllEdits() } label: { Label("Reset all edits", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity) }
                             .disabled(!document.hasEdits).help("Back to the original video. ⌘Z brings your edits back.")
+                    case .picture:
+                        StudioPicturePanel(document: document)
                     case .look:
                         backgroundSection
                         if document.pointerTrack != nil { pointerSection }
@@ -278,6 +282,7 @@ struct StudioInspector: View {
         }
         .background(Color(Theme.surface))
         .onChange(of: document.soundPicks) { _ in document.panel = .audio }
+        .onChange(of: document.panel) { _ in document.prepareTool() }
     }
 
     private func card<Content: View>(_ title: String, symbol: String, @ViewBuilder _ content: () -> Content) -> some View {

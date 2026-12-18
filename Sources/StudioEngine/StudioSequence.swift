@@ -32,8 +32,19 @@ public struct SequenceClip: Codable, Equatable, Identifiable, Sendable {
 /// caption) is kept in that source's seconds, so it works the same whether there is one clip or twenty.
 public struct StudioSequence: Codable, Equatable, Sendable {
     public private(set) var clips: [SequenceClip]
+    /// The finished picture's size; nil keeps the video's own.
+    public var canvas: CanvasSpec?
+    /// Crop, turn and placement, by stretch of the source clock.
+    public var looks: [LookSegment]
 
-    public init(clips: [SequenceClip] = []) { self.clips = clips.filter { $0.duration > 0.0005 } }
+    public init(clips: [SequenceClip] = [], canvas: CanvasSpec? = nil, looks: [LookSegment] = []) {
+        self.clips = clips.filter { $0.duration > 0.0005 }
+        self.canvas = canvas
+        self.looks = looks
+    }
+
+    /// Whether the picture is drawn as the files have it.
+    public var hasPlainPicture: Bool { canvas == nil && looks.isEmpty }
 
     public var duration: Double { clips.reduce(0) { $0 + $1.duration } }
     public var isEmpty: Bool { clips.isEmpty }
@@ -156,6 +167,10 @@ public struct SequenceRemap: Sendable {
 }
 
 extension SequenceRemap {
+    public func looks(_ list: [LookSegment]) -> [LookSegment] {
+        list.flatMap { segment in spans(segment.span).map { LookSegment(span: $0, look: segment.look) } }.sorted { $0.span.start < $1.span.start }
+    }
+
     public func annotations(_ list: [StudioAnnotation]) -> [StudioAnnotation] {
         list.flatMap { item in
             spans(item.span).enumerated().map { index, span in var copy = item; copy.span = span; if index > 0 { copy.id = UUID() }; return copy }

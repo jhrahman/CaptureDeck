@@ -43,6 +43,7 @@ public struct StudioLayout: Sendable, Equatable {
     }
     public var canvas: CGSize
     public var items: [Item]
+    public var looks: [LookSegment] = []
 
     public func item(at time: Double) -> Item? { items.first { time < $0.span.end - 0.0005 } ?? items.last }
 }
@@ -126,7 +127,9 @@ public enum StudioComposition {
         let single = isSingleSource(sequence, url: url, duration: assetLength)
         let list: [Media]
         if single {
-            list = [try await load(asset, span: TimeSpan(0, .greatestFiniteMagnitude), fileStart: 0, still: false)]
+            var whole = try await load(asset, span: TimeSpan(0, .greatestFiniteMagnitude), fileStart: 0, still: false)
+            whole.isRecording = true
+            list = [whole]
         } else {
             list = try await media(of: sequence ?? StudioSequence(), recording: url)
         }
@@ -177,13 +180,15 @@ public enum StudioComposition {
         if let audio { try await addMusic(audio, to: composition) }
 
         var layout: StudioLayout?
-        if !single {
+        let plain = sequence?.hasPlainPicture ?? true
+        if !single || !plain {
             var items: [StudioLayout.Item] = []
             for media in list { items.append(StudioLayout.Item(span: media.span, natural: media.natural, transform: media.transform, recordingStart: media.isRecording ? media.fileStart : nil)) }
             // The finished picture keeps the shape of the video that was opened, wherever its clips are moved.
-            let canvas = (list.firstIndex { $0.isRecording }.map { items[$0] } ?? items[0]).display
+            let own = (list.firstIndex { $0.isRecording }.map { items[$0] } ?? items[0]).display
+            let canvas = sequence?.canvas?.size ?? CGSize(width: max(2, Int(own.width) & ~1), height: max(2, Int(own.height) & ~1))
             composition.naturalSize = canvas
-            layout = StudioLayout(canvas: CGSize(width: max(2, Int(canvas.width) & ~1), height: max(2, Int(canvas.height) & ~1)), items: items)
+            layout = StudioLayout(canvas: canvas, items: items, looks: sequence?.looks ?? [])
         }
         return StudioAssembly(composition: composition, layout: layout, sourceAudioTracks: audioCount)
     }
