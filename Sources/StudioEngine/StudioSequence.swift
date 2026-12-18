@@ -37,6 +37,9 @@ public struct StudioSequence: Codable, Equatable, Sendable {
     /// Crop, turn and placement, by stretch of the source clock.
     public var looks: [LookSegment]
 
+    /// Seconds the picture comes up from black at the start and goes to black at the end.
+    public var fadeIn = 0.0, fadeOut = 0.0
+
     public init(clips: [SequenceClip] = [], canvas: CanvasSpec? = nil, looks: [LookSegment] = []) {
         self.clips = clips.filter { $0.duration > 0.0005 }
         self.canvas = canvas
@@ -44,7 +47,7 @@ public struct StudioSequence: Codable, Equatable, Sendable {
     }
 
     /// Whether the picture is drawn as the files have it.
-    public var hasPlainPicture: Bool { canvas == nil && looks.isEmpty }
+    public var hasPlainPicture: Bool { canvas == nil && looks.isEmpty && fadeIn <= 0 && fadeOut <= 0 }
 
     public var duration: Double { clips.reduce(0) { $0 + $1.duration } }
     public var isEmpty: Bool { clips.isEmpty }

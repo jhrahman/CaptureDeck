@@ -44,6 +44,7 @@ public struct StudioLayout: Sendable, Equatable {
     public var canvas: CGSize
     public var items: [Item]
     public var looks: [LookSegment] = []
+    public var fadeIn = 0.0, fadeOut = 0.0
 
     public func item(at time: Double) -> Item? { items.first { time < $0.span.end - 0.0005 } ?? items.last }
 }
@@ -55,6 +56,8 @@ public struct StudioAssembly {
     public let layout: StudioLayout?
     /// How many of the composition's sound tracks are the videos' own (any music comes after them).
     public let sourceAudioTracks: Int
+    /// 2 when clips blend into each other, else 1.
+    public var lanes = 1
 }
 
 public enum StudioComposition {
@@ -144,17 +147,22 @@ public enum StudioComposition {
             }
             return track
         }
-        let videoTarget = try addTrack(.video)
+        // Blended joins need both clips at once, so pieces then take turns on two sets of tracks.
+        let blended = pieces.contains { $0.overlap > 0 }
+        let videoTargets = try (0..<(blended ? 2 : 1)).map { _ in try addTrack(.video) }
         let audioCount = list.map(\.audio.count).max() ?? 0
-        let audioTargets = try (0..<audioCount).map { _ in try addTrack(.audio) }
+        let audioTargets = try (0..<(blended ? 2 : 1)).map { _ in try (0..<audioCount).map { _ in try addTrack(.audio) } }
         if single {
-            videoTarget.preferredTransform = first.transform
+            videoTargets.forEach { $0.preferredTransform = first.transform }
             composition.naturalSize = first.natural
         }
 
-        var cursor = CMTime.zero
+        var cursors = [CMTime.zero, CMTime.zero]
+        var lane = 0
         for piece in pieces {
             let hold = TimelineMapping.isHold(piece)
+            if piece.overlap > 0 { lane = 1 - lane }
+            var cursor = blended ? CMTimeMaximum(cursors[lane], time(piece.start)) : cursors[0]
             for media in list {
                 guard let part = piece.source.overlap(media.span) else { continue }
                 let retimed = abs(piece.factor - 1) > 0.0005
@@ -162,8 +170,8 @@ public enum StudioComposition {
                 // A picture is one frame stretched over its time; a video is read where the clip says.
                 let from = media.still ? CMTime.zero : time(media.fileStart + part.start - (single ? 0 : media.span.start))
                 let length = media.still ? CMTime(value: 1, timescale: CMTimeScale(StillClip.frameRate)) : (retimed ? time(part.duration) : time(part.end) - time(part.start))
-                var sources: [(AVAssetTrack, AVMutableCompositionTrack)] = [(media.video, videoTarget)]
-                if !hold { sources += zip(media.audio, audioTargets).map { ($0, $1) } }          // a held picture is silent
+                var sources: [(AVAssetTrack, AVMutableCompositionTrack)] = [(media.video, videoTargets[lane])]
+                if !hold { sources += zip(media.audio, audioTargets[lane]).map { ($0, $1) } }          // a held picture is silent
                 for (source, target) in sources {
                     do { try target.insertTimeRange(CMTimeRange(start: from, duration: length), of: source, at: cursor) } catch {
                         throw StudioError.failed("The edited video could not be put together: \(error.localizedDescription)")
@@ -172,6 +180,7 @@ public enum StudioComposition {
                 }
                 cursor = CMTimeAdd(cursor, retimed || media.still ? newLength : length)
             }
+            cursors[blended ? lane : 0] = cursor
         }
         if let webcam, webcam.draws {
             // The camera belongs to the video it was recorded with, wherever that video's clips now are.
@@ -181,16 +190,16 @@ public enum StudioComposition {
 
         var layout: StudioLayout?
         let plain = sequence?.hasPlainPicture ?? true
-        if !single || !plain {
+        if !single || !plain || blended {
             var items: [StudioLayout.Item] = []
             for media in list { items.append(StudioLayout.Item(span: media.span, natural: media.natural, transform: media.transform, recordingStart: media.isRecording ? media.fileStart : nil)) }
             // The finished picture keeps the shape of the video that was opened, wherever its clips are moved.
             let own = (list.firstIndex { $0.isRecording }.map { items[$0] } ?? items[0]).display
             let canvas = sequence?.canvas?.size ?? CGSize(width: max(2, Int(own.width) & ~1), height: max(2, Int(own.height) & ~1))
             composition.naturalSize = canvas
-            layout = StudioLayout(canvas: canvas, items: items, looks: sequence?.looks ?? [])
+            layout = StudioLayout(canvas: canvas, items: items, looks: sequence?.looks ?? [], fadeIn: sequence?.fadeIn ?? 0, fadeOut: sequence?.fadeOut ?? 0)
         }
-        return StudioAssembly(composition: composition, layout: layout, sourceAudioTracks: audioCount)
+        return StudioAssembly(composition: composition, layout: layout, sourceAudioTracks: audioCount * (blended ? 2 : 1), lanes: blended ? 2 : 1)
     }
 
     /// Puts the camera on a second video track, cut and retimed exactly like the screen, and lined up by its offset.
@@ -206,9 +215,12 @@ public enum StudioComposition {
                 clip.path == path ? (TimeSpan(offset, offset + clip.duration), clip.start) : nil
             }
         }
-        for piece in pieces {
+        for (index, piece) in pieces.enumerated() {
+            // Where pieces blend, the camera changes over at the start of the incoming one.
+            let limit = index + 1 < pieces.count ? pieces[index + 1].start : .greatestFiniteMagnitude
             for stretch in stretches {
-                guard let part = piece.source.overlap(stretch.span) else { continue }
+                guard var part = piece.source.overlap(stretch.span) else { continue }
+                if piece.end > limit { guard let kept = part.overlap(TimeSpan(piece.source.start, piece.source.start + (limit - piece.start) * piece.factor)) else { continue }; part = kept }
                 let shift = stretch.screenStart - stretch.span.start - webcam.offset                    // source clock to the camera's own time
                 let wanted = TimeSpan(part.start + shift, part.end + shift)
                 guard let have = wanted.overlap(TimeSpan(0, length)), have.duration > 0.01 else { continue }

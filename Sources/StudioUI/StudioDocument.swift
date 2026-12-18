@@ -968,7 +968,7 @@ final class StudioDocument: ObservableObject {
     /// Swaps in new loudness settings without rebuilding the video.
     private func updateMix() async {
         guard let item = player.currentItem else { return }
-        let sound = audio, mapping = self.mapping, tracks = soundTrackCount
+        let sound = audio, mapping = self.mapping, tracks = soundTrackCount * (mapping.pieces.contains { $0.overlap > 0 } ? 2 : 1)
         var forMix = sound
         if musicProblem != nil { forMix.musicPath = nil }
         let mix = try? await StudioComposition.audioMix(for: item.asset, audio: forMix, mapping: mapping, sourceTracks: tracks)

@@ -74,7 +74,10 @@ public struct EditTimeline: Codable, Equatable, Sendable {
     /// Where one clip ends and the next begins when the video is made of several. Like a split, but it cannot be removed.
     public private(set) var boundaries: [Double] = []
 
-    private enum CodingKeys: String, CodingKey { case sourceDuration, trim, cuts, speeds, splits, freezes, boundaries }
+    /// Blended joins, one at most where each clip begins.
+    public private(set) var transitions: [ClipTransition] = []
+
+    private enum CodingKeys: String, CodingKey { case sourceDuration, trim, cuts, speeds, splits, freezes, boundaries, transitions }
 
     // Saved edits from before freezes existed have no `freezes`: they still load, with none.
     public init(from decoder: Decoder) throws {
@@ -86,6 +89,7 @@ public struct EditTimeline: Codable, Equatable, Sendable {
         splits = try c.decodeIfPresent([Double].self, forKey: .splits) ?? []
         freezes = try c.decodeIfPresent([Freeze].self, forKey: .freezes) ?? []
         boundaries = try c.decodeIfPresent([Double].self, forKey: .boundaries) ?? []
+        transitions = try c.decodeIfPresent([ClipTransition].self, forKey: .transitions) ?? []
     }
 
     public init(sourceDuration: Double) {
@@ -96,7 +100,7 @@ public struct EditTimeline: Codable, Equatable, Sendable {
     // MARK: Reading
 
     /// True when nothing has been changed, so the original can be exported as it is.
-    public var isUnedited: Bool { cuts.isEmpty && speeds.isEmpty && freezes.isEmpty && trim == TimeSpan(0, sourceDuration) }
+    public var isUnedited: Bool { cuts.isEmpty && speeds.isEmpty && freezes.isEmpty && transitions.isEmpty && trim == TimeSpan(0, sourceDuration) }
 
     /// What remains after the trim and the cuts, in order.
     public var keptSpans: [TimeSpan] {
@@ -246,6 +250,33 @@ public struct EditTimeline: Codable, Equatable, Sendable {
         return result
     }
 
+    // MARK: Transitions
+
+    /// The places a transition can go: where each clip after the first begins.
+    public var joins: [Double] { Array(clips.dropFirst().map(\.start)) }
+
+    public func transition(at time: Double) -> ClipTransition? { transitions.first { abs($0.at - time) < 0.001 } }
+
+    /// Puts a transition where a clip begins, replaces the one there, or (nil) takes it away.
+    public mutating func setTransition(_ kind: TransitionKind?, duration: Double = ClipTransition.standard, at time: Double) {
+        transitions.removeAll { abs($0.at - time) < 0.001 }
+        if let kind, joins.contains(where: { abs($0 - time) < 0.001 }) {
+            transitions = (transitions + [ClipTransition(at: time, kind: kind, duration: duration)]).sorted { $0.at < $1.at }
+        }
+    }
+
+    public mutating func setTransitions(_ kind: TransitionKind?, duration: Double = ClipTransition.standard) {
+        transitions = kind.map { kind in joins.map { ClipTransition(at: $0, kind: kind, duration: duration) } } ?? []
+    }
+
+    /// How long a stretch of the source lasts once the speed changes are made.
+    func editedLength(_ span: TimeSpan) -> Double {
+        var edges: Set<Double> = [span.start, span.end]
+        for segment in speeds { for edge in [segment.span.start, segment.span.end] where edge > span.start && edge < span.end { edges.insert(edge) } }
+        let sorted = edges.sorted()
+        return zip(sorted, sorted.dropFirst()).reduce(0) { $0 + ($1.1 - $1.0) / speed(at: ($1.0 + $1.1) / 2) }
+    }
+
     // MARK: Several clips
 
     /// The same edits after the clips were added to, removed or rearranged. A trim becomes two cuts first, so it stays with the footage
@@ -263,6 +294,8 @@ public struct EditTimeline: Codable, Equatable, Sendable {
         result.splits = source.splits.compactMap(remap.point).filter { split in split > 0.0005 && split < remap.newDuration - 0.0005 && !result.boundaries.contains { abs($0 - split) < 0.0005 } }.sorted()
         result.freezes = source.freezes.compactMap { freeze in remap.point(freeze.at).map { Freeze(id: freeze.id, at: $0, duration: freeze.duration) } }.sorted { $0.at < $1.at }
         result.dropFreezesInCuts()
+        result.transitions = source.transitions.compactMap { item in remap.point(item.at).map { ClipTransition(at: $0, kind: item.kind, duration: item.duration) } }
+            .filter { item in result.joins.contains { abs($0 - item.at) < 0.001 } }.sorted { $0.at < $1.at }
         return result
     }
 
@@ -282,6 +315,9 @@ public struct TimelinePiece: Equatable, Sendable {
     public let factor: Double
     public var duration: Double { source.duration / factor }
     public var end: Double { start + duration }
+    /// How this piece is blended in over the end of the one before, if it is: that long, both show.
+    public var entry: ClipTransition? = nil
+    public var overlap: Double = 0
 }
 
 /// The two-way translation between the original video's clock and the edited video's clock.
@@ -296,10 +332,20 @@ public struct TimelineMapping: Equatable, Sendable {
     public init(timeline: EditTimeline) {
         var result: [TimelinePiece] = []
         var cursor = 0.0
+        let clips = timeline.clips
+        // A transition may take at most half of each of the clips it joins.
+        var blends: [(at: Double, transition: ClipTransition, overlap: Double)] = []
+        for (before, after) in zip(clips, clips.dropFirst()) {
+            guard let transition = timeline.transition(at: after.start) else { continue }
+            let overlap = min(transition.duration, timeline.editedLength(before) / 2, timeline.editedLength(after) / 2)
+            if overlap > 0.03 { blends.append((after.start, transition, overlap)) }
+        }
+        func blend(at time: Double) -> (at: Double, transition: ClipTransition, overlap: Double)? { blends.first { abs($0.at - time) < 0.001 } }
         for kept in timeline.keptSpans {
             var edges: Set<Double> = [kept.start, kept.end]
             let holds = timeline.freezes.filter { $0.at >= kept.start && $0.at < kept.end - 0.0005 }
             for hold in holds { edges.insert(hold.at) }
+            for item in blends where item.at > kept.start && item.at < kept.end { edges.insert(item.at) }
             for segment in timeline.speeds {
                 if segment.span.start > kept.start, segment.span.start < kept.end { edges.insert(segment.span.start) }
                 if segment.span.end > kept.start, segment.span.end < kept.end { edges.insert(segment.span.end) }
@@ -308,18 +354,24 @@ public struct TimelineMapping: Equatable, Sendable {
             for index in 0..<(sorted.count - 1) {
                 let span = TimeSpan(sorted[index], sorted[index + 1])
                 guard !span.isEmpty else { continue }
+                var entry = blend(at: span.start)
+                if entry != nil { cursor -= entry!.overlap }
                 if let hold = holds.first(where: { abs($0.at - span.start) < 0.0005 }) {
                     let frame = TimeSpan(span.start, min(span.start + Self.holdFrame, span.end))
-                    let piece = TimelinePiece(source: frame, start: cursor, factor: frame.duration / hold.duration)
+                    var piece = TimelinePiece(source: frame, start: cursor, factor: frame.duration / hold.duration)
+                    if let found = entry { piece.entry = found.transition; piece.overlap = found.overlap; entry = nil }
                     result.append(piece)
                     cursor = piece.end
                 }
                 let factor = timeline.speed(at: (span.start + span.end) / 2)
-                if let last = result.last, abs(last.factor - factor) < 0.0005, abs(last.source.end - span.start) < 0.0005 {
-                    result[result.count - 1] = TimelinePiece(source: TimeSpan(last.source.start, span.end), start: last.start, factor: factor)
-                    cursor = result[result.count - 1].end
+                if entry == nil, blend(at: span.start) == nil, let last = result.last, abs(last.factor - factor) < 0.0005, abs(last.source.end - span.start) < 0.0005 {
+                    var joined = TimelinePiece(source: TimeSpan(last.source.start, span.end), start: last.start, factor: factor)
+                    joined.entry = last.entry; joined.overlap = last.overlap
+                    result[result.count - 1] = joined
+                    cursor = joined.end
                 } else {
-                    let piece = TimelinePiece(source: span, start: cursor, factor: factor)
+                    var piece = TimelinePiece(source: span, start: cursor, factor: factor)
+                    if let found = entry { piece.entry = found.transition; piece.overlap = found.overlap }
                     result.append(piece)
                     cursor = piece.end
                 }

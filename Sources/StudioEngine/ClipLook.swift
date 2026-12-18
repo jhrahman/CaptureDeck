@@ -41,10 +41,11 @@ public struct ClipLook: Codable, Equatable, Sendable {
     public var zoom = 1.0
     public var panX = 0.0, panY = 0.0
     public var backdrop = CanvasBackdrop()
+    public var colors = ClipColors()
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case turns, flipHorizontal, flipVertical, crop, straighten, fit, zoom, panX, panY, backdrop }
+    private enum CodingKeys: String, CodingKey { case turns, flipHorizontal, flipVertical, crop, straighten, fit, zoom, panX, panY, backdrop, colors }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -58,6 +59,7 @@ public struct ClipLook: Codable, Equatable, Sendable {
         panX = try c.decodeIfPresent(Double.self, forKey: .panX) ?? 0
         panY = try c.decodeIfPresent(Double.self, forKey: .panY) ?? 0
         backdrop = try c.decodeIfPresent(CanvasBackdrop.self, forKey: .backdrop) ?? CanvasBackdrop()
+        colors = try c.decodeIfPresent(ClipColors.self, forKey: .colors) ?? ClipColors()
     }
 
     public var isPlain: Bool { self == ClipLook() }
@@ -65,6 +67,7 @@ public struct ClipLook: Codable, Equatable, Sendable {
     /// Values kept within what can be drawn.
     public var tidied: ClipLook {
         var copy = self
+        copy.colors = colors.tidied
         copy.turns = ((turns % 4) + 4) % 4
         copy.straighten = min(max(straighten, -Self.maximumStraighten), Self.maximumStraighten)
         copy.zoom = min(max(zoom, 1), Self.maximumZoom)

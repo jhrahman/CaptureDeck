@@ -171,6 +171,30 @@ public struct StudioAudio: Codable, Equatable, Sendable {
         return Self.ramps(over: span, edges: [], fadeIn: musicFadeIn, fadeOut: musicFadeOut) { _ in base }
     }
 
+    /// `ramps` for one of the two sets of tracks: coming up over a join into this set, and dying away over a join out of it.
+    static func crossfaded(_ ramps: [Ramp], lane: Int, mapping: TimelineMapping) -> [Ramp] {
+        var windows: [(span: TimeSpan, rising: Bool)] = []
+        var current = 0
+        for piece in mapping.pieces where piece.overlap > 0 {
+            current = 1 - current
+            windows.append((TimeSpan(piece.start, piece.start + piece.overlap), current == lane))
+        }
+        func gain(_ time: Double, in window: (span: TimeSpan, rising: Bool)) -> Double {
+            let p = min(max((time - window.span.start) / window.span.duration, 0), 1)
+            return window.rising ? p : 1 - p
+        }
+        return ramps.flatMap { ramp -> [Ramp] in
+            let cuts = ([ramp.span.start, ramp.span.end] + windows.flatMap { [$0.span.start, $0.span.end] })
+                .filter { $0 >= ramp.span.start && $0 <= ramp.span.end }.sorted()
+            return zip(cuts, cuts.dropFirst()).compactMap { a, b in
+                guard b - a > 0.002 else { return nil }
+                func level(_ t: Double) -> Double { ramp.from + (ramp.to - ramp.from) * (t - ramp.span.start) / max(ramp.span.duration, 0.001) }
+                let window = windows.first { $0.span.start <= (a + b) / 2 && (a + b) / 2 < $0.span.end }
+                return Ramp(span: TimeSpan(a, b), from: level(a) * (window.map { gain(a, in: $0) } ?? 1), to: level(b) * (window.map { gain(b, in: $0) } ?? 1))
+            }
+        }
+    }
+
     /// What has to be rebuilt into the video itself; the rest is loudness, which can change while it plays.
     public var placementKey: [String] { [musicPath ?? "", "\(musicStart)", "\(musicOffset)", "\(musicLength ?? -1)", "\(musicLoops)"] }
 }
@@ -201,15 +225,20 @@ extension StudioComposition {
     /// The loudness of each sound track of `composition`; nil when nothing is changed. The video's own tracks come first, in the file's
     /// order (`sourceTracks` of them), then the music.
     public static func audioMix(for composition: AVAsset, audio: StudioAudio?, mapping: TimelineMapping, sourceTracks: Int) async throws -> AVAudioMix? {
-        guard let audio, !audio.isDefault else { return nil }
+        let blends = mapping.pieces.contains { $0.overlap > 0 }
+        guard blends || !(audio?.isDefault ?? true) else { return nil }
+        let audio = audio ?? StudioAudio()
         let tracks = try await composition.loadTracks(withMediaType: .audio)
         guard !tracks.isEmpty else { return nil }
         var parameters: [AVMutableAudioMixInputParameters] = []
+        // With blended joins the videos' tracks come twice, taking turns, and each set fades across the joins.
+        let each = blends ? sourceTracks / 2 : sourceTracks
         for (index, track) in tracks.enumerated() {
             let input = AVMutableAudioMixInputParameters(track: track)
             let ramps: [StudioAudio.Ramp]
             if index < sourceTracks {
-                ramps = audio.ramps(forTrack: index, mapping: mapping)
+                let own = audio.ramps(forTrack: blends ? index % max(each, 1) : index, mapping: mapping)
+                ramps = blends ? StudioAudio.crossfaded(own, lane: index / max(each, 1), mapping: mapping) : own
             } else {
                 let range = try await track.load(.timeRange)
                 let placed = max(0, audio.musicStart)
