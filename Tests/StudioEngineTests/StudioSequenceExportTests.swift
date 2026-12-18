@@ -115,3 +115,23 @@ struct StudioSequenceExportTests {
         #expect(gone.r < 30 && gone.g < 30 && gone.b < 30)
     }
 }
+
+struct StillClipStressTests {
+    /// Many pictures turned into clips, one after another and at the same time: this once crashed the whole process.
+    @Test func manyPicturesCanBePreparedAtOnce() async throws {
+        let folder = try TestMedia.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pictures = try (0..<40).map { index in
+            let url = folder.appendingPathComponent("\(index).png")
+            try TestMedia.picture((CGFloat(index) / 40, 0.5, 0.5), width: 640 + index * 2, height: 360, at: url)
+            return url
+        }
+        for url in pictures.prefix(20) { _ = try await StillClip.video(for: url) }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for url in pictures.suffix(20) + [pictures[39], pictures[39]] { group.addTask { _ = try await StillClip.video(for: url) } }
+            try await group.waitForAll()
+        }
+        let made = try await StillClip.video(for: pictures[39])
+        #expect(abs(try await AVURLAsset(url: made).load(.duration).seconds - 1) < 0.05)
+    }
+}

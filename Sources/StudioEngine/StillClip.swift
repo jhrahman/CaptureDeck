@@ -67,53 +67,46 @@ public enum StillClip {
                                               AVVideoAllowFrameReorderingKey: false],
         ])
         input.expectsMediaDataInRealTime = false
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
-        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         guard writer.canAdd(input) else { throw StudioError.failed("The picture could not be prepared.") }
         writer.add(input)
+        // The picture is drawn once, into a buffer of our own, and that one buffer is given for every frame.
+        let buffer = try draw(image, width: width, height: height)
         guard writer.startWriting() else { throw StudioError.failed(writer.error?.localizedDescription ?? "The picture could not be prepared.") }
         writer.startSession(atSourceTime: .zero)
-        let feeder = Feeder(input: input, adaptor: adaptor, image: image, width: width, height: height)
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            input.requestMediaDataWhenReady(on: DispatchQueue(label: "capturedeck.still")) {
-                if feeder.pump() { input.markAsFinished(); done.resume() }
+        for index in 0..<frameRate {
+            while !input.isReadyForMoreMediaData {
+                guard writer.status == .writing else { break }
+                try await Task.sleep(nanoseconds: 2_000_000)
+            }
+            guard writer.status == .writing, adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: CMTimeScale(frameRate))) else {
+                writer.cancelWriting()
+                throw StudioError.failed(writer.error?.localizedDescription ?? "The picture could not be prepared.")
             }
         }
+        input.markAsFinished()
         writer.endSession(atSourceTime: CMTime(value: 1, timescale: 1))
         await writer.finishWriting()
         guard writer.status == .completed else { throw StudioError.failed(writer.error?.localizedDescription ?? "The picture could not be prepared.") }
         if !FileManager.default.fileExists(atPath: url.path) { try FileManager.default.moveItem(at: partial, to: url) }
     }
 
-    private final class Feeder: @unchecked Sendable {
-        let input: AVAssetWriterInput, adaptor: AVAssetWriterInputPixelBufferAdaptor
-        let image: CGImage, width: Int, height: Int
-        var index = 0
-        init(input: AVAssetWriterInput, adaptor: AVAssetWriterInputPixelBufferAdaptor, image: CGImage, width: Int, height: Int) {
-            self.input = input; self.adaptor = adaptor; self.image = image; self.width = width; self.height = height
+    private static func draw(_ image: CGImage, width: Int, height: Int) throws -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA,
+                            [kCVPixelBufferIOSurfacePropertiesKey: [:], kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary, &buffer)
+        guard let buffer else { throw StudioError.failed("The picture could not be prepared.") }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
+            throw StudioError.failed("The picture could not be prepared.")
         }
-
-        func pump() -> Bool {
-            while input.isReadyForMoreMediaData, index < StillClip.frameRate {
-                guard let pool = adaptor.pixelBufferPool else { return true }
-                var buffer: CVPixelBuffer?
-                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-                guard let buffer else { return true }
-                CVPixelBufferLockBaseAddress(buffer, [])
-                if let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
-                                           bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                           bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
-                    // See-through parts of a picture show as black.
-                    context.setFillColor(CGColor(gray: 0, alpha: 1))
-                    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-                    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-                }
-                CVPixelBufferUnlockBaseAddress(buffer, [])
-                adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: CMTimeScale(StillClip.frameRate)))
-                index += 1
-            }
-            return index >= StillClip.frameRate
-        }
+        // See-through parts of a picture show as black.
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return buffer
     }
 }

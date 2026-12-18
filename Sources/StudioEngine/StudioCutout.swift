@@ -109,7 +109,8 @@ public enum SubjectMaskPass {
             guard let frame = CMSampleBufferGetImageBuffer(sample) else { continue }
             let time = CMSampleBufferGetPresentationTimeStamp(sample)
             if !started { writer.startSession(atSourceTime: .zero); started = true }
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            while !input.isReadyForMoreMediaData, writer.status == .writing { try await Task.sleep(nanoseconds: 2_000_000) }
+            guard writer.status == .writing else { throw StudioError.failed("The mask could not be written.") }
             try autoreleasepool {
                 let request = VNGenerateForegroundInstanceMaskRequest()
                 let handler = VNImageRequestHandler(cvPixelBuffer: frame, options: [:])
@@ -125,7 +126,7 @@ public enum SubjectMaskPass {
                 CVPixelBufferPoolCreatePixelBuffer(nil, pool, &target)
                 guard let target else { throw StudioError.failed("The mask could not be written.") }
                 SharedCoreImage.context.render(mask, to: target, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: nil)
-                adaptor.append(target, withPresentationTime: time)
+                guard adaptor.append(target, withPresentationTime: time) else { throw StudioError.failed("The mask could not be written.") }
             }
             last = time
             progress(min(0.99, time.seconds / max(duration, 0.001)))
