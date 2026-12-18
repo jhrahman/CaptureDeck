@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import CoreGraphics
 import Foundation
@@ -302,6 +303,55 @@ struct StudioEraseDocumentTests {
         document.follow(id)
         document.cancelErasePass()
         #expect(document.eraseProgress == nil)
+        document.close()
+    }
+}
+
+@MainActor
+struct StudioExportDocumentTests {
+    @Test func aDestinationSetsTheChoicesAndNeverEnlarges() async throws {
+        let document = try await openDocument()
+        document.choose(ExportPreset.all.first { $0.name == "Small file" }!)
+        #expect(document.exportFormat == .mp4 && document.exportQuality == .smaller)
+        #expect(document.exportScale == .original, "a 540p video must not be blown up to 720p")
+        document.choose(ExportPreset.all.first { $0.name == "GIF" }!)
+        #expect(document.exportFormat == .gif)
+        let reels = ExportPreset.all.first { $0.name == "Reels / TikTok" }!
+        document.choose(reels)
+        #expect(!document.matchesShape(reels.shape!))
+        document.setCanvas(reels.shape)
+        #expect(document.matchesShape(reels.shape!))
+        document.close()
+    }
+
+    @Test func replacingTheOriginalKeepsTheOldFileAsideAndForgetsTheEdits() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("studio-replace-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let original = folder.appendingPathComponent("talk.mp4"), aside = folder.appendingPathComponent("aside.mp4")
+        try FileManager.default.copyItem(at: try await Footage.shared.clip(), to: original)
+        let store = StudioProjectStore(directory: folder.appendingPathComponent("store"))
+        let document = StudioDocument(store: store)
+        document.load(url: original)
+        #expect(await waitUntil { document.isLoaded })
+        #expect(!document.canReplaceOriginal, "nothing to replace it with yet")
+        document.setTrim(start: 2)
+        #expect(document.canReplaceOriginal)
+        document.replaceOriginal(moveAside: { try FileManager.default.moveItem(at: $0, to: aside) })
+        #expect(await waitUntil { document.isLoaded && !document.hasEdits && abs(document.editedDuration - 4) < 0.2 })
+        #expect(FileManager.default.fileExists(atPath: aside.path))
+        #expect(abs(try await AVURLAsset(url: aside).load(.duration).seconds - 6) < 0.2)
+        #expect(store.project(for: original, duration: document.timeline.sourceDuration) == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix(".") }.isEmpty)
+        document.close()
+    }
+
+    @Test func theSampleAndPictureCannotBeReplaced() async throws {
+        let document = StudioDocument()
+        document.loadDemo()
+        #expect(await waitUntil(120) { document.isLoaded })
+        document.setTrim(start: 1)
+        #expect(!document.canReplaceOriginal)
         document.close()
     }
 }

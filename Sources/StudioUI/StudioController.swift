@@ -139,6 +139,29 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
         return true
     }
 
+    // MARK: Menu bar
+
+    private var menu: NSMenu?
+    private var previousMenu: NSMenu?
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        if menu == nil { menu = StudioMenu.build(for: self) }
+        if NSApp.mainMenu !== menu { previousMenu = NSApp.mainMenu }
+        NSApp.mainMenu = menu
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        // Only while another of the app's own windows takes over; a dialog of this window keeps the menu.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window, window.attachedSheet == nil, NSApp.keyWindow !== window, NSApp.modalWindow == nil, NSApp.mainMenu === self.menu else { return }
+            NSApp.mainMenu = self.previousMenu
+        }
+    }
+
+    @objc func runMenuItem(_ sender: NSMenuItem) { (sender as? StudioMenuItem)?.run?(document) }
+    @objc func undo(_ sender: Any?) { document.undo() }
+    @objc func redo(_ sender: Any?) { document.redo() }
+
     // MARK: Keys
 
     /// Space plays; ← → step a frame (⇧ for a second); S splits; Delete cuts the clip out; I and O trim; ⌘Z undoes; ⌘E exports.
@@ -201,7 +224,7 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
 
     // MARK: Actions
 
-    private func openFile() {
+    func openFile() {
         guard let window else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie]
@@ -213,7 +236,7 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func export() {
+    func export() {
         guard let window, document.canExport else { return }
         let panel = NSSavePanel()
         let format = document.exportFormat
@@ -268,6 +291,8 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
         if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor); self.scrollMonitor = nil }
         titleObserver = nil
+        if NSApp.mainMenu === menu { NSApp.mainMenu = previousMenu }
+        menu = nil
         document.close()
         ActivationPolicyManager.shared.release(self)
         window?.delegate = nil

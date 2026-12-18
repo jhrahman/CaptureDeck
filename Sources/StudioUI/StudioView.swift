@@ -650,20 +650,46 @@ struct StudioInspector: View {
     // Export
 
     private var exportSection: some View {
-        card("Export", symbol: "square.and.arrow.up") {
-            Picker("Format", selection: $document.exportFormat) {
-                ForEach(ExportFormat.allCases, id: \.self) { Text($0.fileExtension.uppercased()).tag($0) }
-            }.pickerStyle(.segmented).labelsHidden()
-            if let recording = document.recording {
-                hint(recording.summary)
-                if let warning = recording.warning {
-                    Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 14) {
+            StudioCard(title: "Export", symbol: "square.and.arrow.up") {
+                if let recording = document.recording {
+                    hint(recording.summary)
+                    if let warning = recording.warning {
+                        Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Button { export() } label: { Text(document.isExporting ? "Exporting" : "Export video").fontWeight(.semibold).frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).tint(Color(Theme.accent)).controlSize(.large).disabled(!document.canExport).help("Choose where to save (⌘E)")
+                if document.isLoaded { ExportSummary(document: document) }
+            }
+            if document.isLoaded {
+                StudioCard(title: "Where is it going?", symbol: "paperplane") { ExportPresetGrid(document: document) }
+                StudioCard(title: "More choices", symbol: "slider.horizontal.3") {
+                    DisclosureGroup("Advanced") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Picker("Format", selection: $document.exportFormat) {
+                                ForEach(ExportFormat.allCases, id: \.self) { Text($0.fileExtension.uppercased()).tag($0) }
+                            }.pickerStyle(.segmented)
+                            ExportSettings(document: document, showsSummary: false)
+                        }.padding(.top, 6)
+                    }.font(.system(size: 12))
+                    if document.canReplaceOriginal {
+                        Button { confirmReplace() } label: { Label("Replace original…", systemImage: "arrow.triangle.2.circlepath") }
+                            .help("Save the edited video over the file you opened. The old file goes to the Trash.")
+                    }
                 }
             }
-            if document.isLoaded { ExportSettings(document: document) }
-            Button { export() } label: { Text(document.isExporting ? "Exporting" : "Export").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent).tint(Color(Theme.accent)).controlSize(.large).disabled(!document.canExport)
         }
+    }
+
+    private func confirmReplace() {
+        guard let name = document.sourceURL?.lastPathComponent else { return }
+        let alert = NSAlert()
+        alert.messageText = "Replace \(name) with the edited video?"
+        alert.informativeText = "The original goes to the Trash, so you can get it back from there. The edits are then part of the video and can no longer be undone here."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Replace").hasDestructiveAction = true
+        if alert.runModal() == .alertSecondButtonReturn { document.replaceOriginal() }
     }
 }
 

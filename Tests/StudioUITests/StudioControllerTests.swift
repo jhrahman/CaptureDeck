@@ -26,3 +26,23 @@ struct StudioControllerTests {
         for name in ["a.png", "a.deck", "a.gif", "a"] { #expect(!StudioController.canOpen(URL(fileURLWithPath: "/tmp/\(name)"))) }
     }
 }
+
+@MainActor
+struct StudioMenuTests {
+    @Test func everyToolAndEditingActionIsInTheMenuBar() throws {
+        let controller = StudioWindowController(onClosed: { _ in })
+        let menu = StudioMenu.build(for: controller)
+        let titles = menu.items.flatMap { $0.submenu?.items.map(\.title) ?? [] }
+        for wanted in ["Open Video…", "Add Media…", "Export…", "Undo", "Redo", "History", "Split at Playhead  (S)", "Rotate Right", "Title", "Speed 0.5×"] {
+            #expect(titles.contains(wanted), "\(wanted)")
+        }
+        for tool in StudioInspector.Tab.allCases { #expect(titles.contains(tool.rawValue)) }
+        // No bare letter is bound, so typing in a text box stays typing.
+        for item in menu.items.flatMap({ $0.submenu?.items ?? [] }) where !item.keyEquivalent.isEmpty {
+            #expect(item.keyEquivalentModifierMask.contains(.command), "\(item.title)")
+        }
+        let speed = try #require(menu.items.flatMap { $0.submenu?.items ?? [] }.first { $0.title == "History" })
+        controller.runMenuItem(speed)
+        #expect(controller.document.panel == .history)
+    }
+}

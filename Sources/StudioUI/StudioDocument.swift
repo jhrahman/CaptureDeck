@@ -71,6 +71,8 @@ final class StudioDocument: ObservableObject {
     @Published var exportFormat = ExportFormat.mp4
     @Published var exportQuality = StudioQuality.original
     @Published var exportScale = StudioScale.original
+    /// The destination picked in the Export panel.
+    @Published var chosenPreset = "Best quality"
     /// The tool whose panel is open on the right.
     @Published var panel = StudioInspector.Tab.edit
     /// The stretch being cropped on the preview, while the crop box is up.
@@ -1286,6 +1288,49 @@ final class StudioDocument: ObservableObject {
     }
 
     func cancelExport() { exportTask?.cancel() }
+
+    // MARK: Replacing the original
+
+    /// Only for a video the user opened: not the sample, not a recording still being saved, not a picture.
+    var canReplaceOriginal: Bool {
+        guard isLoaded, !isDemo, recording == nil, !isExporting, hasEdits, let url = sourceURL else { return false }
+        return ["mp4", "mov", "m4v"].contains(url.pathExtension.lowercased()) && FileManager.default.isWritableFile(atPath: url.path)
+    }
+
+    /// Saves the edited video over the file that was opened. The new file is written completely first, then the original goes to the
+    /// Trash and the new one takes its name, so there is no moment with neither.
+    func replaceOriginal(moveAside: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) {
+        guard canReplaceOriginal, let original = sourceURL else { return }
+        let ext = original.pathExtension.lowercased()
+        exportFormat = ext == "mov" ? .mov : .mp4
+        exportScale = .original
+        exportQuality = .original
+        let temporary = original.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).\(ext)")
+        export(to: temporary)
+        let writing = exportTask
+        Task { [weak self] in
+            await writing?.value
+            guard let self, case .done = self.exportState else { try? FileManager.default.removeItem(at: temporary); return }
+            do {
+                self.player.pause()
+                self.player.replaceCurrentItem(with: nil)
+                // The edits are in the new file now; keeping them would apply them a second time.
+                self.saver.cancelPending()
+                self.editsForgotten = true
+                try moveAside(original)
+                try FileManager.default.moveItem(at: temporary, to: original)
+                self.store.forget(for: original)
+                self.load(url: original)
+                await self.loadTask?.value
+                self.say("\(original.lastPathComponent) now holds the edited video. The old one is in the Trash.", symbol: "checkmark.circle.fill")
+            } catch {
+                self.editsForgotten = false
+                try? FileManager.default.removeItem(at: temporary)
+                self.exportState = .failed("The original could not be replaced: \(error.localizedDescription)")
+                _ = await self.updatePlayer(resumePlaying: false)
+            }
+        }
+    }
     func dismissExportResult() { if !isExporting { exportState = .idle } }
 
     // MARK: A fresh recording

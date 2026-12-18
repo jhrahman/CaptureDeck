@@ -132,6 +132,7 @@ struct ExportSummary: View {
 /// Size and quality of the saved file (or the GIF's own choices), with the summary under them.
 struct ExportSettings: View {
     @ObservedObject var document: StudioDocument
+    var showsSummary = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -155,8 +156,10 @@ struct ExportSettings: View {
                 }
                 Text("GIFs are best for clips under a minute.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
             }
-            Divider()
-            ExportSummary(document: document)
+            if showsSummary {
+                Divider()
+                ExportSummary(document: document)
+            }
         }
     }
 
