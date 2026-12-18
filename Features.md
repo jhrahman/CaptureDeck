@@ -22,7 +22,7 @@
   <img alt="No analytics" src="https://img.shields.io/badge/analytics-none-informational">
 </p>
 
-> This page describes **version 0.5.2**.
+> This page describes **version 0.5.3**.
 
 <p align="center">
   <img src="docs/images/annotate.png" alt="The CaptureDeck editor: tabs for Annotate, Redact, Image and Beautify, a tool ribbon, and a dashboard with numbered steps, a highlight and a speech bubble" width="900">
@@ -299,7 +299,7 @@ Every screenshot is kept, so you can find it again, search it and keep editing i
 
 ## Cloud upload
 
-> **Google Drive is not switched on in version 0.5.2.** The code is in place and will work once the app has a Google client ID. S3-compatible storage works now.
+> **Google Drive is not switched on in version 0.5.3.** The code is in place and will work once the app has a Google client ID. S3-compatible storage works now.
 
 Send a screenshot to your own storage and get a link on the clipboard. Nothing is uploaded unless you press **Upload**, or turn on automatic upload yourself.
 
@@ -318,7 +318,7 @@ Send a screenshot to your own storage and get a link on the clipboard. Nothing i
 ## Studio: video editor
 
 <p align="center">
-  <img src="docs/images/studio.png" alt="Studio with video, sound and music lanes" width="860">
+  <img src="docs/images/studio.png" alt="Studio with its tool strip, preview, Text panel and timeline" width="860">
 </p>
 
 A video editor in its own window, for any recording or video file. Open it from the menu bar panel (**Studio**), with `⌃⇧V`, by dropping a video on it, or with Finder's **Open With**. With no video open, **Try it with a sample** loads a short clip so every control can be explored.

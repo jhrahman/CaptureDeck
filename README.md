@@ -16,18 +16,18 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.5.2" src="https://img.shields.io/badge/version-0.5.2-14213D">
+  <img alt="Version 0.5.3" src="https://img.shields.io/badge/version-0.5.3-14213D">
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-lightgrey?logo=apple">
   <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white">
   <img alt="Universal binary" src="https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-success">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-1100%2B-brightgreen">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-1300%2B-brightgreen">
   <a href="LICENSE"><img alt="License: Apache 2.0 with Commons Clause" src="https://img.shields.io/badge/license-Apache%202.0%20%2B%20Commons%20Clause-blue"></a>
 </p>
 
 <p align="center">
   <a href="Features.md"><b>Features</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="USER-GUIDE.md"><b>User Guide</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#whats-new-in-050">What's new</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#whats-new-in-053">What's new</a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#screenshots">Screenshots</a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#text-recognition-ocr">OCR</a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#screen-recording">Recording</a>&nbsp;&nbsp;·&nbsp;&nbsp;
@@ -93,9 +93,18 @@ CaptureDeck began as a way to avoid opening a second app every time a screenshot
 
 ---
 
-## What's new in 0.5.3 (beta)
+## What's new in 0.5.3
 
-Studio grows into a fuller video editor: several clips with drag and drop, crop and social media sizes, colour adjustments, transitions, styled and animated titles, `.srt` and `.vtt` captions, background removal, erasing logos and watermarks, unlimited undo with a history list, and one-click export. Everything runs on your Mac and your files are never changed. See [Studio](Features.md#studio-video-editor).
+Studio is now a much fuller video editor.
+
+- **Several clips:** drop in videos and pictures, drag to reorder, trim by their edges.
+- **Crop for anywhere:** free crop, rotate, flip, and sizes for YouTube, Instagram, TikTok and more.
+- **Look:** colour adjustments, filters, transitions, smooth slow motion.
+- **Text:** animated titles, logos on top, `.srt` and `.vtt` captions.
+- **Remove things:** video backgrounds, logos, watermarks and popups.
+- **Easier:** unlimited undo with a history list, and one-click export.
+
+Everything runs on your Mac, and your files are never changed. Settings pages are also faster and easier to read. See [Studio](Features.md#studio-video-editor).
 
 ---
 
@@ -104,7 +113,7 @@ Studio grows into a fuller video editor: several clips with drag and drop, crop 
 **Studio**, a video editor, and a new **menu bar panel**. Recordings now open in Studio, where you can trim, cut, speed up, adjust sound and add music before saving.
 
 <p align="center">
-  <a href="Features.md#studio-video-editor"><img src="docs/images/studio.png" alt="Studio: the video, edit buttons, and a timeline with video, sound and music lanes" width="860"></a>
+  <a href="Features.md#studio-video-editor"><img src="docs/images/studio.png" alt="Studio: the tool strip, the video with a title, the Text panel, and a timeline with clips, sound, music and text lanes" width="860"></a>
 </p>
 
 <table>
@@ -338,7 +347,7 @@ flowchart TD
 | `Settings`, `SettingsUI` | A single registry of settings, and the window built from it |
 | `Platform`, `DesignSystem`, `CoreModels` | System services, the brand, the editor's colors and dotted canvas, shared types |
 
-Notable engineering details include stitching scroll captures by matching overlapping rows, live blur and pixelate previews while painting, and more than 1,100 tests, many of which drive the real editor with real mouse and key events, tool by tool, to catch focus and input bugs that unit tests miss.
+Notable engineering details include stitching scroll captures by matching overlapping rows, live blur and pixelate previews while painting, and more than 1,300 tests, many of which drive the real editor with real mouse and key events, tool by tool, to catch focus and input bugs that unit tests miss.
 
 The app is also light on resources: when idle it uses no CPU and about 20 MB of memory, and the editor redraws only the part of the image that changed.
 

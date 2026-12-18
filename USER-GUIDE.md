@@ -4,7 +4,7 @@
 
 <h1 align="center">CaptureDeck User Guide</h1>
 
-<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.5.2</b>, on macOS 13 or later.<br>For a short overview, see <a href="Features.md"><b>Features</b></a>.</p>
+<p align="center">Everything you need to capture, mark up and record your screen.<br>This guide is for <b>version 0.5.3</b>, on macOS 13 or later.<br>For a short overview, see <a href="Features.md"><b>Features</b></a>.</p>
 
 ---
 
@@ -518,7 +518,7 @@ The check downloads a small file published with the latest release. Only a stand
 
 Send a picture to your own storage and copy the link. Choose where in **Settings → Cloud Upload**: **S3-compatible storage** (Amazon S3, Cloudflare R2, MinIO and others) or **Google Drive**.
 
-> **Google Drive is not switched on in version 0.5.2**, so its **Connect** button cannot be used yet. S3-compatible storage works.
+> **Google Drive is not switched on in version 0.5.3**, so its **Connect** button cannot be used yet. S3-compatible storage works.
 
 1. **S3:** enter the endpoint, bucket and (if needed) region, then save your access key and secret key. They are kept in your Keychain. Press **Test connection**, which writes and removes a tiny file, to check everything is right.
 2. **Google Drive:** press **Connect Google Drive** and sign in. CaptureDeck can only see files it creates itself, in a folder you name. **Disconnect** removes the saved sign-in from your Mac.
