@@ -70,7 +70,7 @@ public enum StudioFraming {
         layout.renderSize = size
         let mapping = mapping ?? TimelineMapping(timeline: EditTimeline(sourceDuration: duration.seconds))
         let scene = StudioFrameScene(size: size, stage: stage, natural: natural, transform: transform, shown: shown, mapping: mapping, zoom: zoom, layout: clips)
-        if !annotations.isEmpty { scene.annotations = StudioAnnotationScene(annotations, video: scene.picture.size) }
+        scene.looks.start(annotations.isEmpty ? nil : StudioAnnotationScene(annotations, video: scene.picture.size), size: scene.picture.size)
         if let pointer { scene.pointer = StudioPointerScene(setup: pointer, picture: scene.picture, canvas: size) }
         if let camera, let webcam {
             scene.webcam = StudioWebcamScene(style: webcam.style, picture: scene.picture, canvas: size, camera: try await camera.load(.naturalSize))
@@ -234,6 +234,16 @@ public final class StudioLiveLooks: @unchecked Sendable {
     private let lock = NSLock()
     private var segments: [LookSegment]
     public init(_ segments: [LookSegment]) { self.segments = segments }
+    private var labels: StudioAnnotationScene?
+    private var size = CGSize.zero
+    func start(_ scene: StudioAnnotationScene?, size: CGSize) { lock.withLock { labels = scene; self.size = size } }
+    var annotations: StudioAnnotationScene? { lock.withLock { labels } }
+    /// Swaps the labels, titles and pictures drawn over the video.
+    public func setAnnotations(_ list: [StudioAnnotation]) {
+        let (old, size) = lock.withLock { (labels, self.size) }
+        let next = StudioAnnotationScene(list, video: size, previous: old)
+        lock.withLock { labels = next }
+    }
     public func set(_ segments: [LookSegment]) { lock.withLock { self.segments = segments } }
     func look(at time: Double) -> ClipLook { lock.withLock { segments.look(at: time) } }
 }
@@ -253,7 +263,7 @@ final class StudioFrameScene: @unchecked Sendable {
     let zoom: ZoomTrack?
     var pointer: StudioPointerScene?
     var webcam: StudioWebcamScene?
-    var annotations: StudioAnnotationScene?
+    var annotations: StudioAnnotationScene? { looks.annotations }
     /// Set when the video is made of several files, or any clip is cropped, turned or put on a canvas of its own.
     private let layout: StudioLayout?
     /// What turns each clip's frames upright.

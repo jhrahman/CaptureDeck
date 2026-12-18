@@ -27,6 +27,7 @@ struct StudioEdits: Equatable, Sendable {
     var showsCaptions: Bool
     var audio: StudioAudio
     var sequence: StudioSequence
+    var captionLook: CaptionLook
 }
 
 /// One video open in a Studio window: what is loaded, the edits and their undo history, playback of the edited result, and exporting.
@@ -81,6 +82,7 @@ final class StudioDocument: ObservableObject {
     /// The join between clips picked for a transition, as the source time where the second clip begins.
     @Published var selectedJoin: Double?
     var clipSizes: [String: CGSize] = [:]
+    var stageCache: (style: BeautifyStyle, video: CGSize, size: CGSize, inside: CGRect)?
     /// Frame rate and width for a GIF. A recording starts with the values chosen in Settings.
     @Published var gifOptions = GIFOptions()
     /// The background, padding, corners, shadow and window bar around the video; nil shows the video as it is.
@@ -97,6 +99,12 @@ final class StudioDocument: ObservableObject {
     /// What is said, as lines of text. Drawn on the picture while `showsCaptions` is on; always available as an SRT file.
     @Published private(set) var captions: [Caption] = []
     @Published private(set) var showsCaptions = true
+    /// How captions are drawn.
+    @Published private(set) var captionLook = CaptionLook()
+    /// The label, title or picture picked on the preview, the timeline or the panel.
+    @Published var selectedLabel: UUID?
+    /// The one whose words are being typed on the preview.
+    @Published var editingLabel: UUID?
     @Published private(set) var captionMessage: String?
     /// Music added to the video, and how loud each sound is.
     @Published private(set) var audio = StudioAudio()
@@ -169,7 +177,7 @@ final class StudioDocument: ObservableObject {
     var isLoaded: Bool { phase == .ready }
     var hasEdits: Bool { (!sequence.isEmpty && (!isSingleSource || !sequence.hasPlainPicture)) || !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil || !zoomTrack.isEmpty || (hasWebcam && webcamStyle != WebcamStyle()) || !shownLabels.isEmpty || !audio.isDefault || (pointerTrack != nil && pointerStyle != PointerStyle()) }
     /// Everything drawn as text over the picture: the labels, and the captions when they are on.
-    var shownLabels: [StudioAnnotation] { annotations + (showsCaptions ? CaptionFiles.labels(captions) : []) }
+    var shownLabels: [StudioAnnotation] { annotations + (showsCaptions ? CaptionFiles.labels(captions, look: captionLook) : []) }
     var hasWebcam: Bool { webcamFile != nil }
     var webcamSetup: WebcamSetup? { webcamFile.map { WebcamSetup(url: $0, offset: webcamOffset, style: webcamStyle) } }
     var pointerSetup: PointerSetup? { pointerTrack.map { PointerSetup(track: $0, style: pointerStyle) } }
@@ -225,6 +233,8 @@ final class StudioDocument: ObservableObject {
             annotations = saved?.annotations ?? []
             captions = saved?.captions ?? []
             showsCaptions = saved?.showsCaptions ?? true
+            captionLook = saved?.captionLook ?? CaptionLook()
+            selectedLabel = nil; editingLabel = nil
             audio = saved?.audio ?? StudioAudio()
             sequence = StudioSequence(clips: saved?.clips ?? [SequenceClip(path: url.standardizedFileURL.path, duration: length)],
                                       canvas: saved?.canvas, looks: saved?.looks ?? [])
@@ -405,7 +415,7 @@ final class StudioDocument: ObservableObject {
 
     private var edits: StudioEdits {
         StudioEdits(timeline: timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle,
-                    annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, sequence: sequence)
+                    annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, sequence: sequence, captionLook: captionLook)
     }
 
     /// Applies one change as a single undo step. Returns false if it changed nothing.
@@ -453,6 +463,7 @@ final class StudioDocument: ObservableObject {
         if next.annotations != annotations { annotations = next.annotations }
         if next.captions != captions { captions = next.captions }
         if next.showsCaptions != showsCaptions { showsCaptions = next.showsCaptions }
+        if next.captionLook != captionLook { captionLook = next.captionLook }
         let sequenceChanged = next.sequence.clips != sequence.clips
         // A change only to how clips are placed swaps the looks in the frame drawing, with no rebuild.
         var sameLooks = before
@@ -482,7 +493,12 @@ final class StudioDocument: ObservableObject {
         var loudnessOnly = sameTiming
         loudnessOnly.audio = next.audio
         // While cropping the preview shows the whole clip, so a new crop box changes nothing in it.
-        if looksOnly, cropEditing != nil || showLooks(next.sequence.looks) {
+        // Moving or restyling text swaps what is drawn, too.
+        var sameText = before
+        (sameText.annotations, sameText.captions, sameText.showsCaptions, sameText.captionLook) = (next.annotations, next.captions, next.showsCaptions, next.captionLook)
+        let textOnly = sameText == next && before != next
+        if textOnly, cropEditing != nil || showLabels() {
+        } else if looksOnly, cropEditing != nil || showLooks(next.sequence.looks) {
         } else if !timingChanged, loudnessOnly == next, sameTiming.audio != next.audio, !placementChanged, !isUpdating, player.currentItem != nil {
             Task { await updateMix() }
         } else if timingChanged || sameTiming != next {
@@ -1190,12 +1206,12 @@ final class StudioDocument: ObservableObject {
 
     private func scheduleSave() {
         guard !isDemo, !editsForgotten, let url = sourceURL else { return }
-        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, canvas: sequence.canvas, looks: sequence.looks, fades: [sequence.fadeIn, sequence.fadeOut], for: url, store: store, after: 0.8)
+        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, canvas: sequence.canvas, looks: sequence.looks, fades: [sequence.fadeIn, sequence.fadeOut], captionLook: captionLook, for: url, store: store, after: 0.8)
     }
 
     private func persistNow() {
         guard !isDemo, !editsForgotten, let url = sourceURL, isLoaded else { return }
-        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, canvas: sequence.canvas, looks: sequence.looks, fades: [sequence.fadeIn, sequence.fadeOut], for: url, store: store)
+        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, canvas: sequence.canvas, looks: sequence.looks, fades: [sequence.fadeIn, sequence.fadeOut], captionLook: captionLook, for: url, store: store)
     }
 
     // MARK: Export
@@ -1350,11 +1366,11 @@ final class SaveGate: @unchecked Sendable {
     private let lock = NSLock()
     private var generation = 0
 
-    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], fades: [Double] = [0, 0], for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
+    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], fades: [Double] = [0, 0], captionLook: CaptionLook? = nil, for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
         let mine = lock.withLock { generation += 1; return generation }
         queue.asyncAfter(deadline: .now() + delay) { [self] in
             guard lock.withLock({ generation }) == mine else { return }
-            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, canvas: canvas, looks: looks, fades: fades, for: url)
+            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, canvas: canvas, looks: looks, fades: fades, captionLook: captionLook, for: url)
         }
     }
 
@@ -1362,8 +1378,8 @@ final class SaveGate: @unchecked Sendable {
     func cancelPending() { lock.withLock { generation += 1 } }
 
     /// Saves now, and cancels anything still waiting.
-    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], fades: [Double] = [0, 0], for url: URL, store: StudioProjectStore) {
+    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], fades: [Double] = [0, 0], captionLook: CaptionLook? = nil, for url: URL, store: StudioProjectStore) {
         lock.withLock { generation += 1 }
-        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, canvas: canvas, looks: looks, fades: fades, for: url) }
+        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, canvas: canvas, looks: looks, fades: fades, captionLook: captionLook, for: url) }
     }
 }

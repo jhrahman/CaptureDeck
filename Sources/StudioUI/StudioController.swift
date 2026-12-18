@@ -176,11 +176,13 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
         case 124: flags == .shift ? document.step(seconds: 1) : document.step(frames: 1)           // right
         case 115: document.seek(toSource: 0)                                                        // home
         case 119: document.seek(toSource: document.timeline.sourceDuration)                         // end
-        case 51, 117: document.deleteSelection()                                                    // delete, forward delete
+        case 51, 117:
+            if document.panel == .text, let picked = document.selectedLabel { document.removeAnnotation(picked) } else { document.deleteSelection() }                                                    // delete, forward delete
         default:
             guard flags.isEmpty else { return false }
             switch key {
             case "s": document.split()
+            case "t": document.addText(.title)
             case "c": if document.cropEditing != nil { document.endCrop() } else { document.panel = .picture; document.beginCrop() }
             case "m": document.toggleClipMute()
             case "f": if let held = document.freezeAtPlayhead { document.removeFreeze(held.id) } else { document.addFreeze() }

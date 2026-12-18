@@ -120,6 +120,14 @@ struct StudioView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); document.togglePlay() }
                         .overlay { if document.cropEditing != nil { StudioCropOverlay(document: document) } }
+                        .overlay { if document.cropEditing == nil, document.panel == .text, !document.isPlaying { StudioTextOverlay(document: document) } }
+                        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+                            // Pictures dropped on the video itself lie on top of it; anything else is added as usual.
+                            StudioMedia.load(providers) { urls in
+                                if urls.allSatisfy({ StudioFileKind($0) == .picture }) { urls.forEach { document.addPictureOverlay($0) } } else { document.add(urls) }
+                            }
+                            return !providers.isEmpty
+                        }
                         .padding(document.cropEditing != nil ? 18 : 0)          // room for the handles at the edges
                         .overlay(alignment: .topTrailing) { if document.isUpdating { ProgressView().controlSize(.small).padding(10) } }
                 }
@@ -264,16 +272,17 @@ struct StudioInspector: View {
                         StudioAdjustPanel(document: document)
                     case .transitions:
                         StudioTransitionsPanel(document: document)
+                    case .text:
+                        StudioTextPanel(document: document)
+                        captionsSection
                     case .look:
                         backgroundSection
                         if document.pointerTrack != nil { pointerSection }
                         if document.hasWebcam { webcamSection }
                     case .effects:
                         zoomSection
-                        labelsSection
                     case .audio:
                         audioSection.disabled(!document.isLoaded)
-                        captionsSection
                     case .export:
                         exportSection
                     case .history:
@@ -537,7 +546,7 @@ struct StudioInspector: View {
             HStack {
                 Button { document.generateCaptions() } label: { Label(document.isTranscribing ? "Listening" : "Make captions", systemImage: "waveform") }
                     .disabled(document.isTranscribing).help("Writes down what is said, on this Mac")
-                Button("Open .srt") { openSRT() }
+                Button("Import") { openSRT() }.help("Open an .srt or .vtt file")
             }
             if document.isTranscribing { ProgressView().controlSize(.small) }
             if let message = document.captionMessage { Text(message).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
@@ -552,8 +561,19 @@ struct StudioInspector: View {
                     }
                 }
                 HStack {
-                    Button("Save .srt") { saveSRT() }
+                    Menu("Export") {
+                        Button("SubRip (.srt)") { saveSRT() }
+                        Button("WebVTT (.vtt)") { saveVTT() }
+                    }.fixedSize()
                     Button("Remove all") { document.clearCaptions() }
+                }
+                HStack {
+                    Button("Split at playhead") { document.splitCaption() }.help("Divide the caption under the playhead in two")
+                    Button("Join with next") { document.joinCaption() }.help("Join the caption under the playhead with the one after it")
+                }.controlSize(.small)
+                CaptionLookControls(document: document)
+                HStack {
+                    EmptyView()
                 }
             }
             Text(document.captions.isEmpty ? "Captions are made on this Mac. The first time, macOS asks to allow speech recognition." : "The .srt file matches the edited video: cut parts are left out.")
@@ -571,23 +591,15 @@ struct StudioInspector: View {
 
     private func openSRT() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "srt") ?? .plainText]
+        panel.allowedContentTypes = ["srt", "vtt"].compactMap { UTType(filenameExtension: $0) }
         if panel.runModal() == .OK, let url = panel.url { document.importSRT(from: url) }
     }
 
-    // Labels
-
-    private var labelsSection: some View {
-        card("Labels and boxes", symbol: "text.bubble") {
-            HStack {
-                Button { document.addAnnotation(.text) } label: { Label("Add text", systemImage: "textformat") }
-                Button { document.addAnnotation(.box) } label: { Label("Add box", systemImage: "rectangle.dashed") }
-            }.help("Shows for three seconds from the playhead")
-            ForEach(document.annotations) { item in AnnotationRow(document: document, item: item) }
-            Text(document.annotations.isEmpty ? "Point out what matters: a label or a box that shows for a while." : "They zoom with the picture and follow your cuts.")
-                .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
-        }
-        .disabled(!document.isLoaded)
+    private func saveVTT() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "vtt") ?? .plainText]
+        panel.nameFieldStringValue = document.suggestedFileName + ".vtt"
+        if panel.runModal() == .OK, let url = panel.url { document.exportVTT(to: url) }
     }
 
     // Zoom
@@ -714,62 +726,6 @@ private struct FramingControls: View {
         }
         .frame(height: 30)
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Color(Theme.accent) : Color.primary.opacity(0.15), lineWidth: on ? 2 : 1))
-    }
-}
-
-
-private struct AnnotationRow: View {
-    @ObservedObject var document: StudioDocument
-    let item: StudioAnnotation
-    @State private var x = 0.0
-    @State private var y = 0.0
-    @State private var size = 0.0
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Image(systemName: item.kind == .text ? "textformat" : (item.kind == .box ? "rectangle.dashed" : "scribble.variable")).frame(width: 16)
-                if item.kind == .text {
-                    CommitField(title: "Text", text: item.text) { value in save { $0.text = value } }
-                } else {
-                    Text(item.kind.title).font(.system(size: 12, weight: .medium))
-                }
-                Spacer()
-                Button { document.removeAnnotation(item.id) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
-                    .foregroundStyle(Color(Theme.textSecondary)).help("Remove")
-            }
-            HStack(spacing: 6) {
-                Button(Timecode.precise(item.span.start)) { document.seek(toSource: item.span.start) }.buttonStyle(.link).help("Go to where it appears")
-                Text("to").foregroundStyle(Color(Theme.textSecondary))
-                Button(Timecode.precise(item.span.end)) { document.seek(toSource: item.span.end) }.buttonStyle(.link).help("Go to where it goes away")
-            }.font(.system(size: 11, design: .monospaced))
-            HStack(spacing: 6) {
-                Button { save { $0.span = TimeSpan(min(document.playhead, $0.span.end - 0.5), $0.span.end) } } label: { Text("Start here").frame(maxWidth: .infinity) }.help("Appear at the playhead")
-                Button { save { $0.span = TimeSpan($0.span.start, max(document.playhead, $0.span.start + 0.5)) } } label: { Text("End here").frame(maxWidth: .infinity) }.help("Go away at the playhead")
-            }.controlSize(.small)
-            if item.kind != .stroke {                                             // a drawing keeps the place it was drawn
-                slider("Across", $x, 0...1) { $0.x = x }
-                slider("Down", $y, 0...1) { $0.y = y }
-            }
-            slider(item.kind == .stroke ? "Pen" : "Size", $size, item.kind == .text ? 0.02...0.15 : (item.kind == .stroke ? 0.002...0.02 : 0.05...0.8)) { $0.size = size }
-        }
-        .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
-        .onAppear { (x, y, size) = (item.x, item.y, item.size) }
-        .onChange(of: item) { new in (x, y, size) = (new.x, new.y, new.size) }
-    }
-
-    private func save(_ edit: (inout StudioAnnotation) -> Void) {
-        var next = item
-        edit(&next)
-        next.x = min(max(next.x, 0), 1); next.y = min(max(next.y, 0), 1)
-        document.updateAnnotation(next)
-    }
-
-    private func slider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, commit: @escaping (inout StudioAnnotation) -> Void) -> some View {
-        HStack {
-            Text(title).font(.system(size: 11)).frame(width: 46, alignment: .leading)
-            Slider(value: value, in: range) { editing in if !editing { save(commit) } }
-        }
     }
 }
 

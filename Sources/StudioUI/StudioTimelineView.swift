@@ -26,7 +26,12 @@ struct StudioTimelineView: View {
         case volume(track: Int, clip: TimeSpan), fadeIn, fadeOut
         case musicMove(TimeSpan), musicStart(TimeSpan), musicEnd(TimeSpan)
         case clip(TimeSpan), edge(TimeSpan, start: Bool)
+        /// A label or caption in the text lane: moved, or one end of it pulled.
+        case text(UUID, TimeSpan, TextGrab)
     }
+    private enum TextGrab { case move, start, end }
+    /// Where the text being dragged would now be.
+    @State private var textPreview: (id: UUID, span: TimeSpan)?
     /// Where the pointer is hovering, in seconds, for the time shown above it.
     @State private var hover: Double?
     @State private var drag = Drag.none
@@ -579,12 +584,19 @@ struct StudioTimelineView: View {
             }
             if hasLabels {
                 chips(width, tint: Color(red: 0.85, green: 0.65, blue: 0.1), symbol: "text.bubble",
-                      spans: document.annotations.map { ($0.span, $0.kind == .text ? $0.text : "Box") } +
-                             (document.showsCaptions ? document.captions.map { ($0.span, $0.text) } : []))
+                      spans: textItems.map { item in (textPreview?.id == item.id ? textPreview!.span : item.span, item.title) })
             }
         }
         .frame(width: width, alignment: .topLeading)
     }
+
+    /// Everything in the text lane.
+    private var textItems: [(id: UUID, span: TimeSpan, title: String)] {
+        document.annotations.map { ($0.id, $0.span, $0.kind == .text || $0.kind == .image ? $0.text : $0.kind.title) } +
+            (document.showsCaptions ? document.captions.map { ($0.id, $0.span, $0.text) } : [])
+    }
+
+    private var textTop: CGFloat { extrasTop + (hasZooms ? rowHeight + 2 : 0) }
 
     private func chips(_ width: CGFloat, tint: Color, symbol: String, spans: [(TimeSpan, String)]) -> some View {
         ZStack(alignment: .topLeading) {
@@ -677,6 +689,15 @@ struct StudioTimelineView: View {
             if abs(point.x - right + 3) < 8 { return .musicEnd(span) }
             if point.x > left, point.x < right { return .musicMove(span) }
         }
+        if hasLabels, point.y >= textTop, point.y < textTop + rowHeight + 2 {
+            // Topmost first, as drawn.
+            for item in textItems.reversed() {
+                let left = x(item.span.start, width), right = x(item.span.end, width)
+                guard point.x >= left - 3, point.x <= right + 3 else { continue }
+                let grab: TextGrab = point.x - left < 7 ? .start : (right - point.x < 7 ? .end : .move)
+                return .text(item.id, item.span, grab)
+            }
+        }
         if inLane(point.y) || soundTrack(at: point.y) != nil, let cut = document.timeline.cuts.first(where: { $0.contains(moment) }) {
             return .restore((cut.start + cut.end) / 2)
         }
@@ -693,6 +714,7 @@ struct StudioTimelineView: View {
             case .trimStart, .trimEnd, .fadeIn, .fadeOut, .musicStart, .musicEnd, .edge: NSCursor.resizeLeftRight.set()
             case .volume: NSCursor.resizeUpDown.set()
             case .musicMove: NSCursor.openHand.set()
+            case .text(_, _, let grab): if grab == .move { NSCursor.openHand.set() } else { NSCursor.resizeLeftRight.set() }
             case .restore: NSCursor.pointingHand.set()
             default: NSCursor.arrow.set()
             }
@@ -808,6 +830,19 @@ struct StudioTimelineView: View {
             document.selectedClip = piece
         }
         switch drag {
+        case .text(let id, let span, let grab):
+            if moved {
+                let shift = time(point.x, width) - time(value.startLocation.x, width)
+                var next = span
+                switch grab {
+                case .move:
+                    let start = min(max(0, span.start + shift), duration - span.duration)
+                    next = TimeSpan(start, start + span.duration)
+                case .start: next = TimeSpan(min(max(0, span.start + shift), span.end - 0.2), span.end)
+                case .end: next = TimeSpan(span.start, max(min(duration, span.end + shift), span.start + 0.2))
+                }
+                textPreview = (id, next)
+            }
         case .edge(let piece, let isStart):
             let near = snapped(time(point.x, width), width, excluding: isStart ? piece.start : piece.end)
             if moved {
@@ -863,9 +898,16 @@ struct StudioTimelineView: View {
     }
 
     private func handleEnd(_ value: DragGesture.Value, _ width: CGFloat) {
-        defer { drag = .none; trimPreview = nil; volumePreview = nil; fadePreview = nil; musicPreview = nil; guide = nil; insertion = nil; edgePreview = nil }
+        defer { drag = .none; trimPreview = nil; volumePreview = nil; fadePreview = nil; musicPreview = nil; guide = nil; insertion = nil; edgePreview = nil; textPreview = nil }
         let still = hypot(value.translation.width, value.translation.height) < 4
         switch drag {
+        case .text(let id, let span, _):
+            if let textPreview { document.setSpan(textPreview.span, ofText: id) }
+            else {
+                if document.annotations.contains(where: { $0.id == id }) { document.selectedLabel = id }
+                document.panel = .text
+                document.seek(toSource: min(span.start + 0.5, (span.start + span.end) / 2))
+            }
         case .edge(let piece, let isStart):
             if let edgePreview { document.setEdge(of: piece, start: isStart, to: edgePreview) }
             else { document.selectedClip = piece; document.seek(toSource: time(value.startLocation.x, width)) }

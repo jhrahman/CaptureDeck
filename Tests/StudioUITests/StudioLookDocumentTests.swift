@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import StudioEngine
@@ -126,5 +127,73 @@ struct StudioEffectDocumentTests {
         #expect(again.timeline.transitions.map(\.kind) == [.dissolve])
         #expect(again.sequence.fadeIn == 1 && again.sequence.fadeOut == 0.5)
         again.close()
+    }
+}
+
+@MainActor
+struct StudioTextDocumentTests {
+    @Test func titlesAreAddedStyledDraggedWithoutRebuildingAndSaved() async throws {
+        let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studio-text-\(UUID().uuidString)"))
+        let document = try await openDocument(store: store)
+        document.panel = .text
+        document.addText(.title)
+        let id = try #require(document.selectedLabel)
+        #expect(await waitUntil { !document.isUpdating && document.liveLooks != nil })
+        let item = document.player.currentItem
+        document.beginGesture()
+        for step in 1...20 { document.changeLabel(id, "Move") { $0.x = 0.2 + Double(step) * 0.01 } }
+        document.endGesture()
+        document.changeStyle(id) { $0.color = .yellow }
+        #expect(document.player.currentItem === item, "rebuilt while dragging text")
+        #expect(document.historyNames == ["Add title", "Move", "Text style"])
+        document.close()
+        let again = try await openDocument(store: store)
+        #expect(again.annotations.first?.style?.color == .yellow && abs((again.annotations.first?.x ?? 0) - 0.4) < 0.001)
+        again.close()
+    }
+
+    @Test func captionsCanBeDividedJoinedRetimedAndStyled() async throws {
+        let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studio-cap-\(UUID().uuidString)"))
+        let document = try await openDocument(store: store)
+        let file = store.directory.appendingPathComponent("in.vtt")
+        try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+        try "WEBVTT\n\n00:01.000 --> 00:05.000\none two three four\n".write(to: file, atomically: true, encoding: .utf8)
+        document.importSRT(from: file)
+        #expect(document.captions.count == 1)
+        document.seek(toSource: 3)
+        document.splitCaption()
+        #expect(document.captions.map(\.text) == ["one two", "three four"])
+        document.seek(toSource: 2)
+        document.joinCaption()
+        #expect(document.captions.map(\.text) == ["one two three four"])
+        document.setSpan(TimeSpan(2, 4), ofText: document.captions[0].id)
+        document.setCaptionLook { $0.place = .top }
+        #expect(document.captions[0].span == TimeSpan(2, 4))
+        #expect(document.shownLabels.first?.y == 0.1)
+        document.undo()
+        #expect(document.captionLook.place == .bottom)
+        document.close()
+    }
+
+    @Test func aPictureOnTopStaysForTheWholeVideoAndTextFollowsItsClip() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("studio-logo-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let logo = folder.appendingPathComponent("logo.png")
+        let c = CGContext(data: nil, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        try NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!.write(to: logo)
+        let document = try await openDocument()
+        document.addPictureOverlay(logo)
+        #expect(document.annotations.first?.span == TimeSpan(0, document.timeline.sourceDuration))
+        #expect(!document.isCopied)
+        document.addPictureOverlay(folder.appendingPathComponent("nothing.png"))
+        #expect(document.annotations.count == 1)
+        document.seek(toSource: 1); document.addText(.label)
+        document.seek(toSource: 3); document.split()
+        document.movePiece(document.timeline.clips[1], to: 0)
+        // The label ran across the split, so it is now in two parts, each with its own footage.
+        let parts = document.annotations.filter { $0.kind == .text }.map(\.span).sorted { $0.start < $1.start }
+        #expect(parts.count == 2 && parts.last!.start >= 3.9)
+        document.close()
     }
 }

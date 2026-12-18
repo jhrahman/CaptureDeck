@@ -58,18 +58,46 @@ public enum CaptionFiles {
     }
 
     private static func seconds(_ stamp: String) -> Double? {
-        let parts = stamp.replacingOccurrences(of: ",", with: ".").split(separator: ":")
+        // WebVTT may leave the hours out, and may put position settings after a time.
+        var parts = stamp.replacingOccurrences(of: ",", with: ".").split(separator: " ").first?.split(separator: ":") ?? []
+        if parts.count == 2 { parts.insert("0", at: 0) }
         guard parts.count == 3, let h = Double(parts[0]), let m = Double(parts[1]), let s = Double(parts[2]) else { return nil }
         return h * 3600 + m * 60 + s
     }
 
     /// Captions as labels to draw on the picture, along the bottom.
-    public static func labels(_ captions: [Caption]) -> [StudioAnnotation] {
+    public static func labels(_ captions: [Caption], look: CaptionLook = CaptionLook()) -> [StudioAnnotation] {
         captions.compactMap { caption in
-            caption.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil
-                : StudioAnnotation(kind: .text, span: caption.span, x: 0.5, y: 0.9, text: caption.text, size: 0.045)
+            guard !caption.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            var label = StudioAnnotation(kind: .text, span: caption.span, x: 0.5, y: look.place.y, text: caption.text, size: look.size)
+            label.style = look.style
+            return label
         }
     }
+
+    /// A WebVTT file for the edited video.
+    public static func vtt(_ captions: [Caption], mapping: TimelineMapping) -> String {
+        // The same lines and times as SRT; the stamps use a point, and lines need no numbers.
+        let body = srt(captions, mapping: mapping).components(separatedBy: "\n\n").filter { !$0.isEmpty }.map { block in
+            var lines = block.components(separatedBy: "\n")
+            lines.removeFirst()
+            if !lines.isEmpty { lines[0] = lines[0].replacingOccurrences(of: ",", with: ".") }
+            return lines.joined(separator: "\n")
+        }
+        return "WEBVTT\n\n" + body.map { $0 + "\n\n" }.joined()
+    }
+}
+
+/// How captions are drawn on the picture.
+public struct CaptionLook: Codable, Equatable, Sendable {
+    public enum Place: String, Codable, CaseIterable, Sendable {
+        case top, middle, bottom
+        var y: Double { self == .top ? 0.1 : (self == .middle ? 0.5 : 0.9) }
+    }
+    public var style = TextStyle()
+    public var size = 0.045
+    public var place = Place.bottom
+    public init() {}
 }
 
 /// Turns speech into captions, on this Mac. Needs the user's permission for speech recognition.

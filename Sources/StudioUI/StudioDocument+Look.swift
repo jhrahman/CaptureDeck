@@ -1,4 +1,5 @@
 import AVFoundation
+import EditorEngine
 import Foundation
 import StudioEngine
 
@@ -167,18 +168,37 @@ extension StudioDocument {
         return size
     }
 
-    var wantsLiveLooks: Bool { panel == .picture || panel == .adjust }
+    var wantsLiveLooks: Bool { panel == .picture || panel == .adjust || panel == .text }
 
     /// Called when a tool is opened: gets the preview ready for live controls.
     func prepareTool() {
         if panel != .picture { endCrop() }
+        if panel != .text { editingLabel = nil }
         if wantsLiveLooks, liveLooks == nil, isLoaded { Task { await updatePlayer(resumePlaying: isPlaying) } }
+    }
+
+    /// The size of the finished picture with a background around it, and where the video sits in it. Worked out once for each look.
+    func stageLayout(_ style: BeautifyStyle) -> (CGSize, CGRect) {
+        if let cached = stageCache, cached.style == style, cached.video == videoSize { return (cached.size, cached.inside) }
+        guard let stage = BeautifyRenderer.stage(forVideo: videoSize, style: style) else { return (videoSize, CGRect(origin: .zero, size: videoSize)) }
+        stageCache = (style, videoSize, stage.size, stage.video)
+        return (stage.size, stage.video)
     }
 
     /// The size of the picture the crop box is drawn on.
     var videoCanvasWhileCropping: CGSize {
         guard let span = cropEditing else { return videoSize }
         return LookGeometry.turned(clipSize(in: span), activeLook)
+    }
+
+    /// Swaps the text and pictures drawn over the preview and redraws the frame. False when it has to be rebuilt first.
+    func showLabels() -> Bool {
+        guard let liveLooks, !isUpdating, let item = player.currentItem, let composition = item.videoComposition else { return false }
+        // With nothing left to draw and no tool open, rebuild, so frames are no longer redrawn for nothing.
+        guard !shownLabels.isEmpty || wantsLiveLooks else { return false }
+        liveLooks.setAnnotations(shownLabels)
+        if !isPlaying { item.videoComposition = (composition.mutableCopy() as! AVVideoComposition) }
+        return true
     }
 
     /// Swaps the looks the preview draws with and redraws the frame. False when the preview has to be rebuilt first.
