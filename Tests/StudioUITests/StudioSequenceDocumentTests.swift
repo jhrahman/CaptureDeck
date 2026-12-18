@@ -55,10 +55,14 @@ struct StudioSequenceDocumentTests {
         document.add([png], at: 0.2)
         #expect(await waitUntil { document.sequence.clips.count == 2 })
         #expect(document.sequence.clips[0].kind == .image)
+        #expect(document.videoSize == DemoClip.size)                // the shape stays the opened video's
         #expect(abs(document.annotations[0].span.start - labelled.start - 5) < 0.001)
         // Move the video back in front of the picture: the label goes with it.
         document.movePiece(document.timeline.clips[1], to: 0)
         #expect(document.sequence.clips[0].kind == .video)
+        #expect(document.selectedClip == document.timeline.clips[0])
+        #expect(document.playhead == 0)
+        #expect(document.videoSize == DemoClip.size)
         #expect(abs(document.annotations[0].span.start - labelled.start) < 0.001)
         document.close()
     }
@@ -196,4 +200,29 @@ struct StudioHistoryTests {
 
 private extension StudioDocument {
     func setZoomScaleForTest(_ index: Int) { addAnnotation(.box) }
+}
+
+@MainActor
+struct StudioHistoryMemoryTests {
+    private func footprint() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+        return Double(info.phys_footprint) / 1_048_576
+    }
+
+    @Test func twoThousandStepsOfUndoStayCheap() async throws {
+        let document = try await openDocument()
+        for _ in 0..<20 { document.addAnnotation(.box) }
+        let before = footprint()
+        for index in 0..<1000 {
+            document.setShowsCaptions(index % 2 == 1)
+            document.setOriginalVolume(index % 2 == 0 ? 0.5 : 0.8)
+        }
+        let grown = footprint() - before
+        print("history: \(document.historyPosition) steps, +\(String(format: "%.1f", grown)) MB")
+        #expect(document.historyPosition > 2000)
+        #expect(grown < 60)
+        document.close()
+    }
 }

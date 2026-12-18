@@ -180,7 +180,8 @@ public enum StudioComposition {
         if !single {
             var items: [StudioLayout.Item] = []
             for media in list { items.append(StudioLayout.Item(span: media.span, natural: media.natural, transform: media.transform, recordingStart: media.isRecording ? media.fileStart : nil)) }
-            let canvas = items[0].display
+            // The finished picture keeps the shape of the video that was opened, wherever its clips are moved.
+            let canvas = (list.firstIndex { $0.isRecording }.map { items[$0] } ?? items[0]).display
             composition.naturalSize = canvas
             layout = StudioLayout(canvas: CGSize(width: max(2, Int(canvas.width) & ~1), height: max(2, Int(canvas.height) & ~1)), items: items)
         }

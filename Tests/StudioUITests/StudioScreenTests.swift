@@ -9,7 +9,8 @@ import Testing
 @MainActor
 struct StudioScreenTests {
     private func render(_ document: StudioDocument, name: String, dark: Bool = true, tab: StudioInspector.Tab = .edit) throws -> NSBitmapImageRep {
-        let view = StudioView(document: document, openFile: {}, export: {}, reveal: { _ in }, initialTab: tab)
+        document.panel = tab
+        let view = StudioView(document: document, openFile: {}, export: {}, reveal: { _ in })
         let host = NSHostingView(rootView: view)
         host.frame = NSRect(x: 0, y: 0, width: 1240, height: 780)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

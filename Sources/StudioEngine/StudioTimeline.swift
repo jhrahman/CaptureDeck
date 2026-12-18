@@ -181,6 +181,33 @@ public struct EditTimeline: Codable, Equatable, Sendable {
         if let index = freezes.firstIndex(where: { $0.id == id }) { freezes[index].duration = min(max(duration, Freeze.shortest), Freeze.longest) }
     }
 
+    /// Puts back whatever was cut out within `span`.
+    public mutating func uncut(_ span: TimeSpan) {
+        cuts = cuts.flatMap { cut -> [TimeSpan] in
+            guard cut.overlap(span) != nil else { return [cut] }
+            var left: [TimeSpan] = []
+            if span.start - cut.start > 0.0005 { left.append(TimeSpan(cut.start, span.start)) }
+            if cut.end - span.end > 0.0005 { left.append(TimeSpan(span.end, cut.end)) }
+            return left
+        }
+    }
+
+    /// Drags one end of a piece to `time`: inwards cuts footage off, outwards brings back what was cut there. The piece never goes
+    /// below the shortest length, and never past its own clip's file.
+    public mutating func setEdge(of piece: TimeSpan, start: Bool, to time: Double) {
+        let lower = ([0] + boundaries).last { $0 <= piece.start + 0.0005 } ?? 0
+        let upper = boundaries.first { $0 >= piece.end - 0.0005 } ?? sourceDuration
+        if start {
+            let target = min(max(time, lower), piece.end - Self.minimumPiece)
+            if target > piece.start + 0.0005 { cut(TimeSpan(piece.start, target)) }
+            else if target < piece.start - 0.0005, cuts.contains(where: { abs($0.end - piece.start) < 0.001 }) { uncut(TimeSpan(target, piece.start)) }
+        } else {
+            let target = max(min(time, upper), piece.start + Self.minimumPiece)
+            if target < piece.end - 0.0005 { cut(TimeSpan(target, piece.end)) }
+            else if target > piece.end + 0.0005, cuts.contains(where: { abs($0.start - piece.end) < 0.001 }) { uncut(TimeSpan(piece.end, target)) }
+        }
+    }
+
     /// Puts a cut-out stretch back. `time` can be anywhere inside it.
     public mutating func restore(at time: Double) {
         cuts.removeAll { $0.contains(time) }

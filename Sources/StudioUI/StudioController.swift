@@ -151,12 +151,15 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
             case "z": document.undo()
             case "e": export()
             case "o": openFile()
+            case "i": if document.isLoaded { StudioMedia.choose(for: document) }
+            case "y": document.panel = document.panel == .history ? .edit : .history
             case "v": return StudioController.shared.showFromPasteboard()          // a video copied in Finder
             default: return false
             }
             return true
         }
         if flags == [.command, .shift], key == "z" { document.redo(); return true }
+        if flags == .option, event.keyCode == 123 || event.keyCode == 124 { document.moveActivePiece(by: event.keyCode == 123 ? -1 : 1); return true }
         guard flags.isEmpty || flags == .shift else { return false }
         switch event.keyCode {
         case 49: document.togglePlay()                                                              // space

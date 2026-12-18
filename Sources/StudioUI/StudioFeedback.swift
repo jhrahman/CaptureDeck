@@ -53,6 +53,9 @@ struct StudioExportBanner: View {
                     Text(uploadStatus ?? url.lastPathComponent).font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary))
                         .lineLimit(1).truncationMode(.middle).frame(maxWidth: 220, alignment: .leading)
                 }
+                .contentShape(Rectangle())
+                .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
+                .help("Drag this to Finder, a chat or an email")
                 Button("Show in Finder") { reveal(url) }
                 Button("Copy") {
                     NSPasteboard.general.clearContents()

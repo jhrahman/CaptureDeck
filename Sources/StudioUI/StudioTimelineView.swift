@@ -25,6 +25,7 @@ struct StudioTimelineView: View {
         case none, ignored, scrub, trimStart, trimEnd, restore(Double), pan(Double)
         case volume(track: Int, clip: TimeSpan), fadeIn, fadeOut
         case musicMove(TimeSpan), musicStart(TimeSpan), musicEnd(TimeSpan)
+        case clip(TimeSpan), edge(TimeSpan, start: Bool)
     }
     /// Where the pointer is hovering, in seconds, for the time shown above it.
     @State private var hover: Double?
@@ -34,6 +35,10 @@ struct StudioTimelineView: View {
     @State private var fadePreview: Double?
     @State private var musicPreview: TimeSpan?
     @State private var guide: Double?
+    /// Where a clip being dragged, or files held over the timeline, would land (seconds of the source).
+    @State private var insertion: Double?
+    /// Where the edge of a piece being dragged is now.
+    @State private var edgePreview: Double?
     @State private var magnifyBase: Double?
 
     private var duration: Double { max(0.001, document.timeline.sourceDuration) }
@@ -84,6 +89,8 @@ struct StudioTimelineView: View {
                     if let hover, case .none = drag { hoverMark(hover, width) }
                     zoomControls(width)
                     playhead(width)
+                    if let insertion { insertionMark(insertion, width) }
+                    if let edgePreview { insertionMark(edgePreview, width) }
                     dragBubble(width)
                 } else {
                     RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(Theme.raisedPanel).opacity(0.45))
@@ -102,6 +109,7 @@ struct StudioTimelineView: View {
                 document.zoomTimeline(by: base * Double(value) / document.timelineZoom, around: document.playhead)
             }.onEnded { _ in magnifyBase = nil })
             .onContinuousHover { phase in hovering(phase, width) }
+            .onDrop(of: [.fileURL], delegate: TimelineDrop(document: document, insertion: $insertion, time: { time($0, width) }))
             .opacity(document.isLoaded ? 1 : 0.45)
             .allowsHitTesting(document.isLoaded)
         }
@@ -259,12 +267,39 @@ struct StudioTimelineView: View {
                         .offset(x: x(clip.start, width))
                 }
 
+                if !document.isSingleSource { clipNames(width) }
                 cutCovers(width, height: laneHeight, symbol: true)
                 trimCovers(width, height: laneHeight)
                 trimHandle.offset(x: x(trim.start, width) - 4)
                 trimHandle.offset(x: x(trim.end, width) - 4)
             }
         }
+    }
+
+    /// Which file each stretch comes from.
+    private func clipNames(_ width: CGFloat) -> some View {
+        ForEach(Array(zip(document.sequence.clips, document.sequence.offsets)), id: \.0.id) { clip, offset in
+            let w = max(0, x(offset + clip.duration, width) - x(offset, width))
+            if w > 56 {
+                Text(clip.isMissing ? "Missing: \(clip.name)" : clip.name).font(.system(size: 9, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(.white).padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(Capsule().fill(clip.isMissing ? Color.orange : Color.black.opacity(0.65)))
+                    .frame(maxWidth: w - 8, alignment: .leading)
+                    .offset(x: x(offset, width) + 4, y: laneHeight - 19)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func insertionMark(_ moment: Double, _ width: CGFloat) -> some View {
+        Capsule().fill(Color(Theme.accent)).frame(width: 4, height: laneHeight + 8).offset(x: x(moment, width) - 2, y: rulerHeight - 4)
+            .shadow(color: .black.opacity(0.5), radius: 2).allowsHitTesting(false)
+    }
+
+    /// The edge of a piece nearest to `moment`: where something dropped there would go.
+    private func nearestEdge(_ moment: Double) -> Double {
+        let edges = document.timeline.clips.flatMap { [$0.start, $0.end] }
+        return edges.min { abs($0 - moment) < abs($1 - moment) } ?? moment
     }
 
     /// Pictures from the video, each at its own shape, showing the nearest one taken to that moment.
@@ -596,6 +631,15 @@ struct StudioTimelineView: View {
             let trim = document.timeline.trim
             let toStart = abs(point.x - x(trim.start, width)), toEnd = abs(point.x - x(trim.end, width))
             if min(toStart, toEnd) < handleReach { return toStart <= toEnd ? .trimStart : .trimEnd }
+            // The ends of the pieces inside the video: just left of a line is the end of one, just right the start of the next.
+            if document.timeline.clips.count > 1 {
+                for piece in document.timeline.clips {
+                    let left = x(piece.start, width), right = x(piece.end, width)
+                    guard right - left > 18 else { continue }
+                    if point.x >= left, point.x - left < 6, piece.start > trim.start + 0.001 { return .edge(piece, start: true) }
+                    if point.x <= right, right - point.x < 6, piece.end < trim.end - 0.001 { return .edge(piece, start: false) }
+                }
+            }
         }
         if let track = soundTrack(at: point.y), !document.audio.mix(ofTrack: track).muted {
             let y = point.y - soundTop(track)
@@ -622,7 +666,7 @@ struct StudioTimelineView: View {
             guard document.isLoaded, case .none = drag else { return }
             let found = target(point, width)
             switch found {
-            case .trimStart, .trimEnd, .fadeIn, .fadeOut, .musicStart, .musicEnd: NSCursor.resizeLeftRight.set()
+            case .trimStart, .trimEnd, .fadeIn, .fadeOut, .musicStart, .musicEnd, .edge: NSCursor.resizeLeftRight.set()
             case .volume: NSCursor.resizeUpDown.set()
             case .musicMove: NSCursor.openHand.set()
             case .restore: NSCursor.pointingHand.set()
@@ -732,7 +776,25 @@ struct StudioTimelineView: View {
         let moved = abs(value.translation.width) + abs(value.translation.height) > 2
         // How far along the edited video the pointer has travelled since the press.
         var travelled: Double { document.mapping.editedTime(forSource: time(point.x, width)) - document.mapping.editedTime(forSource: time(value.startLocation.x, width)) }
+        // Dragging a clip along the video lane, when there is more than one, moves it; the ruler still scrubs.
+        if case .scrub = drag, inLane(value.startLocation.y), document.timeline.clips.count > 1, abs(value.translation.width) > 6,
+           let piece = document.timeline.clip(at: time(value.startLocation.x, width)) {
+            drag = .clip(piece)
+            guide = nil
+            document.selectedClip = piece
+        }
         switch drag {
+        case .edge(let piece, let isStart):
+            let near = snapped(time(point.x, width), width, excluding: isStart ? piece.start : piece.end)
+            if moved {
+                guide = near.guide
+                edgePreview = near.time
+                document.seek(toSource: near.time)
+            }
+        case .clip(let piece):
+            let edge = nearestEdge(time(point.x, width))
+            insertion = (edge >= piece.start - 0.001 && edge <= piece.end + 0.001) ? nil : edge
+            NSCursor.closedHand.set()
         case .scrub:
             let near = snapped(time(point.x, width), width, includingPlayhead: false)
             guide = near.guide
@@ -777,9 +839,15 @@ struct StudioTimelineView: View {
     }
 
     private func handleEnd(_ value: DragGesture.Value, _ width: CGFloat) {
-        defer { drag = .none; trimPreview = nil; volumePreview = nil; fadePreview = nil; musicPreview = nil; guide = nil }
+        defer { drag = .none; trimPreview = nil; volumePreview = nil; fadePreview = nil; musicPreview = nil; guide = nil; insertion = nil; edgePreview = nil }
         let still = hypot(value.translation.width, value.translation.height) < 4
         switch drag {
+        case .edge(let piece, let isStart):
+            if let edgePreview { document.setEdge(of: piece, start: isStart, to: edgePreview) }
+            else { document.selectedClip = piece; document.seek(toSource: time(value.startLocation.x, width)) }
+        case .clip(let piece):
+            NSCursor.arrow.set()
+            if let insertion { document.movePiece(piece, to: insertion) }
         case .trimStart, .trimEnd:
             if let trimPreview, trimPreview != document.timeline.trim {
                 // Name the one edge that moved, so the message and undo say which it was.
@@ -798,6 +866,37 @@ struct StudioTimelineView: View {
         case .musicStart, .musicEnd:
             if let musicPreview { document.trimMusic(to: musicPreview) }
         case .scrub, .pan, .ignored, .none: break
+        }
+    }
+}
+
+/// Files dragged over the timeline: a line shows where they would go.
+private struct TimelineDrop: DropDelegate {
+    let document: StudioDocument
+    @Binding var insertion: Double?
+    let time: (CGFloat) -> Double
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL]) }
+
+    @MainActor private func edge(_ info: DropInfo) -> Double? {
+        let index = document.insertionIndex(at: time(info.location.x))
+        return index < document.sequence.clips.count ? document.sequence.offsets[index] : document.sequence.duration
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        MainActor.assumeIsolated { insertion = edge(info) }
+        return DropProposal(operation: .copy)
+    }
+
+    func dropExited(info: DropInfo) { insertion = nil }
+
+    func performDrop(info: DropInfo) -> Bool {
+        let providers = info.itemProviders(for: [.fileURL])
+        return MainActor.assumeIsolated {
+            let at = time(info.location.x)
+            insertion = nil
+            StudioMedia.load(providers) { document.add($0, at: at) }
+            return !providers.isEmpty
         }
     }
 }

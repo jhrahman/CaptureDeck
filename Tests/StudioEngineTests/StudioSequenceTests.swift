@@ -127,6 +127,28 @@ struct StudioSequenceTests {
         #expect(remap.audio(audio).sections.map(\.span) == [TimeSpan(0, 4)])
     }
 
+    @Test func draggingAPiecesEdgeCutsAndBringsBackFootage() {
+        var timeline = EditTimeline(sourceDuration: 10)
+        timeline.split(at: 5)
+        timeline.setEdge(of: TimeSpan(0, 5), start: false, to: 3)
+        #expect(timeline.cuts == [TimeSpan(3, 5)])
+        timeline.setEdge(of: TimeSpan(0, 3), start: false, to: 4)          // back out again, part of the way
+        #expect(timeline.cuts == [TimeSpan(4, 5)])
+        timeline.setEdge(of: TimeSpan(5, 10), start: true, to: 7)
+        #expect(timeline.cuts == [TimeSpan(4, 5), TimeSpan(5, 7)] || timeline.cuts == [TimeSpan(4, 7)])
+        timeline.setEdge(of: TimeSpan(7, 10), start: true, to: 0)          // brings back the cut before it, no further
+        #expect(timeline.editedDuration > 9.9)
+        timeline.setEdge(of: TimeSpan(0, 5), start: false, to: 0)          // never below the shortest piece
+        #expect(timeline.clips.first?.duration ?? 0 >= EditTimeline.minimumPiece - 0.0001)
+    }
+
+    @Test func anEdgeCannotCrossIntoTheNextClipsFile() {
+        let two = StudioSequence(clips: [SequenceClip(path: "/a", duration: 4), SequenceClip(path: "/b", duration: 4)])
+        var timeline = EditTimeline(sourceDuration: 4).remapped(SequenceRemap(from: StudioSequence(clips: [two.clips[0]]), to: two))
+        timeline.setEdge(of: TimeSpan(0, 4), start: false, to: 6)
+        #expect(timeline.clips == [TimeSpan(0, 4), TimeSpan(4, 8)])
+    }
+
     @Test func savedTimelinesFromBeforeClipsStillLoad() throws {
         let json = #"{"sourceDuration":4,"trim":{"start":0,"end":4},"cuts":[],"speeds":[],"splits":[]}"#
         let timeline = try JSONDecoder().decode(EditTimeline.self, from: Data(json.utf8))

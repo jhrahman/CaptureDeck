@@ -56,7 +56,8 @@ extension StudioDocument {
     /// The size of the finished picture before any background: the first clip's, or the video's own for a single video.
     func canvasSize(of video: AVAssetTrack) async -> CGSize {
         let natural = (try? await video.load(.naturalSize)) ?? videoSize
-        guard !isSingleSource, let first = sequence.clips.first else { return natural }
+        let opened = sourceURL?.standardizedFileURL.path
+        guard !isSingleSource, let first = sequence.clips.first(where: { $0.path == opened && $0.kind == .video }) ?? sequence.clips.first else { return natural }
         if first.kind == .image { return StillClip.size(of: first.url) ?? natural }
         guard let track = try? await AVURLAsset(url: first.url).loadTracks(withMediaType: .video).first,
               let size = try? await track.load(.naturalSize), let transform = try? await track.load(.preferredTransform) else { return natural }
@@ -169,7 +170,13 @@ extension StudioDocument {
             let target = clips.offsets.firstIndex { $0 >= time - 0.05 } ?? clips.clips.count
             clips.move(moving, to: target)
         })
-        if done { say("Clip moved.", symbol: "arrow.left.arrow.right", offersUndo: true) }
+        if done, let moving, let index = sequence.clips.firstIndex(where: { $0.id == moving }) {
+            // The moved clip stays picked, with the playhead on it.
+            let start = sequence.offsets[index]
+            selectedClip = timeline.clip(at: start + 0.001)
+            seek(toSource: start)
+            say("Clip moved.", symbol: "arrow.left.arrow.right", offersUndo: true)
+        }
     }
 
     /// Moves the picked clip (or the one under the playhead) one place earlier or later.

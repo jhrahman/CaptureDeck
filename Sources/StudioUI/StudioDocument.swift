@@ -70,6 +70,8 @@ final class StudioDocument: ObservableObject {
     @Published var exportFormat = ExportFormat.mp4
     @Published var exportQuality = StudioQuality.original
     @Published var exportScale = StudioScale.original
+    /// The tool whose panel is open on the right.
+    @Published var panel = StudioInspector.Tab.edit
     /// Frame rate and width for a GIF. A recording starts with the values chosen in Settings.
     @Published var gifOptions = GIFOptions()
     /// The background, padding, corners, shadow and window bar around the video; nil shows the video as it is.
@@ -568,6 +570,14 @@ final class StudioDocument: ObservableObject {
             let end = mapping.pieces.last?.source.end ?? 0
             seek(toSource: min(resumeAt, end))
             say("Removed \(seconds(clip.duration)). \(lengthNow).", symbol: "trash.fill", offersUndo: true)
+        }
+    }
+
+    /// Drags one end of a piece on the timeline.
+    func setEdge(of piece: TimeSpan, start: Bool, to time: Double) {
+        if edit("Trim clip", { $0.setEdge(of: piece, start: start, to: time) }) {
+            selectedClip = timeline.clips.first { start ? abs($0.end - piece.end) < 0.001 : abs($0.start - piece.start) < 0.001 }
+            say("Clip trimmed. \(lengthNow).", symbol: "arrow.left.and.right", offersUndo: true)
         }
     }
 

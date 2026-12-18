@@ -13,7 +13,6 @@ struct StudioView: View {
     var openFile: () -> Void
     var export: () -> Void
     var reveal: (URL) -> Void
-    var initialTab = StudioInspector.Tab.edit
     @State private var dropTargeted = false
     @State private var recentRefresh = 0
     @AppStorage("studio.tipsDismissed") private var tipsDismissed = false
@@ -22,6 +21,8 @@ struct StudioView: View {
         VStack(spacing: 0) {
             topBar
             Divider()
+            StudioToolStrip(document: document)
+            Divider()
             if document.isLoaded, !tipsDismissed { tips }
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
@@ -29,7 +30,7 @@ struct StudioView: View {
                     transport
                 }
                 Divider()
-                StudioInspector(document: document, export: export, tab: initialTab)
+                StudioInspector(document: document, export: export)
                     .frame(width: 300)
             }
             Divider()
@@ -40,14 +41,10 @@ struct StudioView: View {
         .background(Color(Theme.windowBackground))
         .overlay { if dropTargeted { dropOverlay } }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
-            guard !document.isUnsavedRecording, let provider = providers.first else { return false }
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url else { return }
-                Task { @MainActor in document.load(url: url) }
-            }
+            guard !providers.isEmpty else { return false }
+            StudioMedia.load(providers) { document.add($0) }
             return true
         }
-        .onAppear { if document.phase == .empty { /* the empty state offers the choices */ } }
     }
 
     /// Shown once, until dismissed: the few keys that do most of the work.
@@ -68,6 +65,8 @@ struct StudioView: View {
     private var topBar: some View {
         HStack(spacing: 10) {
             Button { openFile() } label: { Label("Open Video", systemImage: "folder") }.help("Open a video to edit (⌘O)")
+            Button { StudioMedia.choose(for: document) } label: { Label("Add Media", systemImage: "plus.rectangle.on.rectangle") }
+                .disabled(!document.isLoaded).help("Add videos, pictures, music or subtitles (⌘I)")
             Spacer()
             HStack(spacing: 8) {
                 Text(document.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
@@ -196,7 +195,7 @@ struct StudioView: View {
     private var dropOverlay: some View {
         RoundedRectangle(cornerRadius: 12).strokeBorder(Color(Theme.accent), style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
             .background(Color(Theme.accent).opacity(0.08)).padding(8).allowsHitTesting(false)
-            .overlay { Text("Drop to open").font(.system(size: 18, weight: .semibold)) }
+            .overlay { Text(document.isLoaded ? "Drop to add to the video" : "Drop to open").font(.system(size: 18, weight: .semibold)) }
     }
 
     // MARK: Transport
@@ -237,21 +236,21 @@ struct StudioInspector: View {
     @ObservedObject var document: StudioDocument
     var export: () -> Void
 
-    enum Tab: String, CaseIterable { case edit = "Edit", look = "Look", effects = "Effects", audio = "Audio", export = "Export" }
-    @State var tab = Tab.edit
-
     private let speeds: [Double] = [0.25, 0.5, 1, 1.5, 2, 4, 8]
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Panel", selection: $tab) {
-                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            HStack {
+                Text(document.panel.rawValue).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Spacer()
             }
-            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 12).padding(.vertical, 10)
+            .padding(.horizontal, 14).padding(.vertical, 10)
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    switch tab {
+                    switch document.panel {
+                    case .media:
+                        StudioMediaPanel(document: document)
                     case .edit:
                         clipSection
                         trimSection
@@ -269,14 +268,16 @@ struct StudioInspector: View {
                         captionsSection
                     case .export:
                         exportSection
+                    case .history:
+                        StudioHistoryPanel(document: document)
                     }
                 }
                 .padding(12)
             }
-            .id(tab)                                                   // each tab starts at its top
+            .id(document.panel)                                        // each panel starts at its top
         }
         .background(Color(Theme.surface))
-        .onChange(of: document.soundPicks) { _ in tab = .audio }
+        .onChange(of: document.soundPicks) { _ in document.panel = .audio }
     }
 
     private func card<Content: View>(_ title: String, symbol: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -327,6 +328,12 @@ struct StudioInspector: View {
                 }
             }.disabled(!document.isLoaded)
             if document.timeline.clips.count > 1 {
+                HStack {
+                    Button { document.moveActivePiece(by: -1) } label: { Label("Earlier", systemImage: "arrow.left").frame(maxWidth: .infinity) }
+                        .help("Move this clip one place earlier (⌥←)")
+                    Button { document.moveActivePiece(by: 1) } label: { Label("Later", systemImage: "arrow.right").frame(maxWidth: .infinity) }
+                        .help("Move this clip one place later (⌥→)")
+                }.disabled(document.activeClip == nil)
                 Button("Use \(speedTitle(document.currentSpeed)) for every clip") { document.setSpeed(document.currentSpeed, wholeVideo: true) }
                     .font(.system(size: 11)).disabled(!document.isLoaded)
             }
