@@ -43,17 +43,18 @@ public enum StudioFraming {
     /// `mapping` turns the edited video's time into the original's, which is the time the pointer was recorded in.
     /// Drawing the static layers is quick but not free, so call this off the main thread.
     public static func videoComposition(for composition: AVAsset, style: BeautifyStyle?, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil,
-                                        webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], mapping: TimelineMapping? = nil) async throws -> AVVideoComposition? {
+                                        webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], mapping: TimelineMapping? = nil, layout clips: StudioLayout? = nil) async throws -> AVVideoComposition? {
         let framed = !(style?.isPlain ?? true)
         let pointer = pointer.flatMap { $0.draws ? $0 : nil }
         let zoom = zoom.flatMap { $0.isEmpty ? nil : $0 }
         let tracks = try await composition.loadTracks(withMediaType: .video)
         let camera = (webcam?.draws ?? false) && tracks.count > 1 ? tracks[1] : nil
-        guard framed || pointer != nil || zoom != nil || camera != nil || !annotations.isEmpty else { return nil }
+        guard framed || pointer != nil || zoom != nil || camera != nil || !annotations.isEmpty || clips != nil else { return nil }
         guard let track = tracks.first else { throw StudioError.noVideo }
         let natural = try await track.load(.naturalSize)
         let transform = try await track.load(.preferredTransform)
-        let shown = CGRect(origin: .zero, size: natural).applying(transform)
+        var shown = CGRect(origin: .zero, size: natural).applying(transform)
+        if let clips { shown = CGRect(origin: .zero, size: clips.canvas) }
         let display = CGSize(width: abs(shown.width), height: abs(shown.height))
         var stage: BeautifyStage?
         if framed, let style {
@@ -67,7 +68,7 @@ public enum StudioFraming {
         layout.customVideoCompositorClass = StudioFrameCompositor.self
         layout.renderSize = size
         let mapping = mapping ?? TimelineMapping(timeline: EditTimeline(sourceDuration: duration.seconds))
-        let scene = StudioFrameScene(size: size, stage: stage, natural: natural, transform: transform, shown: shown, mapping: mapping, zoom: zoom)
+        let scene = StudioFrameScene(size: size, stage: stage, natural: natural, transform: transform, shown: shown, mapping: mapping, zoom: zoom, layout: clips)
         if !annotations.isEmpty { scene.annotations = StudioAnnotationScene(annotations, video: scene.picture.size) }
         if let pointer { scene.pointer = StudioPointerScene(setup: pointer, picture: scene.picture, canvas: size) }
         if let camera, let webcam {
@@ -142,10 +143,11 @@ final class StudioPointerScene: @unchecked Sendable {
     static let rippleSeconds = 0.45
 
     /// `frame` with the pointer (and recent click ripples) drawn on it. `source` is the time in the original video; `view` is the zoom in effect.
-    func draw(on frame: CIImage, atSource source: Double, view: ZoomView) -> CIImage {
+    /// `area` is the part of the picture the recording covers, as fractions from the top left.
+    func draw(on frame: CIImage, atSource source: Double, view: ZoomView, area: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) -> CIImage {
         guard let place = track.position(at: source) else { return frame }
         func spot(_ x: Double, _ y: Double) -> CGPoint {
-            let m = view.map(x: x, y: y)
+            let m = view.map(x: area.minX + CGFloat(x) * area.width, y: area.minY + CGFloat(y) * area.height)
             return CGPoint(x: picture.minX + CGFloat(m.x) * picture.width, y: canvas.height - (picture.minY + CGFloat(m.y) * picture.height))
         }
         let grow = CGFloat(view.scale)                           // the pointer is magnified with the picture
@@ -238,20 +240,64 @@ final class StudioFrameScene: @unchecked Sendable {
     var pointer: StudioPointerScene?
     var webcam: StudioWebcamScene?
     var annotations: StudioAnnotationScene?
+    /// For each clip of a video made of several: turns its frames upright and fits them in the middle of the canvas.
+    private let placed: [Placed]
+    private struct Placed { let span: TimeSpan, transform: CGAffineTransform, area: CGRect, recordingStart: Double? }
 
-    init(size: CGSize, stage: BeautifyStage?, natural: CGSize, transform: CGAffineTransform, shown: CGRect, mapping: TimelineMapping, zoom: ZoomTrack?) {
+    init(size: CGSize, stage: BeautifyStage?, natural: CGSize, transform: CGAffineTransform, shown: CGRect, mapping: TimelineMapping, zoom: ZoomTrack?, layout: StudioLayout? = nil) {
+        placed = layout.map { layout in
+            layout.items.map { item in
+                let fit = Self.fit(item, into: layout.canvas)
+                let area = CGRect(origin: .zero, size: item.natural).applying(fit)           // y up, on the canvas
+                return Placed(span: item.span, transform: fit,
+                              area: CGRect(x: area.minX / layout.canvas.width, y: 1 - area.maxY / layout.canvas.height,
+                                           width: area.width / layout.canvas.width, height: area.height / layout.canvas.height),
+                              recordingStart: item.recordingStart)
+            }
+        } ?? []
         self.size = size
         self.mapping = mapping
         self.zoom = zoom
         backdrop = stage.map { CIImage(cgImage: $0.backdrop) }
         mask = stage.map { CIImage(cgImage: $0.mask) }
         picture = CGRect(origin: stage?.video.origin ?? .zero, size: CGSize(width: abs(shown.width), height: abs(shown.height)))
-        // Core Image has y pointing up and the track's transform assumes y pointing down: flip, rotate, move to the origin, flip back.
+        upright = Self.uprightTransform(natural: natural, transform: transform)
+        slide = CGAffineTransform(translationX: picture.minX, y: size.height - picture.maxY)      // the picture's position is measured from the top
+    }
+
+    /// Core Image has y pointing up and a track's transform assumes y pointing down: flip, rotate, move to the origin, flip back.
+    static func uprightTransform(natural: CGSize, transform: CGAffineTransform) -> CGAffineTransform {
+        let shown = CGRect(origin: .zero, size: natural).applying(transform)
         let down = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: natural.height)
         let origin = CGAffineTransform(translationX: -shown.minX, y: -shown.minY)
         let up = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: abs(shown.height))
-        upright = down.concatenating(transform).concatenating(origin).concatenating(up)
-        slide = CGAffineTransform(translationX: picture.minX, y: size.height - picture.maxY)      // the picture's position is measured from the top
+        return down.concatenating(transform).concatenating(origin).concatenating(up)
+    }
+
+    /// Upright, then as large as fits on the canvas, in the middle.
+    static func fit(_ item: StudioLayout.Item, into canvas: CGSize) -> CGAffineTransform {
+        let display = item.display
+        let scale = min(canvas.width / max(display.width, 1), canvas.height / max(display.height, 1))
+        return uprightTransform(natural: item.natural, transform: item.transform)
+            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+            .concatenating(CGAffineTransform(translationX: (canvas.width - display.width * scale) / 2, y: (canvas.height - display.height * scale) / 2))
+    }
+
+    /// For the frame at `source` seconds: the screen recording's own time and where it sits on the picture; nil when another clip shows.
+    func recording(atSource source: Double) -> (time: Double, area: CGRect)? {
+        guard !placed.isEmpty else { return (source, CGRect(x: 0, y: 0, width: 1, height: 1)) }
+        let place = placed.first { source < $0.span.end - 0.0005 } ?? placed[placed.count - 1]
+        return place.recordingStart.map { ($0 + source - place.span.start, place.area) }
+    }
+
+    /// The clip's own picture for the frame at `source` seconds, on the canvas. Black where it does not reach, or with no frame at all.
+    func picture(_ frame: CIImage?, atSource source: Double) -> CIImage {
+        guard !placed.isEmpty else { return frame?.transformed(by: upright) ?? CIImage.empty() }
+        let canvas = CGRect(origin: .zero, size: picture.size)
+        let black = CIImage(color: .black).cropped(to: canvas)
+        guard let frame else { return black }
+        let place = placed.first { source < $0.span.end - 0.0005 } ?? placed[placed.count - 1]
+        return frame.transformed(by: place.transform).composited(over: black).cropped(to: canvas)
     }
 
     /// The magnification at `source` seconds of the original video.
@@ -304,15 +350,16 @@ final class StudioFrameCompositor: NSObject, AVVideoCompositing, @unchecked Send
     func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
         guard let instruction = request.videoCompositionInstruction as? StudioFrameInstruction,
               let id = instruction.requiredSourceTrackIDs?.first as? NSNumber,
-              let source = request.sourceFrame(byTrackID: id.int32Value),
               let target = request.renderContext.newPixelBuffer() else {
             request.finish(with: NSError(domain: "CaptureDeck.Studio", code: 1, userInfo: [NSLocalizedDescriptionKey: "A frame could not be drawn."]))
             return
         }
         let scene = instruction.scene
-        let seconds = scene.mapping.sourceTime(forEdited: request.compositionTime.seconds)
+        let source = request.sourceFrame(byTrackID: id.int32Value)
+        // A touch later than the frame's own time, so a frame on the line between two pieces belongs to the one starting there.
+        let seconds = scene.mapping.sourceTime(forEdited: request.compositionTime.seconds + 0.0001)
         let view = scene.view(atSource: seconds)
-        var upright = CIImage(cvPixelBuffer: source).transformed(by: scene.upright)
+        var upright = scene.picture(source.map { CIImage(cvPixelBuffer: $0) }, atSource: seconds)
         if let annotations = scene.annotations { upright = annotations.draw(on: upright, atSource: seconds) }        // drawn on the picture, so they zoom with it
         let frame = upright.transformed(by: scene.zoomTransform(view).concatenating(scene.slide))
         let bounds = CGRect(origin: .zero, size: scene.size)
@@ -328,8 +375,10 @@ final class StudioFrameCompositor: NSObject, AVVideoCompositing, @unchecked Send
         if let webcam = scene.webcam, let id = instruction.cameraID, let cameraFrame = request.sourceFrame(byTrackID: id) {
             picture = webcam.draw(CIImage(cvPixelBuffer: cameraFrame), over: picture)
         }
-        if let pointer = scene.pointer { picture = pointer.draw(on: picture, atSource: seconds, view: view) }
-        let space = CVImageBufferGetColorSpace(source)?.takeUnretainedValue() ?? Self.output
+        if let pointer = scene.pointer, let recording = scene.recording(atSource: seconds) {
+            picture = pointer.draw(on: picture, atSource: recording.time, view: view, area: recording.area)
+        }
+        let space = source.flatMap { CVImageBufferGetColorSpace($0)?.takeUnretainedValue() } ?? Self.output
         Self.context.render(picture.cropped(to: bounds), to: target, bounds: bounds, colorSpace: space)
         request.finish(withComposedVideoFrame: target)
     }

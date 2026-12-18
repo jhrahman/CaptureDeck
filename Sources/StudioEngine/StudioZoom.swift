@@ -71,6 +71,14 @@ public struct ZoomTrack: Codable, Equatable, Sendable {
         return ZoomView(scale: scale, originX: min(max(segment.x - size / 2, 0), 1 - size), originY: min(max(segment.y - size / 2, 0), 1 - size))
     }
 
+    public func remapped(_ remap: SequenceRemap) -> ZoomTrack {
+        ZoomTrack(segments: segments.flatMap { segment in
+            remap.spans(segment.span).enumerated().map { index, span in
+                var copy = segment; copy.span = span; if index > 0 { copy.id = UUID() }; return copy
+            }
+        })
+    }
+
     public func segment(at time: Double) -> ZoomSegment? { segments.first { $0.span.contains(time) } }
 
     /// Zooms made from where the recording clicked: in just before a click, out a moment after. Clicks close together in time and place

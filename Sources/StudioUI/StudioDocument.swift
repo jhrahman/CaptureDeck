@@ -26,6 +26,7 @@ struct StudioEdits: Equatable, Sendable {
     var captions: [Caption]
     var showsCaptions: Bool
     var audio: StudioAudio
+    var sequence: StudioSequence
 }
 
 /// One video open in a Studio window: what is loaded, the edits and their undo history, playback of the edited result, and exporting.
@@ -105,6 +106,10 @@ final class StudioDocument: ObservableObject {
     var pointerOverTimeline = false
     /// Set while the edited video is being rebuilt after a timing change.
     @Published private(set) var isUpdating = false
+    /// The clips the video is made of. One clip covering the opened file for an ordinary video.
+    @Published private(set) var sequence = StudioSequence()
+    /// How long the opened file is.
+    private(set) var fileDuration = 0.0
     /// Set when this window holds a fresh recording that is not saved yet.
     private(set) var recording: StudioRecording?
     private var editsForgotten = false
@@ -113,12 +118,20 @@ final class StudioDocument: ObservableObject {
 
     let player = AVPlayer()
     private(set) var sourceURL: URL?
-    private var asset: AVURLAsset?
+    private(set) var asset: AVURLAsset?
     private(set) var frameRate = 30.0
     private(set) var videoSize = CGSize.zero
+    func setVideoSize(_ size: CGSize) { objectWillChange.send(); videoSize = size }
 
     private var undoStack: [(edits: StudioEdits, name: String)] = []
     private var redoStack: [(edits: StudioEdits, name: String)] = []
+    /// The edits as they were when a drag began, so the whole drag is one step of undo.
+    private var gesture: (edits: StudioEdits, name: String)?
+    /// Every step's name, oldest first, including the ones undone.
+    @Published private(set) var historyNames: [String] = []
+    /// How many of them are in effect.
+    @Published private(set) var historyPosition = 0
+    var mediaTask: Task<Void, Never>?
     private let store: StudioProjectStore
     private let recents: RecentVideos
     private var timeObserver: Any?
@@ -127,7 +140,7 @@ final class StudioDocument: ObservableObject {
     private var thumbnailTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
     private let saver = SaveGate()
-    private var loadTask: Task<Void, Never>?
+    private(set) var loadTask: Task<Void, Never>?
     private var seeking = false
     private var pendingSeek: Double?
 
@@ -143,7 +156,7 @@ final class StudioDocument: ObservableObject {
     // MARK: Loading
 
     var isLoaded: Bool { phase == .ready }
-    var hasEdits: Bool { !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil || !zoomTrack.isEmpty || (hasWebcam && webcamStyle != WebcamStyle()) || !shownLabels.isEmpty || !audio.isDefault || (pointerTrack != nil && pointerStyle != PointerStyle()) }
+    var hasEdits: Bool { (!sequence.isEmpty && !isSingleSource) || !timeline.isUnedited || !timeline.splits.isEmpty || framing != nil || !zoomTrack.isEmpty || (hasWebcam && webcamStyle != WebcamStyle()) || !shownLabels.isEmpty || !audio.isDefault || (pointerTrack != nil && pointerStyle != PointerStyle()) }
     /// Everything drawn as text over the picture: the labels, and the captions when they are on.
     var shownLabels: [StudioAnnotation] { annotations + (showsCaptions ? CaptionFiles.labels(captions) : []) }
     var hasWebcam: Bool { webcamFile != nil }
@@ -186,11 +199,12 @@ final class StudioDocument: ObservableObject {
             try Task.checkCancellation()
             frameRate = max(1, min(120, Double(try await video.load(.nominalFrameRate))))
             videoSize = try await video.load(.naturalSize)
+            fileDuration = length
             self.asset = asset
             sourceURL = url
             isDemo = demo
             title = demo ? "Sample clip" : url.deletingPathExtension().lastPathComponent
-            undoStack = []; redoStack = []
+            undoStack = []; redoStack = []; gesture = nil
             publishHistory()
             let saved = demo ? nil : store.project(for: url, duration: length)
             framing = saved?.framing
@@ -201,6 +215,7 @@ final class StudioDocument: ObservableObject {
             captions = saved?.captions ?? []
             showsCaptions = saved?.showsCaptions ?? true
             audio = saved?.audio ?? StudioAudio()
+            sequence = StudioSequence(clips: saved?.clips ?? [SequenceClip(path: url.standardizedFileURL.path, duration: length)])
             captionMessage = nil
             musicProblem = nil
             dismissNotice()
@@ -218,6 +233,7 @@ final class StudioDocument: ObservableObject {
                 zoomTrack = ZoomTrack.fromMarks(track, scale: zoomScale, sourceDuration: length)
             }
             setTimeline(saved?.timeline ?? EditTimeline(sourceDuration: length))
+            videoSize = await canvasSize(of: video)
             let soundTracks = try await asset.loadTracks(withMediaType: .audio).count
             trackWaveforms = Array(repeating: [], count: soundTracks)
             loadMusicInfo()
@@ -256,6 +272,7 @@ final class StudioDocument: ObservableObject {
     /// Lets go of everything: called when the window closes.
     func close() {
         noticeTask?.cancel()
+        mediaTask?.cancel()
         musicTask?.cancel(); waveformTask?.cancel(); transcription?.cancel(); loadTask?.cancel(); rebuild?.cancel(); thumbnailTask?.cancel(); exportTask?.cancel()
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -364,7 +381,7 @@ final class StudioDocument: ObservableObject {
     }
 
     /// An action that could not be done: says why, so a button never seems dead.
-    private func refuse(_ why: String) { say(why, symbol: "exclamationmark.circle.fill", tone: .warning) }
+    func refuse(_ why: String) { say(why, symbol: "exclamationmark.circle.fill", tone: .warning) }
 
     func dismissNotice() { noticeTask?.cancel(); notice = nil }
 
@@ -372,27 +389,42 @@ final class StudioDocument: ObservableObject {
 
     private var edits: StudioEdits {
         StudioEdits(timeline: timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle,
-                    annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio)
+                    annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, sequence: sequence)
     }
 
     /// Applies one change as a single undo step. Returns false if it changed nothing.
     @discardableResult
-    private func commit(_ name: String, _ change: (inout StudioEdits) -> Void) -> Bool {
+    func commit(_ name: String, _ change: (inout StudioEdits) -> Void) -> Bool {
         let now = edits
         var next = now
         change(&next)
         guard next != now else { return false }
-        undoStack.append((now, name))
-        if undoStack.count > 200 { undoStack.removeFirst() }
-        redoStack = []
+        if gesture == nil {
+            undoStack.append((now, name))
+            redoStack = []
+        } else {
+            gesture?.name = name
+        }
         apply(next)
         return true
+    }
+
+    /// A drag that changes something many times over is one step: call this when it starts and `endGesture` when it is let go.
+    func beginGesture() { if gesture == nil { gesture = (edits, "Change") } }
+
+    func endGesture() {
+        guard let start = gesture else { return }
+        gesture = nil
+        guard start.edits != edits else { return }
+        undoStack.append((start.edits, start.name))
+        redoStack = []
+        publishHistory()
     }
 
     @discardableResult
     private func edit(_ name: String, _ change: (inout EditTimeline) -> Void) -> Bool { commit(name) { change(&$0.timeline) } }
 
-    private func apply(_ next: StudioEdits) {
+    func apply(_ next: StudioEdits) {
         let before = edits
         let timingChanged = next.timeline.mapping != mapping
         var sameTiming = before
@@ -405,6 +437,13 @@ final class StudioDocument: ObservableObject {
         if next.annotations != annotations { annotations = next.annotations }
         if next.captions != captions { captions = next.captions }
         if next.showsCaptions != showsCaptions { showsCaptions = next.showsCaptions }
+        let sequenceChanged = next.sequence != sequence
+        if sequenceChanged {
+            sequence = next.sequence
+            selectedClip = nil
+            playhead = min(playhead, next.timeline.sourceDuration)
+            timelineStart = 0
+        }
         let placementChanged = next.audio.placementKey != before.audio.placementKey
         if next.audio != audio {
             let newFile = next.audio.musicPath != audio.musicPath
@@ -423,12 +462,27 @@ final class StudioDocument: ObservableObject {
         } else if timingChanged || sameTiming != next {
             Task { await updatePlayer(resumePlaying: isPlaying) }
         }
+        if sequenceChanged { Task { await refreshMedia() } }
         scheduleSave()
     }
 
     private func publishHistory() {
         canUndo = !undoStack.isEmpty
         canRedo = !redoStack.isEmpty
+        historyNames = undoStack.map(\.name) + redoStack.reversed().map(\.name)
+        historyPosition = undoStack.count
+    }
+
+    /// Goes straight to the state after `position` steps (0 is the video as it was opened), undoing or redoing as needed.
+    func jumpHistory(to position: Int) {
+        let target = min(max(0, position), undoStack.count + redoStack.count)
+        guard target != undoStack.count else { return }
+        var current = edits
+        while undoStack.count > target, let step = undoStack.popLast() { redoStack.append((current, step.name)); current = step.edits }
+        while undoStack.count < target, let step = redoStack.popLast() { undoStack.append((current, step.name)); current = step.edits }
+        publishHistory()
+        apply(current)
+        say(target == 0 ? "Back to the start." : "Back to: \(undoStack[target - 1].name)", symbol: "clock.arrow.circlepath", tone: .info)
     }
 
     /// What the next undo and redo would take back, for the buttons' tooltips.
@@ -438,6 +492,7 @@ final class StudioDocument: ObservableObject {
     func undo() {
         guard let step = undoStack.popLast() else { if isLoaded { refuse("Nothing to undo.") }; return }
         redoStack.append((edits, step.name))
+        publishHistory()
         apply(step.edits)
         say("Undid: \(step.name)", symbol: "arrow.uturn.backward.circle.fill", tone: .info)
     }
@@ -445,6 +500,7 @@ final class StudioDocument: ObservableObject {
     func redo() {
         guard let step = redoStack.popLast() else { if isLoaded { refuse("Nothing to redo.") }; return }
         undoStack.append((edits, step.name))
+        publishHistory()
         apply(step.edits)
         say("Redid: \(step.name)", symbol: "arrow.uturn.forward.circle.fill", tone: .info)
     }
@@ -775,8 +831,14 @@ final class StudioDocument: ObservableObject {
         isTranscribing = true; captionMessage = nil
         transcription = Task { [weak self] in
             do {
-                let lines = try await CaptionTranscriber.transcribe(url)
-                self?.addCaptions(lines, name: "Make captions")
+                let heard = try await CaptionTranscriber.transcribe(url)
+                if let self {
+                    // Times heard in the file become places on the source clock.
+                    let lines = self.isSingleSource ? heard : heard.flatMap { line in
+                        self.sourceSpans(ofRecording: line.span).map { Caption(span: $0, text: line.text) }
+                    }.sorted { $0.span.start < $1.span.start }
+                    self.addCaptions(lines, name: "Make captions")
+                }
             } catch is CancellationError {
             } catch {
                 self?.captionMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -820,7 +882,13 @@ final class StudioDocument: ObservableObject {
     /// Magnifies the screen around each click that was recorded.
     func autoZoom() {
         guard let pointerTrack, !pointerTrack.clicks.isEmpty else { zoomMessage = "This video has no recorded clicks to follow."; return }
-        let made = ZoomTrack.fromClicks(pointerTrack, scale: zoomScale, sourceDuration: timeline.sourceDuration)
+        var made = ZoomTrack.fromClicks(pointerTrack, scale: zoomScale, sourceDuration: fileDuration)
+        if !isSingleSource {
+            // The clicks are on the recording's own clock; put each zoom where that part of the recording now is.
+            made = ZoomTrack(segments: made.segments.flatMap { segment in
+                sourceSpans(ofRecording: segment.span).map { var copy = segment; copy.id = UUID(); copy.span = $0; return copy }
+            })
+        }
         zoomMessage = made.isEmpty ? "The clicks were too close to the start or end to zoom." : nil
         if commit("Zoom on clicks", { $0.zoom = made }), !made.isEmpty {
             say("\(made.segments.count) zoom\(made.segments.count == 1 ? "" : "s") made from your clicks.", symbol: "plus.magnifyingglass", offersUndo: true)
@@ -833,7 +901,7 @@ final class StudioDocument: ObservableObject {
         let start = min(playhead, max(0, timeline.sourceDuration - ZoomTrack.shortest))
         let end = min(timeline.sourceDuration, start + 2.5)
         guard end - start >= ZoomTrack.shortest else { zoomMessage = "There is no room for a zoom here."; return }
-        let at = pointerTrack?.position(at: start) ?? (x: 0.5, y: 0.5)
+        let at = pointerPosition(atSource: start) ?? (x: 0.5, y: 0.5)
         let segment = ZoomSegment(span: TimeSpan(start, end), x: at.x, y: at.y, scale: zoomScale)
         let replaced = zoomTrack.segments.contains { $0.span.overlap(segment.span) != nil }
         zoomMessage = nil
@@ -882,7 +950,7 @@ final class StudioDocument: ObservableObject {
     private func updatePlayer(resumePlaying: Bool) async -> Bool {
         rebuild?.cancel()
         guard let asset else { return false }
-        let timeline = self.timeline, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio
+        let timeline = self.timeline, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio, clips = self.sequence
         let task = Task { [weak self] () -> Bool in
             self?.isUpdating = true
             defer { self?.isUpdating = false }
@@ -890,12 +958,12 @@ final class StudioDocument: ObservableObject {
                 let playable: StudioPlayable
                 var badMusic: String?
                 do {
-                    playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound)
+                    playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound, sequence: clips)
                 } catch let error where sound.musicPath != nil && !Task.isCancelled && (error as? StudioError) != .nothingLeft {
                     // A music file that was moved or has no sound must not take the whole video down: play without it and say so.
                     var silent = sound
                     silent.musicPath = nil
-                    playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: silent)
+                    playable = try await StudioComposition.playable(asset: asset, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: silent, sequence: clips)
                     badMusic = sound.musicURL?.lastPathComponent
                 }
                 try Task.checkCancellation()
@@ -936,36 +1004,96 @@ final class StudioDocument: ObservableObject {
 
     // MARK: Thumbnails
 
-    private func loadThumbnails(_ asset: AVURLAsset) {
-        thumbnailTask?.cancel()
-        let duration = timeline.sourceDuration
-        thumbnailTask = Task { [weak self] in
-            let count = 36
-            let generator = AVAssetImageGenerator(asset: asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 240, height: 135)
-            generator.requestedTimeToleranceBefore = CMTime(seconds: duration / Double(count), preferredTimescale: 600)
-            generator.requestedTimeToleranceAfter = generator.requestedTimeToleranceBefore
-            let times = (0..<count).map { CMTime(seconds: duration * (Double($0) + 0.5) / Double(count), preferredTimescale: 600) }
-            var images: [NSImage] = []
-            for await result in generator.images(for: times) {
-                if Task.isCancelled { return }
-                if case .success(_, let image, _) = result { images.append(NSImage(cgImage: image, size: .zero)) }
-                if images.count % 6 == 0 || images.count == count { self?.thumbnails = images }
-            }
-            self?.thumbnails = images
+    /// What a moment of the source clock is read from, for pictures of the timeline.
+    private func pictureSources() -> [(url: URL, time: Double, still: Bool)] {
+        let count = 36, length = sequence.duration
+        guard length > 0 else { return [] }
+        return (0..<count).compactMap { index in
+            sequence.fileTime(at: length * (Double(index) + 0.5) / Double(count)).map { ($0.clip.url, $0.seconds, $0.clip.kind == .image) }
         }
     }
 
-    private func loadWaveform(_ asset: AVURLAsset) {
+    func loadThumbnails(_ asset: AVURLAsset) {
+        thumbnailTask?.cancel()
+        let wanted = pictureSources()
+        let spacing = sequence.duration / Double(max(1, wanted.count))
+        thumbnailTask = Task { [weak self] in
+            // Six at a time, so the strip fills in as it is read. A run of frames from one file shares one reader.
+            var images: [NSImage] = []
+            var index = 0
+            while index < wanted.count {
+                let url = wanted[index].url
+                var end = index + 1
+                while end < wanted.count, end < index + 6, wanted[end].url == url { end += 1 }
+                let pictures = await StudioDocument.smallFrames(url, at: wanted[index..<end].map(\.time), still: wanted[index].still, tolerance: spacing)
+                if Task.isCancelled { return }
+                images += pictures.map { $0.map { NSImage(cgImage: $0, size: .zero) } ?? NSImage(size: NSSize(width: 16, height: 9)) }
+                self?.thumbnails = images
+                index = end
+            }
+        }
+    }
+
+    nonisolated static func smallFrames(_ url: URL, at times: [Double], still: Bool, tolerance: Double) async -> [CGImage?] {
+        if still {
+            let picture = smallPicture(url)
+            return Array(repeating: picture, count: times.count)
+        }
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 240, height: 135)
+        generator.requestedTimeToleranceBefore = CMTime(seconds: tolerance, preferredTimescale: 600)
+        generator.requestedTimeToleranceAfter = generator.requestedTimeToleranceBefore
+        var result: [CGImage?] = []
+        for time in times {
+            if Task.isCancelled { break }
+            result.append(try? await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image)
+        }
+        return result + Array(repeating: nil, count: times.count - result.count)
+    }
+
+    nonisolated static func smallPicture(_ url: URL) -> CGImage? {
+        guard let file = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(file, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 240] as CFDictionary)
+    }
+
+    func loadWaveform(_ asset: AVURLAsset) {
         waveformTask?.cancel()
-        let count = soundTrackCount
+        let clips = sequence.clips, length = sequence.duration, buckets = 600
+        guard length > 0 else { return }
         readTracks = []
         waveformTask = Task { [weak self] in
-            for number in 0..<count {
-                let bars = await Task.detached(priority: .utility) { await Waveform.peaks(of: asset, buckets: 600, track: number) }.value
-                if Task.isCancelled { return }
-                if self?.trackWaveforms.indices.contains(number) == true { self?.trackWaveforms[number] = bars; self?.readTracks.insert(number) }
+            var tracks = 0
+            for clip in clips where clip.kind == .video { tracks = max(tracks, (try? await AVURLAsset(url: clip.url).loadTracks(withMediaType: .audio).count) ?? 0) }
+            if Task.isCancelled { return }
+            if self?.trackWaveforms.count != tracks { self?.trackWaveforms = Array(repeating: [], count: tracks) }
+            for number in 0..<tracks {
+                var bars = [Float](repeating: 0, count: buckets)
+                var files: [String: (peaks: [Float], length: Double)] = [:]
+                var cursor = 0.0
+                for clip in clips {
+                    defer { cursor += clip.duration }
+                    guard clip.kind == .video else { continue }
+                    if files[clip.path] == nil {
+                        let url = clip.url
+                        files[clip.path] = await Task.detached(priority: .utility) {
+                            let file = AVURLAsset(url: url)
+                            return (await Waveform.peaks(of: file, buckets: buckets, track: number), (try? await file.load(.duration).seconds) ?? 0)
+                        }.value
+                    }
+                    if Task.isCancelled { return }
+                    guard let file = files[clip.path], !file.peaks.isEmpty, file.length > 0 else { continue }
+                    let first = Int(cursor / length * Double(buckets)), last = min(buckets, Int(((cursor + clip.duration) / length * Double(buckets)).rounded(.up)))
+                    for index in first..<max(first, last) {
+                        let time = clip.start + (Double(index) + 0.5) / Double(buckets) * length - cursor
+                        bars[index] = file.peaks[min(buckets - 1, max(0, Int(time / file.length * Double(buckets))))]
+                    }
+                }
+                if self?.trackWaveforms.indices.contains(number) == true {
+                    self?.trackWaveforms[number] = bars.contains { $0 > 0 } ? bars : []
+                    self?.readTracks.insert(number)
+                }
             }
         }
     }
@@ -973,7 +1101,7 @@ final class StudioDocument: ObservableObject {
     // MARK: Markers
 
     /// Moments flagged with the marker hotkey while recording, in seconds of the original.
-    var markers: [Double] { (pointerTrack?.marks ?? []).filter { $0.kind == .marker }.map(\.time).sorted() }
+    var markers: [Double] { (pointerTrack?.marks ?? []).filter { $0.kind == .marker }.flatMap { sourceTimes(ofRecording: $0.time) }.sorted() }
 
     /// Jumps to the next (or previous) marker.
     func jumpToMarker(forward: Bool) {
@@ -1021,12 +1149,12 @@ final class StudioDocument: ObservableObject {
 
     private func scheduleSave() {
         guard !isDemo, !editsForgotten, let url = sourceURL else { return }
-        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, for: url, store: store, after: 0.8)
+        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, for: url, store: store, after: 0.8)
     }
 
     private func persistNow() {
         guard !isDemo, !editsForgotten, let url = sourceURL, isLoaded else { return }
-        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, for: url, store: store)
+        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, for: url, store: store)
     }
 
     // MARK: Export
@@ -1047,12 +1175,12 @@ final class StudioDocument: ObservableObject {
             return
         }
         dismissNotice()
-        let timeline = self.timeline, format = exportFormat, quality = exportQuality, scale = exportScale, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio
+        let timeline = self.timeline, format = exportFormat, quality = exportQuality, scale = exportScale, source = sourceURL, gif = gifOptions, framing = self.framing, pointer = self.pointerSetup, zoom = self.zoomTrack, webcam = self.webcamSetup, notes = self.shownLabels, sound = self.audio, clips = self.sequence
         exportState = .working(0)
         let mixes = format != .gif && mixesSoundTracks
         exportTask = Task { [weak self] in
             do {
-                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound, scale: scale, mixesSoundTracks: mixes) { value in
+                try await StudioExporter.export(asset: asset, sourceURL: source, timeline: timeline, to: destination, format: format, quality: quality, gif: gif, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: notes, audio: sound, scale: scale, mixesSoundTracks: mixes, sequence: clips) { value in
                     Task { @MainActor in if self?.isExporting == true { self?.exportState = .working(value) } }
                 }
                 let bytes = FileSizeText.size(of: destination)
@@ -1079,14 +1207,14 @@ final class StudioDocument: ObservableObject {
     var estimatedExportBytes: Int64? {
         guard isLoaded, let url = sourceURL else { return nil }
         return StudioExporter.estimatedBytes(sourceBytes: FileSizeText.size(of: url), timeline: timeline, format: exportFormat, quality: exportQuality,
-                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio, scale: exportScale)
+                                             width: Int(videoSize.width), height: Int(videoSize.height), frameRate: frameRate, framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio, scale: exportScale, sequenced: !isSingleSource)
     }
 
     /// Whether saving puts the recording's two sound tracks together.
     private var mixesSoundTracks: Bool { (recording?.mixesAudio ?? false) && soundTrackCount > 1 }
 
     /// Whether the video file is simply copied: nothing about the picture, timing or sound was changed.
-    var isCopied: Bool { timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels) && audio.isDefault && exportScale == .original }
+    var isCopied: Bool { isSingleSource && timeline.isUnedited && !StudioFraming.changesFrames(framing: framing, pointer: pointerSetup, zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels) && audio.isDefault && exportScale == .original }
     /// A copy weighs what the original does; putting two sound tracks together changes that a little.
     var estimateIsExact: Bool { isCopied && !mixesSoundTracks }
 
@@ -1121,11 +1249,11 @@ final class StudioDocument: ObservableObject {
         if exportFormat == .gif {
             guard !isTooLongForGIF else { return nil }                              // a GIF has no sound, so a missing music file does not matter
             return try? await StudioExporter.sampledGIFBytes(asset: asset, timeline: timeline, gif: gifOptions, framing: framing, pointer: pointerSetup,
-                                                             zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels)
+                                                             zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, sequence: sequence)
         }
         guard musicProblem == nil else { return nil }
         return try? await StudioExporter.sampledBytes(asset: asset, timeline: timeline, quality: exportQuality, scale: exportScale, framing: framing, pointer: pointerSetup,
-                                                      zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio)
+                                                      zoom: zoomTrack, webcam: webcamSetup, annotations: shownLabels, audio: audio, sequence: sequence)
     }
 
     /// Whether that size is bigger than the picture really is.
@@ -1181,11 +1309,11 @@ final class SaveGate: @unchecked Sendable {
     private let lock = NSLock()
     private var generation = 0
 
-    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
+    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
         let mine = lock.withLock { generation += 1; return generation }
         queue.asyncAfter(deadline: .now() + delay) { [self] in
             guard lock.withLock({ generation }) == mine else { return }
-            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, for: url)
+            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, for: url)
         }
     }
 
@@ -1193,8 +1321,8 @@ final class SaveGate: @unchecked Sendable {
     func cancelPending() { lock.withLock { generation += 1 } }
 
     /// Saves now, and cancels anything still waiting.
-    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), for url: URL, store: StudioProjectStore) {
+    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, for url: URL, store: StudioProjectStore) {
         lock.withLock { generation += 1 }
-        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, for: url) }
+        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, for: url) }
     }
 }

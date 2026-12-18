@@ -25,6 +25,8 @@ public struct StudioProject: Codable, Equatable, Sendable {
     public var showsCaptions: Bool?
     /// Added music and loudness; nil when the sound is untouched.
     public var audio: StudioAudio?
+    /// The clips, when the video is made of more than the one file, or that file was split up and rearranged; nil otherwise.
+    public var clips: [SequenceClip]?
 }
 
 public struct StudioProjectStore: Sendable {
@@ -50,8 +52,12 @@ public struct StudioProjectStore: Sendable {
         guard let data = try? Data(contentsOf: url(for: source)),
               let project = try? JSONDecoder().decode(StudioProject.self, from: data),
               project.version <= StudioProject.currentVersion,
-              project.sourcePath == source.standardizedFileURL.path,
-              abs(project.sourceDuration - duration) < 0.05 else { return nil }
+              project.sourcePath == source.standardizedFileURL.path else { return nil }
+        if let clips = project.clips {
+            // The timing now covers all the clips; what must still hold is that the opened file is as long as the clips taken from it.
+            guard clips.allSatisfy({ $0.path != project.sourcePath || $0.start + $0.duration <= duration + 0.05 }),
+                  abs(project.sourceDuration - StudioSequence(clips: clips).duration) < 0.05 else { return nil }
+        } else if abs(project.sourceDuration - duration) >= 0.05 { return nil }
         return project
     }
 
@@ -69,15 +75,15 @@ public struct StudioProjectStore: Sendable {
     }
 
     /// Saves the edits, or forgets them when there are none. Safe to call from any thread.
-    public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), for source: URL) {
+    public func save(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, for source: URL) {
         let file = url(for: source)
         let framing = framing.flatMap { $0.isPlain ? nil : $0 }
         let pointer = pointer.flatMap { $0 == PointerStyle() ? nil : $0 }
         let zoom = zoom.flatMap { $0.isEmpty ? nil : $0 }
         let webcam = webcam.flatMap { $0 == WebcamStyle() ? nil : $0 }
-        if timeline.isUnedited && timeline.splits.isEmpty && framing == nil && pointer == nil && zoom == nil && webcam == nil && annotations.isEmpty && captions.isEmpty && audio.isDefault { try? FileManager.default.removeItem(at: file); return }
+        if timeline.isUnedited && timeline.splits.isEmpty && framing == nil && pointer == nil && zoom == nil && webcam == nil && annotations.isEmpty && captions.isEmpty && audio.isDefault && clips == nil { try? FileManager.default.removeItem(at: file); return }
         let project = StudioProject(sourcePath: source.standardizedFileURL.path, sourceDuration: timeline.sourceDuration, timeline: timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations.isEmpty ? nil : annotations,
-                                   captions: captions.isEmpty ? nil : captions, showsCaptions: showsCaptions ? nil : false, audio: audio.isDefault ? nil : audio)
+                                   captions: captions.isEmpty ? nil : captions, showsCaptions: showsCaptions ? nil : false, audio: audio.isDefault ? nil : audio, clips: clips)
         guard let data = try? JSONEncoder().encode(project) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)

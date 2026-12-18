@@ -25,12 +25,44 @@ public struct StudioPlayable: @unchecked Sendable {
     public let audioMix: AVAudioMix?
 }
 
+/// Where each clip's picture goes on the finished one, when the video is made of several files (or of a picture).
+public struct StudioLayout: Sendable, Equatable {
+    public struct Item: Sendable, Equatable {
+        /// The clip's stretch of the source clock.
+        public var span: TimeSpan
+        public var natural: CGSize
+        public var transform: CGAffineTransform
+        /// When this clip is the screen recording that was opened: the recording's own time at the clip's start. The pointer was recorded
+        /// on that clock. Nil for every other clip.
+        public var recordingStart: Double? = nil
+        /// The picture as it is shown, upright.
+        public var display: CGSize {
+            let shown = CGRect(origin: .zero, size: natural).applying(transform)
+            return CGSize(width: abs(shown.width), height: abs(shown.height))
+        }
+    }
+    public var canvas: CGSize
+    public var items: [Item]
+
+    public func item(at time: Double) -> Item? { items.first { time < $0.span.end - 0.0005 } ?? items.last }
+}
+
+/// The edited video put together, and what drawing it needs to know.
+public struct StudioAssembly {
+    public let composition: AVMutableComposition
+    /// Nil for a single video used as it is.
+    public let layout: StudioLayout?
+    /// How many of the composition's sound tracks are the videos' own (any music comes after them).
+    public let sourceAudioTracks: Int
+}
+
 public enum StudioComposition {
     public static func playable(asset: AVAsset, timeline: EditTimeline, framing: BeautifyStyle?, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil,
-                                webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], audio: StudioAudio? = nil) async throws -> StudioPlayable {
-        let composition = try await build(asset: asset, timeline: timeline, webcam: webcam, audio: audio)
-        let sourceTracks = try await asset.loadTracks(withMediaType: .audio).count
-        return StudioPlayable(composition: composition, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping), audioMix: try await audioMix(for: composition, audio: audio, mapping: timeline.mapping, sourceTracks: sourceTracks))
+                                webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], audio: StudioAudio? = nil, sequence: StudioSequence? = nil) async throws -> StudioPlayable {
+        let built = try await assemble(asset: asset, timeline: timeline, webcam: webcam, audio: audio, sequence: sequence)
+        return StudioPlayable(composition: built.composition,
+                              videoComposition: try await StudioFraming.videoComposition(for: built.composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping, layout: built.layout),
+                              audioMix: try await audioMix(for: built.composition, audio: audio, mapping: timeline.mapping, sourceTracks: built.sourceAudioTracks))
     }
 
     /// A common clock that divides evenly into 24, 25, 30, 50 and 60 frames per second.
@@ -38,57 +70,147 @@ public enum StudioComposition {
 
     static func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: timescale) }
 
-    public static func build(asset: AVAsset, timeline: EditTimeline, webcam: WebcamSetup? = nil, audio: StudioAudio? = nil) async throws -> AVMutableComposition {
-        let videoTracks = try await asset.loadTracks(withMediaType: .video)
-        guard let firstVideo = videoTracks.first else { throw StudioError.noVideo }
-        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+    public static func build(asset: AVAsset, timeline: EditTimeline, webcam: WebcamSetup? = nil, audio: StudioAudio? = nil, sequence: StudioSequence? = nil) async throws -> AVMutableComposition {
+        try await assemble(asset: asset, timeline: timeline, webcam: webcam, audio: audio, sequence: sequence).composition
+    }
+
+    /// One file's tracks, and the stretch of the source clock it fills.
+    private struct Media {
+        var span: TimeSpan
+        var fileStart: Double
+        var video: AVAssetTrack
+        var audio: [AVAssetTrack]
+        var still: Bool
+        var natural: CGSize
+        var transform: CGAffineTransform
+        /// Held so the tracks stay readable.
+        var asset: AVAsset
+        var isRecording = false
+    }
+
+    /// Whether the clips are just the one video that was opened, whole and as it is.
+    public static func isSingleSource(_ sequence: StudioSequence?, url: URL?, duration: Double) -> Bool {
+        guard let sequence else { return true }
+        guard sequence.clips.count == 1, let clip = sequence.clips.first, let url else { return false }
+        return clip.kind == .video && clip.path == url.standardizedFileURL.path && clip.start < 0.001 && abs(clip.duration - duration) < 0.05
+    }
+
+    private static func load(_ asset: AVAsset, span: TimeSpan, fileStart: Double, still: Bool) async throws -> Media {
+        guard let video = try await asset.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
+        return Media(span: span, fileStart: fileStart, video: video, audio: still ? [] : try await asset.loadTracks(withMediaType: .audio), still: still,
+                     natural: try await video.load(.naturalSize), transform: try await video.load(.preferredTransform), asset: asset)
+    }
+
+    private static func media(of sequence: StudioSequence, recording: URL?) async throws -> [Media] {
+        var result: [Media] = []
+        var assets: [String: AVURLAsset] = [:]
+        for (index, clip) in sequence.clips.enumerated() {
+            let span = sequence.span(ofClip: index)
+            var still = clip.kind == .image
+            let url: URL
+            if clip.isMissing { url = try await StillClip.black(); still = true }          // the video still plays; the gap is black
+            else if still { url = try await StillClip.video(for: clip.url) }
+            else { url = clip.url }
+            let asset = assets[url.path] ?? AVURLAsset(url: url)
+            assets[url.path] = asset
+            var media = try await load(asset, span: span, fileStart: still ? 0 : clip.start, still: still)
+            media.isRecording = !still && clip.path == recording?.standardizedFileURL.path
+            result.append(media)
+        }
+        return result
+    }
+
+    public static func assemble(asset: AVAsset, timeline: EditTimeline, webcam: WebcamSetup? = nil, audio: StudioAudio? = nil, sequence: StudioSequence? = nil) async throws -> StudioAssembly {
+        let url = (asset as? AVURLAsset)?.url
+        let assetLength = sequence == nil ? 0 : try await asset.load(.duration).seconds
+        let single = isSingleSource(sequence, url: url, duration: assetLength)
+        let list: [Media]
+        if single {
+            list = [try await load(asset, span: TimeSpan(0, .greatestFiniteMagnitude), fileStart: 0, still: false)]
+        } else {
+            list = try await media(of: sequence ?? StudioSequence(), recording: url)
+        }
+        guard let first = list.first else { throw StudioError.noVideo }
         let pieces = timeline.mapping.pieces
         guard !pieces.isEmpty else { throw StudioError.nothingLeft }
 
         let composition = AVMutableComposition()
-        var pairs: [(source: AVAssetTrack, target: AVMutableCompositionTrack)] = []
-        for source in [firstVideo] + audioTracks {
-            guard let target = composition.addMutableTrack(withMediaType: source.mediaType, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+        func addTrack(_ type: AVMediaType) throws -> AVMutableCompositionTrack {
+            guard let track = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid) else {
                 throw StudioError.failed("The edited video could not be prepared.")
             }
-            if source.mediaType == .video { target.preferredTransform = try await source.load(.preferredTransform) }
-            pairs.append((source, target))
+            return track
         }
-        composition.naturalSize = try await firstVideo.load(.naturalSize)
+        let videoTarget = try addTrack(.video)
+        let audioCount = list.map(\.audio.count).max() ?? 0
+        let audioTargets = try (0..<audioCount).map { _ in try addTrack(.audio) }
+        if single {
+            videoTarget.preferredTransform = first.transform
+            composition.naturalSize = first.natural
+        }
 
         var cursor = CMTime.zero
         for piece in pieces {
-            let from = time(piece.source.start), length = time(piece.source.duration)
-            let retimed = abs(piece.factor - 1) > 0.0005
-            let newLength = retimed ? time(piece.duration) : length
             let hold = TimelineMapping.isHold(piece)
-            for (source, target) in pairs {
-                if hold, source.mediaType == .audio { continue }                  // a held picture is silent
-                do { try target.insertTimeRange(CMTimeRange(start: from, duration: length), of: source, at: cursor) } catch {
-                    throw StudioError.failed("The edited video could not be put together: \(error.localizedDescription)")
+            for media in list {
+                guard let part = piece.source.overlap(media.span) else { continue }
+                let retimed = abs(piece.factor - 1) > 0.0005
+                let newLength = time(part.duration / piece.factor)
+                // A picture is one frame stretched over its time; a video is read where the clip says.
+                let from = media.still ? CMTime.zero : time(media.fileStart + part.start - (single ? 0 : media.span.start))
+                let length = media.still ? CMTime(value: 1, timescale: CMTimeScale(StillClip.frameRate)) : (retimed ? time(part.duration) : time(part.end) - time(part.start))
+                var sources: [(AVAssetTrack, AVMutableCompositionTrack)] = [(media.video, videoTarget)]
+                if !hold { sources += zip(media.audio, audioTargets).map { ($0, $1) } }          // a held picture is silent
+                for (source, target) in sources {
+                    do { try target.insertTimeRange(CMTimeRange(start: from, duration: length), of: source, at: cursor) } catch {
+                        throw StudioError.failed("The edited video could not be put together: \(error.localizedDescription)")
+                    }
+                    if retimed || media.still { target.scaleTimeRange(CMTimeRange(start: cursor, duration: length), toDuration: newLength) }
                 }
-                if retimed { target.scaleTimeRange(CMTimeRange(start: cursor, duration: length), toDuration: newLength) }
+                cursor = CMTimeAdd(cursor, retimed || media.still ? newLength : length)
             }
-            cursor = CMTimeAdd(cursor, newLength)
         }
-        if let webcam, webcam.draws { try await addCamera(webcam, to: composition, pieces: pieces) }
+        if let webcam, webcam.draws {
+            // The camera belongs to the video it was recorded with, wherever that video's clips now are.
+            try await addCamera(webcam, to: composition, pieces: pieces, sequence: single ? nil : sequence, screen: url)
+        }
         if let audio { try await addMusic(audio, to: composition) }
-        return composition
+
+        var layout: StudioLayout?
+        if !single {
+            var items: [StudioLayout.Item] = []
+            for media in list { items.append(StudioLayout.Item(span: media.span, natural: media.natural, transform: media.transform, recordingStart: media.isRecording ? media.fileStart : nil)) }
+            let canvas = items[0].display
+            composition.naturalSize = canvas
+            layout = StudioLayout(canvas: CGSize(width: max(2, Int(canvas.width) & ~1), height: max(2, Int(canvas.height) & ~1)), items: items)
+        }
+        return StudioAssembly(composition: composition, layout: layout, sourceAudioTracks: audioCount)
     }
 
     /// Puts the camera on a second video track, cut and retimed exactly like the screen, and lined up by its offset.
-    private static func addCamera(_ webcam: WebcamSetup, to composition: AVMutableComposition, pieces: [TimelinePiece]) async throws {
+    private static func addCamera(_ webcam: WebcamSetup, to composition: AVMutableComposition, pieces: [TimelinePiece], sequence: StudioSequence?, screen: URL?) async throws {
         let camera = AVURLAsset(url: webcam.url)
         guard let source = try await camera.loadTracks(withMediaType: .video).first,
               let target = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return }
         let length = try await camera.load(.duration).seconds
+        // Stretches of the source clock that show the screen recording, and the screen's own time at their start.
+        var stretches: [(span: TimeSpan, screenStart: Double)] = [(TimeSpan(0, .greatestFiniteMagnitude), 0)]
+        if let sequence, let path = screen?.standardizedFileURL.path {
+            stretches = zip(sequence.clips, sequence.offsets).compactMap { clip, offset in
+                clip.path == path ? (TimeSpan(offset, offset + clip.duration), clip.start) : nil
+            }
+        }
         for piece in pieces {
-            let wanted = TimeSpan(piece.source.start - webcam.offset, piece.source.end - webcam.offset)      // in the camera's own time
-            guard let have = wanted.overlap(TimeSpan(0, length)), have.duration > 0.01 else { continue }
-            let retimed = abs(piece.factor - 1) > 0.0005
-            let at = time(piece.start + (have.start - wanted.start) / piece.factor)
-            do { try target.insertTimeRange(CMTimeRange(start: time(have.start), duration: time(have.duration)), of: source, at: at) } catch { continue }
-            if retimed { target.scaleTimeRange(CMTimeRange(start: at, duration: time(have.duration)), toDuration: time(have.duration / piece.factor)) }
+            for stretch in stretches {
+                guard let part = piece.source.overlap(stretch.span) else { continue }
+                let shift = stretch.screenStart - stretch.span.start - webcam.offset                    // source clock to the camera's own time
+                let wanted = TimeSpan(part.start + shift, part.end + shift)
+                guard let have = wanted.overlap(TimeSpan(0, length)), have.duration > 0.01 else { continue }
+                let retimed = abs(piece.factor - 1) > 0.0005
+                let at = time(piece.start + (part.start - piece.source.start + have.start - wanted.start) / piece.factor)
+                do { try target.insertTimeRange(CMTimeRange(start: time(have.start), duration: time(have.duration)), of: source, at: at) } catch { continue }
+                if retimed { target.scaleTimeRange(CMTimeRange(start: at, duration: time(have.duration)), toDuration: time(have.duration / piece.factor)) }
+            }
         }
     }
 }

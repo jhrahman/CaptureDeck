@@ -44,9 +44,9 @@ extension StudioExporter {
     /// About how big the exported file will be, without making it. An unedited video is copied, so its size is exact; an edited one is
     /// re-encoded at a bitrate set by its size and frame rate, so this is an estimate. GIF size cannot be told ahead, so it is nil.
     public static func estimatedBytes(sourceBytes: Int64, timeline: EditTimeline, format: ExportFormat, quality: StudioQuality,
-                                      width: Int, height: Int, frameRate: Double, framing: BeautifyStyle? = nil, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil, webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], audio: StudioAudio? = nil, scale: StudioScale = .original) -> Int64? {
+                                      width: Int, height: Int, frameRate: Double, framing: BeautifyStyle? = nil, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil, webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], audio: StudioAudio? = nil, scale: StudioScale = .original, sequenced: Bool = false) -> Int64? {
         guard format != .gif else { return nil }
-        if timeline.isUnedited, !StudioFraming.changesFrames(framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations), audio?.isDefault ?? true,
+        if !sequenced, timeline.isUnedited, !StudioFraming.changesFrames(framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations), audio?.isDefault ?? true,
            scale.apply(to: CGSize(width: width, height: height)) == CGSize(width: width & ~1, height: height & ~1) { return sourceBytes }
         let size = StudioFraming.outputSize(forVideo: CGSize(width: width, height: height), style: framing)
         let shown = scale.apply(to: size)
@@ -61,10 +61,11 @@ extension StudioExporter {
     /// The size of the saved MP4 or MOV, measured by really encoding it with these settings. A bitrate alone is far off for screen video,
     /// which is mostly still. A video up to 20 seconds is encoded whole, so the answer is close to exact; a longer one is worked out from
     /// three stretches of it, which is rougher.
-    public static func sampledBytes(asset: AVAsset, timeline: EditTimeline, quality: StudioQuality, scale: StudioScale = .original, framing: BeautifyStyle? = nil, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil, webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], audio: StudioAudio? = nil) async throws -> Int64 {
-        let composition = try await StudioComposition.build(asset: asset, timeline: timeline, webcam: webcam, audio: audio)
-        let video = try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping)
-        let mix = try await StudioComposition.audioMix(for: composition, audio: audio, mapping: timeline.mapping, sourceTracks: try await asset.loadTracks(withMediaType: .audio).count)
+    public static func sampledBytes(asset: AVAsset, timeline: EditTimeline, quality: StudioQuality, scale: StudioScale = .original, framing: BeautifyStyle? = nil, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil, webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], audio: StudioAudio? = nil, sequence: StudioSequence? = nil) async throws -> Int64 {
+        let built = try await StudioComposition.assemble(asset: asset, timeline: timeline, webcam: webcam, audio: audio, sequence: sequence)
+        let composition = built.composition
+        let video = try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping, layout: built.layout)
+        let mix = try await StudioComposition.audioMix(for: composition, audio: audio, mapping: timeline.mapping, sourceTracks: built.sourceAudioTracks)
         let total = try await composition.load(.duration).seconds
         // Short samples read low (the encoder settles in over a few seconds), so each is several seconds long.
         let length = 6.0
@@ -88,9 +89,10 @@ extension StudioExporter {
 
 extension StudioExporter {
     /// What the GIF of the edited video will weigh, measured from some of its frames drawn as they will be saved.
-    public static func sampledGIFBytes(asset: AVAsset, timeline: EditTimeline, gif: GIFOptions, framing: BeautifyStyle? = nil, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil, webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = []) async throws -> Int64 {
-        let composition = try await StudioComposition.build(asset: asset, timeline: timeline, webcam: webcam)
-        return try await RecordingExporter.gifBytes(composition, options: gif, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping))
+    public static func sampledGIFBytes(asset: AVAsset, timeline: EditTimeline, gif: GIFOptions, framing: BeautifyStyle? = nil, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil, webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], sequence: StudioSequence? = nil) async throws -> Int64 {
+        let built = try await StudioComposition.assemble(asset: asset, timeline: timeline, webcam: webcam, sequence: sequence)
+        let composition = built.composition
+        return try await RecordingExporter.gifBytes(composition, options: gif, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping, layout: built.layout))
     }
 }
 
@@ -98,7 +100,7 @@ extension StudioExporter {
 public enum StudioExporter {
     /// `progress` is told 0...1 a few times a second.
     public static func export(asset: AVAsset, sourceURL: URL?, timeline: EditTimeline, to destination: URL, format: ExportFormat,
-                              quality: StudioQuality, gif: GIFOptions = GIFOptions(), framing: BeautifyStyle? = nil, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil, webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], audio: StudioAudio? = nil, scale: StudioScale = .original, mixesSoundTracks: Bool = false, progress: @escaping @Sendable (Double) -> Void) async throws {
+                              quality: StudioQuality, gif: GIFOptions = GIFOptions(), framing: BeautifyStyle? = nil, pointer: PointerSetup? = nil, zoom: ZoomTrack? = nil, webcam: WebcamSetup? = nil, annotations: [StudioAnnotation] = [], audio: StudioAudio? = nil, scale: StudioScale = .original, mixesSoundTracks: Bool = false, sequence: StudioSequence? = nil, progress: @escaping @Sendable (Double) -> Void) async throws {
         do {
             // A chosen size that is already the video's own size needs no redrawing either.
             var sameSize = scale == .original
@@ -106,7 +108,8 @@ public enum StudioExporter {
                 let natural = try await track.load(.naturalSize)
                 sameSize = scale.apply(to: natural) == StudioScale.original.apply(to: natural)
             }
-            if format != .gif, timeline.isUnedited, !StudioFraming.changesFrames(framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations), audio?.isDefault ?? true, sameSize, let sourceURL {
+            let single = StudioComposition.isSingleSource(sequence, url: sourceURL, duration: try await asset.load(.duration).seconds)
+            if format != .gif, single, timeline.isUnedited, !StudioFraming.changesFrames(framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations), audio?.isDefault ?? true, sameSize, let sourceURL {
                 progress(0)
                 var copied = sourceURL
                 let mixed = FileManager.default.temporaryDirectory.appendingPathComponent("studio-mixed-\(UUID().uuidString).mov")
@@ -118,15 +121,17 @@ public enum StudioExporter {
                 progress(1)
                 return
             }
-            let composition = try await StudioComposition.build(asset: asset, timeline: timeline, webcam: webcam, audio: format == .gif ? nil : audio)
+            let built = try await StudioComposition.assemble(asset: asset, timeline: timeline, webcam: webcam, audio: format == .gif ? nil : audio, sequence: sequence)
+            let composition = built.composition
             if format == .gif {
-                try await RecordingExporter.gif(composition, to: destination, options: gif, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping))
+                try await RecordingExporter.gif(composition, to: destination, options: gif, videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping, layout: built.layout))
                 progress(1)
                 return
             }
             try await encode(composition, to: destination, container: format == .mp4 ? .mp4 : .mov, quality: quality, scale: scale,
-                         audioMix: try await StudioComposition.audioMix(for: composition, audio: audio, mapping: timeline.mapping, sourceTracks: try await asset.loadTracks(withMediaType: .audio).count),
-                         videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping), progress: progress)
+                         audioMix: try await StudioComposition.audioMix(for: composition, audio: audio, mapping: timeline.mapping, sourceTracks: built.sourceAudioTracks),
+                         videoComposition: try await StudioFraming.videoComposition(for: composition, style: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, mapping: timeline.mapping, layout: built.layout),
+                         minimumRate: built.layout == nil ? 1 : 24, progress: progress)
         } catch {
             try? FileManager.default.removeItem(at: destination)           // never leave half a file behind
             throw error
@@ -134,8 +139,8 @@ public enum StudioExporter {
     }
 
     private static func encode(_ composition: AVAsset, to destination: URL, container: MovieContainer, quality: StudioQuality, scale: StudioScale, audioMix: AVAudioMix?, videoComposition: AVVideoComposition?,
-                               progress: @escaping @Sendable (Double) -> Void) async throws {
-        let encoder = try await StudioEncoder(composition: composition, to: destination, container: container, quality: quality, scale: scale, videoComposition: videoComposition, audioMix: audioMix, progress: progress)
+                               minimumRate: Double, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let encoder = try await StudioEncoder(composition: composition, to: destination, container: container, quality: quality, scale: scale, videoComposition: videoComposition, audioMix: audioMix, minimumRate: minimumRate, progress: progress)
         try await withTaskCancellationHandler { try await encoder.run() } onCancel: { encoder.cancel() }
     }
 }

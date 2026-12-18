@@ -25,7 +25,7 @@ final class StudioEncoder: @unchecked Sendable {
     }
 
     init(composition: AVAsset, to url: URL, container: MovieContainer, quality: StudioQuality, scale: StudioScale = .original, videoComposition framed: AVVideoComposition? = nil, audioMix: AVAudioMix? = nil, range: CMTimeRange? = nil,
-         progress: @escaping @Sendable (Double) -> Void) async throws {
+         minimumRate: Double = 1, progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let videoTrack = try await composition.loadTracks(withMediaType: .video).first else { throw StudioError.noVideo }
         let audioTracks = try await composition.loadTracks(withMediaType: .audio)
         duration = max(0.001, try await composition.load(.duration).seconds)
@@ -36,7 +36,8 @@ final class StudioEncoder: @unchecked Sendable {
         if let range { reader.timeRange = range }
         let layout = framed.map { $0.mutableCopy() as! AVMutableVideoComposition } ?? AVMutableVideoComposition(propertiesOf: composition)
         let size = layout.renderSize
-        let rate = max(1, Double(try await videoTrack.load(.nominalFrameRate)))
+        // Pictures are single frames stretched over seconds, which would read as a very low rate and starve the encoder of bits.
+        let rate = max(minimumRate, Double(try await videoTrack.load(.nominalFrameRate)))
         // A screen recording only stores a frame when something changes, so its average rate can be a few fps while it moves at 60. Read it
         // at a steady rate set by its fastest stretch, so the saved video starts at the first frame and keeps every change.
         let fastest = try await videoTrack.load(.minFrameDuration)

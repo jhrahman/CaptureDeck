@@ -71,7 +71,10 @@ public struct EditTimeline: Codable, Equatable, Sendable {
     /// Held pictures, sorted by time, each inside what remains of the video.
     public private(set) var freezes: [Freeze] = []
 
-    private enum CodingKeys: String, CodingKey { case sourceDuration, trim, cuts, speeds, splits, freezes }
+    /// Where one clip ends and the next begins when the video is made of several. Like a split, but it cannot be removed.
+    public private(set) var boundaries: [Double] = []
+
+    private enum CodingKeys: String, CodingKey { case sourceDuration, trim, cuts, speeds, splits, freezes, boundaries }
 
     // Saved edits from before freezes existed have no `freezes`: they still load, with none.
     public init(from decoder: Decoder) throws {
@@ -82,6 +85,7 @@ public struct EditTimeline: Codable, Equatable, Sendable {
         speeds = try c.decodeIfPresent([SpeedSegment].self, forKey: .speeds) ?? []
         splits = try c.decodeIfPresent([Double].self, forKey: .splits) ?? []
         freezes = try c.decodeIfPresent([Freeze].self, forKey: .freezes) ?? []
+        boundaries = try c.decodeIfPresent([Double].self, forKey: .boundaries) ?? []
     }
 
     public init(sourceDuration: Double) {
@@ -111,7 +115,7 @@ public struct EditTimeline: Codable, Equatable, Sendable {
         var result: [TimeSpan] = []
         for span in keptSpans {
             var cursor = span.start
-            for split in splits where split > span.start + 0.0005 && split < span.end - 0.0005 {
+            for split in (splits + boundaries).sorted() where split > cursor + 0.0005 && split < span.end - 0.0005 {
                 result.append(TimeSpan(cursor, split))
                 cursor = split
             }
@@ -212,6 +216,26 @@ public struct EditTimeline: Codable, Equatable, Sendable {
                 result[result.count - 1].span.end = segment.span.end
             } else { result.append(segment) }
         }
+        return result
+    }
+
+    // MARK: Several clips
+
+    /// The same edits after the clips were added to, removed or rearranged. A trim becomes two cuts first, so it stays with the footage
+    /// it was made on.
+    public func remapped(_ remap: SequenceRemap) -> EditTimeline {
+        var source = self
+        if trim.start > 0.0005 { source.cuts = Self.merged(source.cuts + [TimeSpan(0, trim.start)]) }
+        if sourceDuration - trim.end > 0.0005 { source.cuts = Self.merged(source.cuts + [TimeSpan(trim.end, sourceDuration)]) }
+        var result = EditTimeline(sourceDuration: remap.newDuration)
+        result.boundaries = remap.newBoundaries
+        result.cuts = Self.merged(source.cuts.flatMap(remap.spans))
+        result.speeds = Self.mergedSpeeds(source.speeds.flatMap { segment in
+            remap.spans(segment.span).enumerated().map { SpeedSegment(id: $0.offset == 0 ? segment.id : UUID(), span: $0.element, factor: segment.factor) }
+        }.sorted { $0.span.start < $1.span.start })
+        result.splits = source.splits.compactMap(remap.point).filter { split in split > 0.0005 && split < remap.newDuration - 0.0005 && !result.boundaries.contains { abs($0 - split) < 0.0005 } }.sorted()
+        result.freezes = source.freezes.compactMap { freeze in remap.point(freeze.at).map { Freeze(id: freeze.id, at: $0, duration: freeze.duration) } }.sorted { $0.at < $1.at }
+        result.dropFreezesInCuts()
         return result
     }
 
