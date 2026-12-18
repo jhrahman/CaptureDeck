@@ -59,6 +59,57 @@ extension StudioDocument {
         }
     }
 
+    // MARK: Colour
+
+    func setColors(_ name: String, _ change: (inout ClipColors) -> Void) { setLook(name) { change(&$0.colors) } }
+
+    /// Shows the clips as recorded while held, to compare.
+    func setComparing(_ on: Bool) {
+        guard on != isComparing, isLoaded else { return }
+        isComparing = on
+        let looks = on ? sequence.looks.map { segment in var copy = segment; copy.look.colors = ClipColors(); return copy } : sequence.looks
+        _ = showLooks(looks)
+    }
+
+    // MARK: Transitions
+
+    /// The join a transition from the panel goes to: the one picked, or else the one nearest the playhead.
+    var activeJoin: Double? {
+        let joins = timeline.joins
+        if let selectedJoin, let found = joins.first(where: { abs($0 - selectedJoin) < 0.001 }) { return found }
+        return joins.min { abs($0 - playhead) < abs($1 - playhead) }
+    }
+
+    var activeTransition: ClipTransition? { activeJoin.flatMap { timeline.transition(at: $0) } }
+
+    func setTransition(_ kind: TransitionKind?, at join: Double? = nil, duration: Double? = nil) {
+        guard let join = join ?? activeJoin else {
+            say("A transition goes between two clips. Split the video (S) or add another clip.", symbol: "exclamationmark.circle.fill", tone: .warning)
+            return
+        }
+        let length = duration ?? timeline.transition(at: join)?.duration ?? ClipTransition.standard
+        if edit(kind.map { "\($0.title) transition" } ?? "Remove transition", { $0.setTransition(kind, duration: length, at: join) }) {
+            selectedJoin = join
+            say(kind.map { "\($0.title) added. \(lengthNow)." } ?? "Transition removed. \(lengthNow).", symbol: "square.on.square", offersUndo: true)
+            if kind != nil { seek(toSource: max(0, join - length)) }          // ready to play it
+        }
+    }
+
+    func setTransitionsEverywhere(_ kind: TransitionKind?) {
+        let length = activeTransition?.duration ?? ClipTransition.standard
+        if edit(kind == nil ? "Remove all transitions" : "Transition at every join", { $0.setTransitions(kind, duration: length) }) {
+            say(kind.map { "\($0.title) between every pair of clips. \(lengthNow)." } ?? "All transitions removed. \(lengthNow).", symbol: "square.on.square", offersUndo: true)
+        }
+    }
+
+    /// The picture coming up from black at the start, and going to black at the end.
+    func setPictureFade(in fadeIn: Double? = nil, out fadeOut: Double? = nil) {
+        commit(fadeIn != nil ? "Fade from black" : "Fade to black") { edits in
+            if let fadeIn { edits.sequence.fadeIn = max(0, fadeIn) }
+            if let fadeOut { edits.sequence.fadeOut = max(0, fadeOut) }
+        }
+    }
+
     // MARK: The crop box
 
     func beginCrop() {
@@ -116,7 +167,7 @@ extension StudioDocument {
         return size
     }
 
-    var wantsLiveLooks: Bool { panel == .picture }
+    var wantsLiveLooks: Bool { panel == .picture || panel == .adjust }
 
     /// Called when a tool is opened: gets the preview ready for live controls.
     func prepareTool() {

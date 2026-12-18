@@ -77,6 +77,9 @@ final class StudioDocument: ObservableObject {
     /// Whether dragging the crop box keeps its shape.
     @Published var cropKeepsShape = false
     var liveLooks: StudioLiveLooks?
+    @Published var isComparing = false
+    /// The join between clips picked for a transition, as the source time where the second clip begins.
+    @Published var selectedJoin: Double?
     var clipSizes: [String: CGSize] = [:]
     /// Frame rate and width for a GIF. A recording starts with the values chosen in Settings.
     @Published var gifOptions = GIFOptions()
@@ -225,6 +228,9 @@ final class StudioDocument: ObservableObject {
             audio = saved?.audio ?? StudioAudio()
             sequence = StudioSequence(clips: saved?.clips ?? [SequenceClip(path: url.standardizedFileURL.path, duration: length)],
                                       canvas: saved?.canvas, looks: saved?.looks ?? [])
+            sequence.fadeIn = saved?.fades?.first ?? 0
+            sequence.fadeOut = saved?.fades?.last ?? 0
+            selectedJoin = nil
             cropEditing = nil
             captionMessage = nil
             musicProblem = nil
@@ -432,7 +438,7 @@ final class StudioDocument: ObservableObject {
     }
 
     @discardableResult
-    private func edit(_ name: String, _ change: (inout EditTimeline) -> Void) -> Bool { commit(name) { change(&$0.timeline) } }
+    func edit(_ name: String, _ change: (inout EditTimeline) -> Void) -> Bool { commit(name) { change(&$0.timeline) } }
 
     func apply(_ next: StudioEdits) {
         let before = edits
@@ -538,7 +544,7 @@ final class StudioDocument: ObservableObject {
     }
 
     private func seconds(_ value: Double) -> String { String(format: "%.1f s", value) }
-    private var lengthNow: String { "Video is now \(Timecode.precise(editedDuration))" }
+    var lengthNow: String { "Video is now \(Timecode.precise(editedDuration))" }
 
     /// Cuts the clip under the playhead in two.
     func split() {
@@ -1184,12 +1190,12 @@ final class StudioDocument: ObservableObject {
 
     private func scheduleSave() {
         guard !isDemo, !editsForgotten, let url = sourceURL else { return }
-        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, canvas: sequence.canvas, looks: sequence.looks, for: url, store: store, after: 0.8)
+        saver.schedule(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, canvas: sequence.canvas, looks: sequence.looks, fades: [sequence.fadeIn, sequence.fadeOut], for: url, store: store, after: 0.8)
     }
 
     private func persistNow() {
         guard !isDemo, !editsForgotten, let url = sourceURL, isLoaded else { return }
-        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, canvas: sequence.canvas, looks: sequence.looks, for: url, store: store)
+        saver.flush(timeline, framing: framing, pointer: pointerStyle, zoom: zoomTrack, webcam: webcamStyle, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: savedClips, canvas: sequence.canvas, looks: sequence.looks, fades: [sequence.fadeIn, sequence.fadeOut], for: url, store: store)
     }
 
     // MARK: Export
@@ -1344,11 +1350,11 @@ final class SaveGate: @unchecked Sendable {
     private let lock = NSLock()
     private var generation = 0
 
-    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
+    func schedule(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], fades: [Double] = [0, 0], for url: URL, store: StudioProjectStore, after delay: TimeInterval) {
         let mine = lock.withLock { generation += 1; return generation }
         queue.asyncAfter(deadline: .now() + delay) { [self] in
             guard lock.withLock({ generation }) == mine else { return }
-            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, canvas: canvas, looks: looks, for: url)
+            store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, canvas: canvas, looks: looks, fades: fades, for: url)
         }
     }
 
@@ -1356,8 +1362,8 @@ final class SaveGate: @unchecked Sendable {
     func cancelPending() { lock.withLock { generation += 1 } }
 
     /// Saves now, and cancels anything still waiting.
-    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], for url: URL, store: StudioProjectStore) {
+    func flush(_ timeline: EditTimeline, framing: BeautifyStyle? = nil, pointer: PointerStyle? = nil, zoom: ZoomTrack? = nil, webcam: WebcamStyle? = nil, annotations: [StudioAnnotation] = [], captions: [Caption] = [], showsCaptions: Bool = true, audio: StudioAudio = StudioAudio(), clips: [SequenceClip]? = nil, canvas: CanvasSpec? = nil, looks: [LookSegment] = [], fades: [Double] = [0, 0], for url: URL, store: StudioProjectStore) {
         lock.withLock { generation += 1 }
-        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, canvas: canvas, looks: looks, for: url) }
+        queue.sync { store.save(timeline, framing: framing, pointer: pointer, zoom: zoom, webcam: webcam, annotations: annotations, captions: captions, showsCaptions: showsCaptions, audio: audio, clips: clips, canvas: canvas, looks: looks, fades: fades, for: url) }
     }
 }

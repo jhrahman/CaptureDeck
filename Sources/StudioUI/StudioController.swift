@@ -114,7 +114,7 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
         document.closeWindow = { [weak self] in self?.closeForSaved() }
         self.window = window
         ActivationPolicyManager.shared.retain(self)
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             nonisolated(unsafe) let pressed = event
             let used = MainActor.assumeIsolated { self?.handle(pressed) == true }
             return used ? nil : event
@@ -144,6 +144,9 @@ final class StudioWindowController: NSObject, NSWindowDelegate {
     /// Space plays; ← → step a frame (⇧ for a second); S splits; Delete cuts the clip out; I and O trim; ⌘Z undoes; ⌘E exports.
     private func handle(_ event: NSEvent) -> Bool {
         guard let window, event.window === window, window.attachedSheet == nil, window.firstResponder as? NSText == nil else { return false }
+        // Held down, \ shows the picture without its colour changes.
+        if event.keyCode == 42 { if !event.isARepeat || event.type == .keyUp { document.setComparing(event.type == .keyDown) }; return true }
+        guard event.type == .keyDown else { return false }
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if flags == .command {

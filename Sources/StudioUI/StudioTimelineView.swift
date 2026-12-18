@@ -108,8 +108,9 @@ struct StudioTimelineView: View {
                 magnifyBase = base
                 document.zoomTimeline(by: base * Double(value) / document.timelineZoom, around: document.playhead)
             }.onEnded { _ in magnifyBase = nil })
-            .onContinuousHover { phase in hovering(phase, width) }
-            .onDrop(of: [.fileURL], delegate: TimelineDrop(document: document, insertion: $insertion, time: { time($0, width) }))
+            .onContinuousHover { phase in hovering(phase, width); if case .none = drag { insertion = nil } }
+            .onChange(of: document.timeline) { _ in insertion = nil }
+            .onDrop(of: [.fileURL, .plainText], delegate: TimelineDrop(document: document, insertion: $insertion, time: { time($0, width) }))
             .opacity(document.isLoaded ? 1 : 0.45)
             .allowsHitTesting(document.isLoaded)
         }
@@ -272,6 +273,28 @@ struct StudioTimelineView: View {
                 trimCovers(width, height: laneHeight)
                 trimHandle.offset(x: x(trim.start, width) - 4)
                 trimHandle.offset(x: x(trim.end, width) - 4)
+                joinButtons(width)
+            }
+        }
+    }
+
+    /// A button where two clips meet: it shows the transition there, and picks the join.
+    private func joinButtons(_ width: CGFloat) -> some View {
+        ForEach(document.timeline.joins, id: \.self) { join in
+            let transition = document.timeline.transition(at: join)
+            let picked = document.panel == .transitions && document.activeJoin == join
+            if transition != nil || document.panel == .transitions {
+                Button { document.selectedJoin = join; document.panel = .transitions } label: {
+                    Image(systemName: transition?.kind.symbol ?? "plus")
+                        .font(.system(size: 9, weight: .bold)).foregroundStyle(transition != nil ? Color(Theme.textOnAccent) : .white)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(transition != nil ? Color(Theme.accent) : Color.black.opacity(0.75)))
+                        .overlay(Circle().strokeBorder(picked ? Color.white : .clear, lineWidth: 2))
+                }
+                .buttonStyle(.plain)
+                .offset(x: x(join, width) - 10, y: (laneHeight - 20) / 2)
+                .help(transition.map { "\($0.kind.title), \(String(format: "%.1f", $0.duration)) s" } ?? "Add a transition here")
+                .accessibilityLabel(transition.map { "\($0.kind.title) transition" } ?? "Add a transition")
             }
         }
     }
@@ -877,7 +900,16 @@ private struct TimelineDrop: DropDelegate {
     @Binding var insertion: Double?
     let time: (CGFloat) -> Double
 
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL]) }
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL, .plainText]) }
+
+    /// A file address is also text, so files are told apart first.
+    private func isText(_ info: DropInfo) -> Bool { !info.hasItemsConforming(to: [.fileURL]) }
+
+    /// A transition goes to the join nearest to where it is held.
+    @MainActor private func join(_ info: DropInfo) -> Double? {
+        let moment = time(info.location.x)
+        return document.timeline.joins.min { abs($0 - moment) < abs($1 - moment) }
+    }
 
     @MainActor private func edge(_ info: DropInfo) -> Double? {
         let index = document.insertionIndex(at: time(info.location.x))
@@ -885,13 +917,25 @@ private struct TimelineDrop: DropDelegate {
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        MainActor.assumeIsolated { insertion = edge(info) }
+        MainActor.assumeIsolated { insertion = isText(info) ? join(info) : edge(info) }
         return DropProposal(operation: .copy)
     }
 
     func dropExited(info: DropInfo) { insertion = nil }
 
     func performDrop(info: DropInfo) -> Bool {
+        if isText(info), let provider = info.itemProviders(for: [.plainText]).first {
+            let document = document
+            return MainActor.assumeIsolated {
+                let at = join(info)
+                insertion = nil
+                _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+                    guard let text = object as? String, let kind = TransitionDrag.kind(in: text) else { return }
+                    Task { @MainActor in document.setTransition(kind, at: at) }
+                }
+                return at != nil
+            }
+        }
         let providers = info.itemProviders(for: [.fileURL])
         return MainActor.assumeIsolated {
             let at = time(info.location.x)

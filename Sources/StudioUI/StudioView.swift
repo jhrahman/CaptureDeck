@@ -260,6 +260,10 @@ struct StudioInspector: View {
                             .disabled(!document.hasEdits).help("Back to the original video. ⌘Z brings your edits back.")
                     case .picture:
                         StudioPicturePanel(document: document)
+                    case .adjust:
+                        StudioAdjustPanel(document: document)
+                    case .transitions:
+                        StudioTransitionsPanel(document: document)
                     case .look:
                         backgroundSection
                         if document.pointerTrack != nil { pointerSection }

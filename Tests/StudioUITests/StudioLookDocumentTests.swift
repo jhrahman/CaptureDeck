@@ -79,3 +79,52 @@ struct StudioLookDocumentTests {
         document.close()
     }
 }
+
+@MainActor
+struct StudioEffectDocumentTests {
+    @Test func colourChangesAreLiveUndoableSavedAndCanBeCompared() async throws {
+        let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studio-color-\(UUID().uuidString)"))
+        let document = try await openDocument(store: store)
+        document.panel = .adjust
+        document.prepareTool()
+        #expect(await waitUntil { !document.isUpdating && document.liveLooks != nil })
+        let item = document.player.currentItem
+        document.beginGesture()
+        for step in 1...10 { document.setColors("Warmth") { $0.temperature = Double(step) / 10 } }
+        document.endGesture()
+        document.setColors("Mono filter") { $0.filter = .mono }
+        #expect(document.player.currentItem === item)
+        #expect(document.historyNames == ["Warmth", "Mono filter"])
+        document.setComparing(true)
+        #expect(document.isComparing && document.activeLook.colors.filter == .mono)          // the edit itself is untouched
+        document.setComparing(false)
+        #expect(!document.isCopied)
+        document.close()
+        let again = try await openDocument(store: store)
+        #expect(again.activeLook.colors.temperature == 1 && again.activeLook.colors.filter == .mono)
+        again.close()
+    }
+
+    @Test func transitionsGoWhereClipsMeetShortenTheVideoAndUndo() async throws {
+        let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studio-tr-\(UUID().uuidString)"))
+        let document = try await openDocument(store: store)
+        document.setTransition(.dissolve)                       // nothing to join yet
+        #expect(document.timeline.transitions.isEmpty && document.historyPosition == 0)
+        document.seek(toSource: 2); document.split(); document.seek(toSource: 4); document.split()
+        document.seek(toSource: 3.9)
+        document.setTransition(.dissolve)
+        #expect(document.activeJoin == 4)
+        #expect(abs(document.editedDuration - 5.5) < 0.01)
+        #expect(await waitUntil { !document.isUpdating && abs((document.player.currentItem?.duration.seconds ?? 0) - 5.5) < 0.1 })
+        document.setTransitionsEverywhere(.pushLeft)
+        #expect(document.timeline.transitions.count == 2)
+        document.undo()
+        #expect(document.timeline.transitions.count == 1)
+        document.setPictureFade(in: 1, out: 0.5)
+        document.close()
+        let again = try await openDocument(store: store)
+        #expect(again.timeline.transitions.map(\.kind) == [.dissolve])
+        #expect(again.sequence.fadeIn == 1 && again.sequence.fadeOut == 0.5)
+        again.close()
+    }
+}
