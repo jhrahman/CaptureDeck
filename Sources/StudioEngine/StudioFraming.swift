@@ -252,6 +252,10 @@ public final class StudioLiveLooks: @unchecked Sendable {
         lock.withLock { labels = next }
     }
     public func set(_ segments: [LookSegment]) { lock.withLock { self.segments = segments } }
+    private var erases: [EraseItem] = []
+    /// Swaps what is being erased.
+    public func setErases(_ list: [EraseItem]) { lock.withLock { erases = list } }
+    var erasing: [EraseItem] { lock.withLock { erases } }
     func look(at time: Double) -> ClipLook { lock.withLock { segments.look(at: time) } }
 }
 
@@ -275,6 +279,7 @@ final class StudioFrameScene: @unchecked Sendable {
     private let layout: StudioLayout?
     /// What turns each clip's frames upright.
     private let uprights: [CGAffineTransform]
+    private let plates: [UUID: ErasePlate]
     private lazy var people = PersonMasker(accurate: layout?.carefulMasks ?? false)
     private let peopleLock = NSLock()
     private var masker: PersonMasker { peopleLock.withLock { people } }
@@ -286,6 +291,12 @@ final class StudioFrameScene: @unchecked Sendable {
         self.layout = layout
         uprights = layout?.items.map { Self.uprightTransform(natural: $0.natural, transform: $0.transform) } ?? []
         looks = StudioLiveLooks(layout?.looks ?? [])
+        looks.setErases(layout?.erases ?? [])
+        var loaded: [UUID: ErasePlate] = [:]
+        for (id, file) in layout?.plates ?? [:] {
+            if let image = CIImage(contentsOf: URL(fileURLWithPath: file.path)) { loaded[id] = ErasePlate(area: file.area, image: image) }
+        }
+        plates = loaded
         self.size = size
         self.mapping = mapping
         self.zoom = zoom
@@ -330,7 +341,12 @@ final class StudioFrameScene: @unchecked Sendable {
         guard layout != nil, let index = item(atSource: source) else { return frame?.transformed(by: upright) ?? CIImage.empty() }
         let canvas = CGRect(origin: .zero, size: picture.size)
         let black = CIImage(color: .black).cropped(to: canvas)
-        guard let frame else { return black }
+        guard var frame else { return black }
+        let erasing = looks.erasing
+        if !erasing.isEmpty {
+            // Taken out of the file's own picture first, so crops, turns and colours then apply to the cleaned frame.
+            frame = EraseRenderer.apply(erasing, to: frame, at: source, upright: uprights[index], display: layout!.items[index].display, plates: plates)
+        }
         let look = looks.look(at: source)
         let geometry = geometry(index, atSource: source)
         let turn = uprights[index].concatenating(geometry.orient)

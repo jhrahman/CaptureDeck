@@ -258,3 +258,50 @@ struct StudioCutoutDocumentTests {
         document.close()
     }
 }
+
+@MainActor
+struct StudioEraseDocumentTests {
+    @Test func boxesAreDrawnMovedLiveUndoneAndSaved() async throws {
+        let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studio-erase-\(UUID().uuidString)"))
+        let document = try await openDocument(store: store)
+        document.panel = .erase
+        document.beginErasing()
+        #expect(await waitUntil { !document.isUpdating && document.liveLooks != nil })
+        document.addErase(CGRect(x: 0.1, y: 0.1, width: 0.2, height: 0.1))
+        let id = try #require(document.selectedErase)
+        #expect(!document.isCopied)
+        #expect(await waitUntil { !document.isUpdating })
+        let item = document.player.currentItem
+        document.beginGesture()
+        for step in 1...10 { document.placeErase(id, CGRect(x: 0.1 + Double(step) * 0.02, y: 0.1, width: 0.2, height: 0.1)) }
+        document.endGesture()
+        #expect(document.player.currentItem === item, "rebuilt while dragging a box")
+        #expect(document.historyNames == ["Erase area", "Move box"])
+        document.endErasing()
+        document.undo()
+        #expect(abs(document.erases[0].keys[0].rect.minX - 0.1) < 1e-9)
+        document.close()
+        let again = try await openDocument(store: store)
+        #expect(again.erases.count == 1)
+        again.removeErase(again.erases[0].id)
+        #expect(again.isCopied)
+        again.close()
+    }
+
+    @Test func followingAndOtherMomentsRunInTheBackgroundAndCanBeStopped() async throws {
+        let document = try await openDocument(store: StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studio-follow-\(UUID().uuidString)")))
+        document.addErase(CGRect(x: 0.4, y: 0.4, width: 0.15, height: 0.15))
+        let id = try #require(document.selectedErase)
+        document.follow(id)
+        #expect(document.eraseProgress != nil)
+        #expect(await waitUntil(120) { document.eraseProgress == nil })
+        document.changeErase(id, "Box timing") { $0.span = TimeSpan(1, 2) }
+        document.setEraseMethod(.background, of: id)
+        #expect(await waitUntil(120) { document.eraseProgress == nil })
+        #expect(document.readyPlates[id] != nil, "\(document.eraseMessage ?? "no plate")")
+        document.follow(id)
+        document.cancelErasePass()
+        #expect(document.eraseProgress == nil)
+        document.close()
+    }
+}

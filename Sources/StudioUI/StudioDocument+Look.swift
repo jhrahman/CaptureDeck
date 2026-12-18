@@ -68,7 +68,7 @@ extension StudioDocument {
     func setComparing(_ on: Bool) {
         guard on != isComparing, isLoaded else { return }
         isComparing = on
-        let looks = on ? sequence.looks.map { segment in var copy = segment; copy.look.colors = ClipColors(); return copy } : sequence.looks
+        let looks = on ? sequence.looks.map { segment in var copy = segment; copy.look.colors = ClipColors(); copy.look.cutout = nil; return copy } : sequence.looks
         _ = showLooks(looks)
     }
 
@@ -139,6 +139,7 @@ extension StudioDocument {
 
     /// The edits as the preview draws them: while cropping, the active clip whole, on a canvas of its own shape.
     var previewSequence: StudioSequence {
+        if isErasing, let span = activeClip { return wholeClip(span, turned: false) }
         guard let span = cropEditing else {
             // With the controls open, the preview draws through the looks even while they are plain, so the first drag is live.
             guard wantsLiveLooks, sequence.looks.isEmpty else { return sequence }
@@ -146,13 +147,20 @@ extension StudioDocument {
             ready.looks = [LookSegment(span: TimeSpan(0, timeline.sourceDuration), look: ClipLook())]
             return ready
         }
+        return wholeClip(span, turned: true)
+    }
+
+    /// The clip under `span` uncut and unplaced, on a canvas of its own shape: turned as its look has it, or as the file is.
+    private func wholeClip(_ span: TimeSpan, turned: Bool) -> StudioSequence {
         var preview = sequence
-        var whole = activeLook
+        var whole = turned ? activeLook : ClipLook()
+        if !turned { whole.colors = sequence.looks.look(at: (span.start + span.end) / 2).colors }
         whole.crop = CGRect(x: 0, y: 0, width: 1, height: 1)
-        whole.straighten = 0; whole.fit = .fit; whole.zoom = 1; whole.panX = 0; whole.panY = 0
+        whole.straighten = 0; whole.fit = .fit; whole.zoom = 1; whole.panX = 0; whole.panY = 0; whole.cutout = nil
         preview.looks = [LookSegment(span: TimeSpan(0, timeline.sourceDuration), look: whole)]
         let size = LookGeometry.turned(clipSize(in: span), whole)
-        preview.canvas = CanvasSpec(name: "Crop", width: Int(size.width), height: Int(size.height))
+        preview.canvas = CanvasSpec(name: "Whole clip", width: Int(size.width), height: Int(size.height))
+        preview.fadeIn = 0; preview.fadeOut = 0
         return preview
     }
 
@@ -173,11 +181,12 @@ extension StudioDocument {
         return size
     }
 
-    var wantsLiveLooks: Bool { panel == .picture || panel == .adjust || panel == .text || panel == .cutout }
+    var wantsLiveLooks: Bool { panel == .picture || panel == .adjust || panel == .text || panel == .cutout || panel == .erase }
 
     /// Called when a tool is opened: gets the preview ready for live controls.
     func prepareTool() {
         if panel != .picture { endCrop() }
+        if panel != .erase, isErasing { isErasing = false; Task { await updatePlayer(resumePlaying: false) } }
         if panel != .text { editingLabel = nil }
         if wantsLiveLooks, liveLooks == nil, isLoaded { Task { await updatePlayer(resumePlaying: isPlaying) } }
     }
@@ -206,10 +215,15 @@ extension StudioDocument {
         return true
     }
 
+    var videoCanvasWhileErasing: CGSize { activeClip.map { clipSize(in: $0) } ?? videoSize }
+
     /// Swaps the looks the preview draws with and redraws the frame. False when the preview has to be rebuilt first.
-    func showLooks(_ looks: [LookSegment]) -> Bool {
+    func showLooks(_ looks: [LookSegment], erases: [EraseItem]? = nil) -> Bool {
         guard let liveLooks, !isUpdating, let item = player.currentItem, let composition = item.videoComposition else { return false }
+        // Plain again with no tool open: rebuild, so frames are no longer redrawn for nothing.
+        guard !looks.isEmpty || !(erases ?? sequence.erases).isEmpty || wantsLiveLooks else { return false }
         liveLooks.set(looks)
+        liveLooks.setErases(isComparing ? [] : erases ?? sequence.erases)
         if !isPlaying { item.videoComposition = (composition.mutableCopy() as! AVVideoComposition) }
         return true
     }

@@ -53,6 +53,8 @@ public struct StudioLayout: Sendable, Equatable {
     /// Tracks holding ready-made subject masks, one beside each of the videos' tracks; empty when there are none.
     public var maskTracks: [CMPersistentTrackID] = []
     public var carefulMasks = false
+    public var erases: [EraseItem] = []
+    public var plates: [UUID: PlateFile] = [:]
 
     public func item(at time: Double) -> Item? { items.first { time < $0.span.end - 0.0005 } ?? items.last }
 }
@@ -248,7 +250,8 @@ public enum StudioComposition {
             let canvas = sequence?.canvas?.size ?? CGSize(width: max(2, Int(own.width) & ~1), height: max(2, Int(own.height) & ~1))
             composition.naturalSize = canvas
             layout = StudioLayout(canvas: canvas, items: items, looks: sequence?.looks ?? [], fadeIn: sequence?.fadeIn ?? 0, fadeOut: sequence?.fadeOut ?? 0,
-                                  frameStep: frameStep, aheadTrack: ahead?.trackID, maskTracks: maskTargets.map(\.trackID), carefulMasks: sequence?.carefulMasks ?? false)
+                                  frameStep: frameStep, aheadTrack: ahead?.trackID, maskTracks: maskTargets.map(\.trackID), carefulMasks: sequence?.carefulMasks ?? false,
+                                  erases: sequence?.erases ?? [], plates: sequence?.plates ?? [:])
         }
         return StudioAssembly(composition: composition, layout: layout, sourceAudioTracks: audioCount * (blended ? 2 : 1), lanes: blended ? 2 : 1, keepsPitch: sequence?.keepsPitch ?? true)
     }

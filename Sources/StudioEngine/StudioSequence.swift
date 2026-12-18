@@ -47,6 +47,10 @@ public struct StudioSequence: Codable, Equatable, Sendable {
     public var masks: [String: String] = [:]
     /// Set for export: people are found more carefully.
     public var carefulMasks = false
+    /// Things to take out of the picture, by stretches of the source clock.
+    public var erases: [EraseItem] = []
+    /// The clean background for erasing "with other moments", by item: the picture file and the part of the frame it covers. Never saved.
+    public var plates: [UUID: PlateFile] = [:]
 
     public init(clips: [SequenceClip] = [], canvas: CanvasSpec? = nil, looks: [LookSegment] = []) {
         self.clips = clips.filter { $0.duration > 0.0005 }
@@ -55,7 +59,7 @@ public struct StudioSequence: Codable, Equatable, Sendable {
     }
 
     /// Whether the picture is drawn as the files have it.
-    public var hasPlainPicture: Bool { canvas == nil && looks.isEmpty && fadeIn <= 0 && fadeOut <= 0 }
+    public var hasPlainPicture: Bool { canvas == nil && looks.isEmpty && erases.isEmpty && fadeIn <= 0 && fadeOut <= 0 }
 
     public var duration: Double { clips.reduce(0) { $0 + $1.duration } }
     public var isEmpty: Bool { clips.isEmpty }
@@ -139,6 +143,12 @@ public struct StudioSequence: Codable, Equatable, Sendable {
     }
 }
 
+public struct PlateFile: Codable, Equatable, Sendable {
+    public var path: String
+    public var area: CGRect
+    public init(path: String, area: CGRect) { self.path = path; self.area = area }
+}
+
 /// Moves everything timed from one arrangement of clips to another: what belonged to a clip goes where the clip goes, and what belonged
 /// to a removed clip goes with it.
 public struct SequenceRemap: Sendable {
@@ -178,6 +188,18 @@ public struct SequenceRemap: Sendable {
 }
 
 extension SequenceRemap {
+    public func erases(_ list: [EraseItem]) -> [EraseItem] {
+        list.flatMap { item in
+            spans(item.span).enumerated().map { index, span in
+                var copy = item; copy.span = span
+                if index > 0 { copy.id = UUID() }
+                let keys = item.keys.compactMap { key in point(key.time).map { EraseKey(time: $0, rect: key.rect) } }.filter { span.contains($0.time) }.sorted { $0.time < $1.time }
+                copy.keys = keys.isEmpty ? [EraseKey(time: span.start, rect: item.rect(at: item.span.start))] : keys
+                return copy
+            }
+        }
+    }
+
     public func looks(_ list: [LookSegment]) -> [LookSegment] {
         list.flatMap { segment in spans(segment.span).map { LookSegment(span: $0, look: segment.look) } }.sorted { $0.span.start < $1.span.start }
     }

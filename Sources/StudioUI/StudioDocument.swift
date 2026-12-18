@@ -86,6 +86,13 @@ final class StudioDocument: ObservableObject {
     @Published var maskProgress: Double?
     @Published var maskMessage: String?
     var maskTask: Task<Void, Never>?
+    /// While on, the preview shows the picked clip whole so boxes can be drawn on it.
+    @Published var isErasing = false
+    @Published var selectedErase: UUID?
+    @Published var readyPlates: [UUID: PlateFile] = [:]
+    @Published var eraseProgress: Double?
+    @Published var eraseMessage: String?
+    var eraseTask: Task<Void, Never>?
     var clipSizes: [String: CGSize] = [:]
     var stageCache: (style: BeautifyStyle, video: CGSize, size: CGSize, inside: CGRect)?
     /// Frame rate and width for a GIF. A recording starts with the values chosen in Settings.
@@ -250,6 +257,8 @@ final class StudioDocument: ObservableObject {
             sequence.fadeOut = saved?.fades?.last ?? 0
             sequence.smoothSlowMotion = saved?.smoothSlowMotion ?? false
             sequence.keepsPitch = saved?.keepsPitch ?? true
+            sequence.erases = saved?.erases ?? []
+            eraseTask?.cancel(); eraseProgress = nil; eraseMessage = nil; readyPlates = [:]; selectedErase = nil; isErasing = false
             selectedJoin = nil
             cropEditing = nil
             captionMessage = nil
@@ -311,6 +320,7 @@ final class StudioDocument: ObservableObject {
         noticeTask?.cancel()
         mediaTask?.cancel()
         maskTask?.cancel()
+        eraseTask?.cancel()
         musicTask?.cancel(); waveformTask?.cancel(); transcription?.cancel(); loadTask?.cancel(); rebuild?.cancel(); thumbnailTask?.cancel(); exportTask?.cancel()
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -479,8 +489,8 @@ final class StudioDocument: ObservableObject {
         let sequenceChanged = next.sequence.clips != sequence.clips
         // A change only to how clips are placed swaps the looks in the frame drawing, with no rebuild.
         var sameLooks = before
-        sameLooks.sequence.looks = next.sequence.looks
-        let looksOnly = sameLooks == next && next.sequence.looks != sequence.looks
+        (sameLooks.sequence.looks, sameLooks.sequence.erases) = (next.sequence.looks, next.sequence.erases)
+        let looksOnly = sameLooks == next && before != next
         if next.sequence != sequence {
             sequence = next.sequence
             if sequenceChanged {
@@ -510,7 +520,7 @@ final class StudioDocument: ObservableObject {
         (sameText.annotations, sameText.captions, sameText.showsCaptions, sameText.captionLook) = (next.annotations, next.captions, next.showsCaptions, next.captionLook)
         let textOnly = sameText == next && before != next
         if textOnly, cropEditing != nil || showLabels() {
-        } else if looksOnly, cropEditing != nil || showLooks(next.sequence.looks) {
+        } else if looksOnly, cropEditing != nil || showLooks(next.sequence.looks, erases: next.sequence.erases) {
         } else if !timingChanged, loudnessOnly == next, sameTiming.audio != next.audio, !placementChanged, !isUpdating, player.currentItem != nil {
             Task { await updateMix() }
         } else if timingChanged || sameTiming != next {
@@ -1016,7 +1026,7 @@ final class StudioDocument: ObservableObject {
         rebuild?.cancel()
         guard let asset else { return false }
         // While cropping, the whole of the clip is shown with nothing around or over it, so the box can be drawn on it.
-        let cropping = cropEditing != nil
+        let cropping = cropEditing != nil || isErasing
         let timeline = self.timeline, framing = cropping ? nil : self.framing, pointer = cropping ? nil : self.pointerSetup, zoom = cropping ? ZoomTrack() : self.zoomTrack
         let webcam = cropping ? nil : self.webcamSetup, notes = cropping ? [] : self.shownLabels, sound = self.audio, clips = withMasks(self.previewSequence)
         let task = Task { [weak self] () -> Bool in
@@ -1224,7 +1234,7 @@ final class StudioDocument: ObservableObject {
             store.save(edits.timeline, framing: edits.framing, pointer: edits.pointer, zoom: edits.zoom, webcam: edits.webcam, annotations: edits.annotations,
                        captions: edits.captions, showsCaptions: edits.showsCaptions, audio: edits.audio, clips: clips, canvas: edits.sequence.canvas,
                        looks: edits.sequence.looks, fades: [edits.sequence.fadeIn, edits.sequence.fadeOut], captionLook: edits.captionLook,
-                       smoothSlowMotion: edits.sequence.smoothSlowMotion, keepsPitch: edits.sequence.keepsPitch, for: url)
+                       smoothSlowMotion: edits.sequence.smoothSlowMotion, keepsPitch: edits.sequence.keepsPitch, erases: edits.sequence.erases, for: url)
         }
     }
 

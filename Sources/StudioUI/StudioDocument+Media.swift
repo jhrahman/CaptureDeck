@@ -100,6 +100,7 @@ extension StudioDocument {
             edits.captions = remap.captions(edits.captions)
             edits.audio = remap.audio(edits.audio)
             after.looks = remap.looks(edits.sequence.looks)
+            after.erases = remap.erases(edits.sequence.erases)
             edits.sequence = after
         }
     }

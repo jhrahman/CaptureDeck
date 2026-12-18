@@ -120,7 +120,7 @@ struct StudioView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); document.togglePlay() }
                         .overlay { if document.cropEditing != nil { StudioCropOverlay(document: document) } }
-                        .overlay { if document.cropEditing == nil, document.panel == .text, !document.isPlaying { StudioTextOverlay(document: document) } }
+                        .overlay { if document.cropEditing == nil, !document.isErasing, document.panel == .text, !document.isPlaying { StudioTextOverlay(document: document) } }
                         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
                             // Pictures dropped on the video itself lie on top of it; anything else is added as usual.
                             StudioMedia.load(providers) { urls in
@@ -128,6 +128,7 @@ struct StudioView: View {
                             }
                             return !providers.isEmpty
                         }
+                        .overlay { if document.isErasing, !document.isPlaying { StudioEraseOverlay(document: document) } }
                         .padding(document.cropEditing != nil ? 18 : 0)          // room for the handles at the edges
                         .overlay(alignment: .topTrailing) { if document.isUpdating { ProgressView().controlSize(.small).padding(10) } }
                 }
@@ -277,6 +278,8 @@ struct StudioInspector: View {
                         captionsSection
                     case .cutout:
                         StudioCutoutPanel(document: document)
+                    case .erase:
+                        StudioErasePanel(document: document)
                     case .look:
                         backgroundSection
                         if document.pointerTrack != nil { pointerSection }

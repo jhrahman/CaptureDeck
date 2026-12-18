@@ -45,6 +45,7 @@ extension StudioDocument {
     func withMasks(_ sequence: StudioSequence) -> StudioSequence {
         var copy = sequence
         copy.masks = readyMasks
+        copy.plates = readyPlates
         return copy
     }
 
