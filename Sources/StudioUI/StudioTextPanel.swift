@@ -26,7 +26,7 @@ struct StudioTextPanel: View {
                 }
             }
             if let item = document.pickedLabel { editor(item) }
-            Text("Drag text on the preview to move it, drag its corner to resize, double-click to type.")
+            Text("Drag to move, pull the corner to resize, double-click to type.")
                 .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).fixedSize(horizontal: false, vertical: true)
         }
         .disabled(!document.isLoaded)

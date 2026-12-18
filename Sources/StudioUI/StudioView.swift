@@ -531,7 +531,7 @@ struct StudioInspector: View {
                 Button { StudioMusic.choose(for: document) } label: { Text("Replace") }.controlSize(.small)
             } else {
                 Button { StudioMusic.choose(for: document) } label: { Label("Add music or voice-over", systemImage: "plus").frame(maxWidth: .infinity) }
-                hint("It gets its own lane on the timeline, where you can move and trim it.")
+                hint("It gets its own lane on the timeline.")
             }
         }
     }
@@ -642,7 +642,7 @@ struct StudioInspector: View {
                 }
             }
             if !document.zoomTrack.isEmpty { Button("Remove all zooms") { document.clearZooms() } }
-            hint((document.pointerTrack?.clicks.isEmpty ?? true) ? "“Zoom on clicks” needs a recording made with CaptureDeck that has clicks in it. “Add here” works on any video." : "The picture eases in and out of each zoom.")
+            hint((document.pointerTrack?.clicks.isEmpty ?? true) ? "“Zoom on clicks” needs a CaptureDeck recording with clicks." : "The picture eases in and out of each zoom.")
         }
         .disabled(!document.isLoaded)
     }

@@ -12,7 +12,7 @@ struct StudioMediaPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { StudioMedia.choose(for: document) } label: { Label("Add media", systemImage: "plus").frame(maxWidth: .infinity) }
                 .controlSize(.large).disabled(!document.isLoaded).help("Videos, pictures, music and subtitle files (⌘I)")
-            Text("Drop files anywhere. Drag clips on the timeline to change their order.")
+            Text("Drop files anywhere. Drag clips to reorder.")
                 .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).fixedSize(horizontal: false, vertical: true)
             ForEach(Array(zip(document.sequence.clips, document.sequence.offsets).enumerated()), id: \.element.0.id) { index, item in
                 row(index: index, clip: item.0, offset: item.1)

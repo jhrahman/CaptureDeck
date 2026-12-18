@@ -16,7 +16,7 @@ struct StudioErasePanel: View {
                 } else {
                     Button { document.beginErasing() } label: { Label("Mark something", systemImage: "plus.viewfinder").frame(maxWidth: .infinity) }
                         .controlSize(.large)
-                    Text("Draw a box over a logo, watermark or popup. Works best on plain or softly shaded backgrounds. The file is not changed.")
+                    Text("Draw a box over a logo or popup. Best on plain backgrounds.")
                         .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).fixedSize(horizontal: false, vertical: true)
                 }
             }

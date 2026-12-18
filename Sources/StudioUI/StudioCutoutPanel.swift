@@ -16,7 +16,7 @@ struct StudioCutoutPanel: View {
                 Toggle("Remove the background", isOn: Binding(get: { cutout != nil }, set: { on in
                     document.setCutout(on ? "Remove background" : "Keep background") { $0 = on ? Cutout() : nil }
                 })).toggleStyle(.switch)
-                Text("Done on this Mac. Nothing is uploaded and the file is not changed.")
+                Text("Done on this Mac. Your file is not changed.")
                     .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).fixedSize(horizontal: false, vertical: true)
             }
             if let cutout {
