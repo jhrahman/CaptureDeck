@@ -88,6 +88,7 @@ final class StudioDocument: ObservableObject {
     @Published var maskProgress: Double?
     @Published var maskMessage: String?
     var maskTask: Task<Void, Never>?
+    var previewTask: Task<Void, Never>?
     /// While on, the preview shows the picked clip whole so boxes can be drawn on it.
     @Published var isErasing = false
     @Published var selectedErase: UUID?
@@ -322,6 +323,7 @@ final class StudioDocument: ObservableObject {
         noticeTask?.cancel()
         mediaTask?.cancel()
         maskTask?.cancel()
+        previewTask?.cancel()
         eraseTask?.cancel()
         musicTask?.cancel(); waveformTask?.cancel(); transcription?.cancel(); loadTask?.cancel(); rebuild?.cancel(); thumbnailTask?.cancel(); exportTask?.cancel()
         player.pause()

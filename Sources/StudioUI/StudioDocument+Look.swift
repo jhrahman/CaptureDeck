@@ -88,17 +88,64 @@ extension StudioDocument {
 
     var activeTransition: ClipTransition? { activeJoin.flatMap { timeline.transition(at: $0) } }
 
+    /// Puts a transition at the picked join and plays it. With only one clip there is no join yet, so the video is first split at the
+    /// playhead (or in the middle, at its very start or end); that and the transition are one step of undo.
     func setTransition(_ kind: TransitionKind?, at join: Double? = nil, duration: Double? = nil) {
-        guard let join = join ?? activeJoin else {
-            say("A transition goes between two clips. Split the video (S) or add another clip.", symbol: "exclamationmark.circle.fill", tone: .warning)
-            return
+        guard isLoaded else { return }
+        var target = join ?? activeJoin
+        var split = false
+        beginGesture()
+        defer { endGesture() }
+        if target == nil {
+            guard let kind else { return }
+            let middle = activeClip.map { ($0.start + $0.end) / 2 } ?? timeline.sourceDuration / 2
+            for time in [playhead, middle] where target == nil {
+                let inside = timeline.clip(at: time).map { time - $0.start >= 0.6 && $0.end - time >= 0.6 } ?? false
+                if inside, edit("Split", { $0.split(at: time) }) { target = time; split = true }
+            }
+            guard target != nil else {
+                say("This video is too short to split. Add another clip to put a \(kind.title.lowercased()) between them.", symbol: "exclamationmark.circle.fill", tone: .warning)
+                return
+            }
         }
-        let length = duration ?? timeline.transition(at: join)?.duration ?? ClipTransition.standard
-        if edit(kind.map { "\($0.title) transition" } ?? "Remove transition", { $0.setTransition(kind, duration: length, at: join) }) {
-            selectedJoin = join
-            say(kind.map { "\($0.title) added. \(lengthNow)." } ?? "Transition removed. \(lengthNow).", symbol: "square.on.square", offersUndo: true)
-            if kind != nil { seek(toSource: max(0, join - length)) }          // ready to play it
+        guard let target else { return }
+        let length = duration ?? timeline.transition(at: target)?.duration ?? ClipTransition.standard
+        let changed = edit(kind.map { "\($0.title) transition" } ?? "Remove transition", { $0.setTransition(kind, duration: length, at: target) })
+        selectedJoin = target
+        if changed {
+            say(kind.map { "\($0.title) added" + (split ? " at a new split" : "") + ". \(lengthNow)." } ?? "Transition removed. \(lengthNow).",
+                symbol: "square.on.square", offersUndo: true)
         }
+        if kind != nil { previewTransition() }
+    }
+
+    /// Plays from just before the picked transition to just after it.
+    func previewTransition() {
+        guard let join = activeJoin, timeline.transition(at: join) != nil else { return }
+        previewTask?.cancel()
+        previewTask = Task { [weak self] in
+            // The edited video may still be being put together.
+            try? await Task.sleep(nanoseconds: 60_000_000)
+            while self?.isUpdating == true { try? await Task.sleep(nanoseconds: 30_000_000) }
+            guard let self, !Task.isCancelled, let piece = self.mapping.pieces.first(where: { $0.overlap > 0 && abs($0.source.start - join) < 0.001 }) else { return }
+            let from = max(0, piece.start - 0.8), to = min(self.editedDuration - 0.05, piece.start + piece.overlap + 0.8)
+            self.pause()
+            self.seek(toSource: self.mapping.sourceTime(forEdited: from))
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard !Task.isCancelled, self.player.currentItem != nil else { return }
+            self.togglePlay()
+            while !Task.isCancelled, self.isPlaying, self.player.currentTime().seconds < to { try? await Task.sleep(nanoseconds: 30_000_000) }
+            if !Task.isCancelled { self.pause() }
+        }
+    }
+
+    /// Whether a dissolve or wipe at the picked join would show almost nothing: the second clip carries straight on from the first, so
+    /// the two pictures blended are nearly the same.
+    var transitionHardlyShows: Bool {
+        guard let join = activeJoin, let kind = activeTransition?.kind, [.dissolve, .wipeLeft, .wipeRight].contains(kind),
+              let before = sequence.fileTime(at: join - 0.002), let after = sequence.fileTime(at: join + 0.002),
+              timeline.isKeptAround(join) else { return false }
+        return before.clip.path == after.clip.path && before.clip.kind == .video && abs(before.seconds - after.seconds) < 0.05
     }
 
     func setTransitionsEverywhere(_ kind: TransitionKind?) {

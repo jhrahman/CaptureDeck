@@ -4,7 +4,7 @@ import Settings
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Saving the settings to a file and loading them again: what it is for, how to do it, and what happened. Lives on the General page.
+/// Saving the settings to a file and loading them again. Lives on the General page.
 struct SettingsTransferCard: View {
     @ObservedObject var store: SettingsStore
     var title = "Backup and transfer"
@@ -17,29 +17,13 @@ struct SettingsTransferCard: View {
         return wanted.count >= 3 && words.contains { $0.hasPrefix(wanted) || wanted.contains($0) }
     }
 
-    private let steps = [
-        "Click Export and save the settings file.",
-        "Copy that file to the other Mac, for example with AirDrop or iCloud Drive.",
-        "There, open Settings > General, click Import and choose the file.",
-    ]
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(editor: EditorTheme.text))
                 .padding(.leading, 2).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 14) {
-                info
-                Rectangle().fill(Color(editor: EditorTheme.border)).frame(height: 1)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("How to use it").font(.system(size: 14, weight: .medium)).foregroundStyle(Color(editor: EditorTheme.text))
-                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("\(index + 1).").monospacedDigit().frame(width: 16, alignment: .trailing)
-                            Text(step).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted))
-                    }
-                }
+                Text("Move your settings to another Mac. Passwords, upload keys and history are never included.")
+                    .font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted)).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
                     Button { exportSettings() } label: { Label("Export", systemImage: "square.and.arrow.up") }
                         .help("Save your settings to a file")
@@ -58,18 +42,6 @@ struct SettingsTransferCard: View {
             .background(Color(editor: EditorTheme.panel))
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(editor: EditorTheme.border)))
-        }
-    }
-
-    private var info: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "info.circle.fill").font(.system(size: 18)).foregroundStyle(Color(editor: EditorTheme.accentText)).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Keep your setup safe, or use it on another Mac").font(.system(size: 14, weight: .medium)).foregroundStyle(Color(editor: EditorTheme.text))
-                Text("The file holds the settings you have changed from their defaults. It never holds passwords or upload keys, capture history or video edits. Importing changes only the settings in the file, and takes effect right away.")
-                    .font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted)).lineSpacing(2)
-            }
-            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

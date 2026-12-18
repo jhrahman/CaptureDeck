@@ -135,6 +135,11 @@ public struct EditTimeline: Codable, Equatable, Sendable {
         speeds.last { $0.span.start <= time && time < $0.span.end }?.factor ?? 1
     }
 
+    /// Whether what is just before and just after `time` both remain.
+    public func isKeptAround(_ time: Double) -> Bool {
+        time - 0.01 >= trim.start && time + 0.01 <= trim.end && !cuts.contains { $0.start < time + 0.01 && $0.end > time - 0.01 }
+    }
+
     // MARK: Editing
 
     public mutating func setTrim(_ span: TimeSpan) {

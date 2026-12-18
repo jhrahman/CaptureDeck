@@ -110,8 +110,24 @@ struct StudioEffectDocumentTests {
     @Test func transitionsGoWhereClipsMeetShortenTheVideoAndUndo() async throws {
         let store = StudioProjectStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("studio-tr-\(UUID().uuidString)"))
         let document = try await openDocument(store: store)
-        document.setTransition(.dissolve)                       // nothing to join yet
-        #expect(document.timeline.transitions.isEmpty && document.historyPosition == 0)
+        // With one clip, picking a transition splits at the playhead and puts it there, in one step.
+        document.seek(toSource: 3)
+        document.setTransition(.dissolve)
+        #expect(document.timeline.transitions.map(\.at) == [3] && document.historyPosition == 1)
+        #expect(document.transitionHardlyShows, "both sides are the same continuous footage")
+        document.setTransition(.pushLeft)
+        #expect(!document.transitionHardlyShows)
+        // It plays the join for the user and stops just after it.
+        #expect(await waitUntil { document.isPlaying })
+        #expect(await waitUntil(10) { !document.isPlaying })
+        #expect(document.editedPlayhead > 3 && document.editedPlayhead < 4.6, "stopped at \(document.editedPlayhead)")
+        document.undo(); document.undo()
+        #expect(document.timeline.transitions.isEmpty && document.timeline.clips.count == 1)
+        // At the very start there is no room to split, so the middle is used.
+        document.seek(toSource: 0)
+        document.setTransition(.fadeBlack)
+        #expect(document.timeline.transitions.map(\.at) == [3])
+        document.undo()
         document.seek(toSource: 2); document.split(); document.seek(toSource: 4); document.split()
         document.seek(toSource: 3.9)
         document.setTransition(.dissolve)

@@ -665,7 +665,7 @@ Open **Crop**. Choose a shape or a social media size for the whole video. **Crop
 
 ### Colour and transitions
 
-**Adjust** has filters and sliders that change the picture as you drag; hold the eye button or `\` to compare. **Transitions**: click one, or drag it onto the point where two clips meet. Set its length, use it at every join, or add fades from and to black.
+**Adjust** has filters and sliders that change the picture as you drag; hold the eye button or `\` to compare. **Transitions**: click one (with a single clip, the video is split at the playhead to make room) and it plays at once; or drag it onto the point where two clips meet. Set its length, use it at every join, or add fades from and to black.
 
 ### Titles, pictures and captions
 

@@ -120,24 +120,33 @@ struct StudioTransitionsPanel: View {
     var body: some View {
         let joins = document.timeline.joins
         VStack(alignment: .leading, spacing: 14) {
-            StudioCard(title: "Between clips", symbol: "square.on.square") {
+            StudioCard(title: "Between two clips", symbol: "square.on.square") {
                 if joins.isEmpty {
-                    Text("A transition goes between two clips. Split the video (S) or add another clip first.")
+                    Text("Pick a transition and the video is split at the playhead to make room for it. To blend into another video or picture, add that first.")
                         .font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)).fixedSize(horizontal: false, vertical: true)
-                } else if let join = document.activeJoin, let index = joins.firstIndex(of: join) {
-                    Text("Between clip \(index + 1) and \(index + 2)").font(.system(size: 12, weight: .semibold))
+                    Button { StudioMedia.choose(for: document) } label: { Label("Add a video or picture", systemImage: "plus").frame(maxWidth: .infinity) }
+                } else {
+                    Text("Where").font(.system(size: 11, weight: .medium)).foregroundStyle(Color(Theme.textSecondary))
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                        ForEach(Array(joins.enumerated()), id: \.element) { index, join in joinChip(index, join) }
+                    }
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                     ForEach(TransitionKind.allCases, id: \.self) { kind in tile(kind) }
                 }
-                .disabled(joins.isEmpty)
                 if let transition = document.activeTransition {
                     HStack(spacing: 8) {
-                        Text("Length").font(.system(size: 11)).frame(width: 66, alignment: .leading)
+                        Text("Length").font(.system(size: 11)).frame(width: 46, alignment: .leading)
                         Slider(value: $length, in: ClipTransition.shortest...ClipTransition.longest) { dragging in
                             if !dragging { document.setTransition(transition.kind, duration: (length * 10).rounded() / 10) }
                         }.accessibilityLabel("Transition length")
-                        Text(String(format: "%.1f s", length)).font(.system(size: 10, design: .monospaced)).frame(width: 42, alignment: .trailing)
+                        Text(String(format: "%.1f s", length)).font(.system(size: 10, design: .monospaced)).frame(width: 36, alignment: .trailing)
+                    }
+                    Button { document.previewTransition() } label: { Label("Play this transition", systemImage: "play.fill").frame(maxWidth: .infinity) }
+                    if document.transitionHardlyShows {
+                        Label("These two parts carry straight on from each other, so this hardly shows. Cut a little out between them, or choose Push, Slide or Through black.",
+                              systemImage: "info.circle")
+                            .font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                     }
                     HStack {
                         Button("Remove") { document.setTransition(nil) }
@@ -146,7 +155,6 @@ struct StudioTransitionsPanel: View {
                     }
                 }
                 if document.timeline.transitions.count > 1 { Button("Remove all transitions") { document.setTransitionsEverywhere(nil) } }
-                if !joins.isEmpty { Text("Click one, or drag it onto a join on the timeline.").font(.system(size: 11)).foregroundStyle(Color(Theme.textSecondary)) }
             }
             StudioCard(title: "Start and end", symbol: "sunrise") {
                 fade("Fade from black", value: document.sequence.fadeIn) { document.setPictureFade(in: $0) }
@@ -159,6 +167,28 @@ struct StudioTransitionsPanel: View {
     }
 
     private func sync() { length = document.activeTransition?.duration ?? ClipTransition.standard }
+
+    /// One place where two clips meet; the symbol of its transition, if it has one.
+    private func joinChip(_ index: Int, _ join: Double) -> some View {
+        let on = document.activeJoin == join
+        let transition = document.timeline.transition(at: join)
+        return Button {
+            document.selectedJoin = join
+            document.pause()
+            document.seek(toSource: max(0, join - 0.3))
+        } label: {
+            HStack(spacing: 3) {
+                Text("\(index + 1)→\(index + 2)").font(.system(size: 11, weight: on ? .bold : .regular))
+                if let transition { Image(systemName: transition.kind.symbol).font(.system(size: 9)) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 28)
+            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color(Theme.accent).opacity(0.18) : Color.primary.opacity(0.06)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(transition.map { "Between clip \(index + 1) and \(index + 2): \($0.kind.title)" } ?? "Between clip \(index + 1) and \(index + 2)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
 
     private func tile(_ kind: TransitionKind) -> some View {
         let on = document.activeTransition?.kind == kind

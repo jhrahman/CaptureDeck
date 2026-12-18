@@ -330,7 +330,9 @@ private struct SectionPage: View {
                     .help("Put this page's settings back to their defaults (then press Apply)")
             }
             ScrollView {
-                VStack(spacing: 28) {
+                // Only the cards in sight are built: a page such as Draw Tools has well over a hundred rows, and building them all
+                // made it slow to open and every change on it stutter.
+                LazyVStack(spacing: 28) {
                     ForEach(grouped(definitions), id: \.group) { entry in
                         let heading = SettingsHeading(entry.group)
                         SettingsCard(store: store, title: heading.title, isLive: heading.isLive, definitions: entry.definitions)
@@ -399,28 +401,17 @@ private struct SettingRow: View {
     var body: some View {
         let enabled = definition.dependsOn.map { store.draftBool($0) } ?? true
         let changed = store.isPending(definition.id)
-        HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(definition.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Color(editor: EditorTheme.text))
-                        .fixedSize(horizontal: false, vertical: true)
-                    // Marks a row changed since the last Apply.
-                    if changed {
-                        Circle().fill(Color.orange).frame(width: 7, height: 7).help("Changed: press Apply to save")
-                            .accessibilityLabel("Changed, not applied yet")
-                    }
-                }
-                if let help = definition.help {
-                    Text(help).font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted)).lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let note = store.notes[definition.id] {
-                    Text(note).font(.system(size: 13)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                }
+        // The control sits beside the text while the text keeps a readable width; a wide control goes underneath instead.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 14) {
+                label(changed: changed).frame(minWidth: 260, idealWidth: 260, maxWidth: .infinity, alignment: .leading)
+                control
             }
-            .layoutPriority(1)
-            Spacer(minLength: 8)
-            control
+            VStack(alignment: .leading, spacing: 8) {
+                label(changed: changed)
+                control
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         // A setting that depends on a switch sits a step in from it.
         .padding(.leading, definition.dependsOn == nil ? 0 : 20)
@@ -433,6 +424,27 @@ private struct SettingRow: View {
     }
 
     private var id: String { definition.id }
+
+    private func label(changed: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(definition.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Color(editor: EditorTheme.text))
+                    .fixedSize(horizontal: false, vertical: true)
+                // Marks a row changed since the last Apply.
+                if changed {
+                    Circle().fill(Color.orange).frame(width: 7, height: 7).help("Changed: press Apply to save")
+                        .accessibilityLabel("Changed, not applied yet")
+                }
+            }
+            if let help = definition.help {
+                Text(help).font(.system(size: 13)).foregroundStyle(Color(editor: EditorTheme.muted)).lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let note = store.notes[definition.id] {
+                Text(note).font(.system(size: 13)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
 
     /// Every control carries its setting's name for VoiceOver; the visible name is the row's own text.
     @ViewBuilder private var control: some View {
@@ -458,6 +470,11 @@ private struct SettingRow: View {
                 Text("\(Int((store.draftDouble(id) * 100).rounded()))%").foregroundStyle(.secondary).monospacedDigit().frame(width: 40, alignment: .trailing)
             }
 
+        case .choice(let choices) where choices.count > 40:
+            // Hundreds of fonts: the menu is filled only when it is opened.
+            LongMenu(title: definition.title, choices: choices, selection: store.draftString(id)) { store.setDraft($0, for: id) }
+                .fixedSize()
+
         case .choice(let choices):
             Picker(definition.title, selection: Binding(get: { store.draftString(id) }, set: { store.setDraft($0, for: id) })) {
                 ForEach(choices, id: \.value) { Text($0.title).tag($0.value) }
@@ -475,7 +492,7 @@ private struct SettingRow: View {
         case .folder:
             HStack(spacing: 8) {
                 Label(abbreviated(store.draftString(id)), systemImage: "folder")
-                    .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).frame(minWidth: 170, maxWidth: 230, alignment: .trailing)
+                    .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).frame(maxWidth: 260).fixedSize(horizontal: true, vertical: false)
                     .help(store.draftString(id))
                 Button("Choose") { chooseFolder() }.neutralButton()
             }
@@ -547,5 +564,60 @@ private struct SettingRow: View {
         }
         store.setNote(conflict?.message, for: id)     // a system-shortcut warning; the app may replace it with a registration error
         store.setDraft(shortcut, for: id)
+    }
+}
+
+/// A pop-up menu for very long lists. It holds only the chosen item until it is clicked, so a page of them costs next to nothing.
+private struct LongMenu: NSViewRepresentable {
+    let title: String
+    let choices: [SettingDefinition.Choice]
+    let selection: String
+    let choose: (String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.menu?.delegate = context.coordinator
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.picked(_:))
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.owner = self
+        context.coordinator.button = button
+        button.setAccessibilityLabel(title)
+        if button.titleOfSelectedItem != name(of: selection) {
+            button.removeAllItems()
+            button.addItem(withTitle: name(of: selection))
+            button.lastItem?.representedObject = selection
+        }
+    }
+
+    private func name(of value: String) -> String { choices.first { $0.value == value }?.title ?? value }
+
+    @MainActor
+    final class Coordinator: NSObject, NSMenuDelegate {
+        var owner: LongMenu?
+        weak var button: NSPopUpButton?
+
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            guard let owner, let button, menu.numberOfItems < owner.choices.count else { return }
+            menu.removeAllItems()
+            var chosen: NSMenuItem?
+            for choice in owner.choices {
+                let item = NSMenuItem(title: choice.title, action: nil, keyEquivalent: "")
+                item.representedObject = choice.value
+                menu.addItem(item)
+                if choice.value == owner.selection { chosen = item }
+            }
+            button.select(chosen)
+        }
+
+        @objc func picked(_ sender: NSPopUpButton) {
+            if let value = sender.selectedItem?.representedObject as? String { owner?.choose(value) }
+        }
     }
 }

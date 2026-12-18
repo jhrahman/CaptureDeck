@@ -329,7 +329,7 @@ A video editor in its own window, for any recording or video file. Open it from 
 | **Several clips** | Add videos and pictures (**Add Media**, or drop them on the window or the timeline), drag clips to reorder them, and move split pieces around. Everything stays with its clip. A moved file can be located again |
 | **Crop and shape** | Drag a crop box, rotate, flip and straighten, choose Fit, Fill or Stretch, zoom and position, and fill the space around with black, a colour or a blur. Video shapes 16:9, 9:16, 1:1, 4:5, 4:3, 3:4, 2:3, 21:9, sizes for YouTube, Instagram, TikTok, Facebook, Snapchat, LinkedIn, X and Pinterest, or your own |
 | **Adjust** | Filters and sliders for exposure, brightness, contrast, highlights, shadows, saturation, vibrance, warmth, tint, sharpen, blur and vignette, live while the video plays |
-| **Transitions** | Dissolve, through black or white, slide, push, wipe and zoom between clips, and fades at the start and end. Sound cross-fades with them |
+| **Transitions** | Dissolve, through black or white, slide, push, wipe and zoom between clips, played as soon as you pick one (with a single clip, the video is split at the playhead first), and fades at the start and end. Sound cross-fades with them |
 | **Speed** | 0.25× to 10×, for one clip or all, with **smooth slow motion** and a choice to keep voice pitch |
 | **Remove background** | Keeps people (live) or any subject (macOS 14+, one pass through the video), with a colour, blur, picture or nothing behind. A see-through result needs MOV |
 | **Erase** | Draw a box over a logo, watermark or popup: fill it from its surroundings, take the background from other moments, or blur, pixelate or cover it. A box can follow a moving object |

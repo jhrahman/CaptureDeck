@@ -57,7 +57,7 @@ let package = Package(
         .testTarget(name: "StudioUITests", dependencies: ["StudioUI", "StudioEngine", "RecordingEngine"]),
         .testTarget(name: "CloudTests", dependencies: ["Cloud", "Platform", "CoreModels"]),
         .testTarget(name: "HistoryTests", dependencies: ["History"]),
-        .testTarget(name: "CaptureDeckAppTests", dependencies: ["CaptureDeck", "History", "EditorUI", "EditorEngine", "CoreModels", "Settings"]),
+        .testTarget(name: "CaptureDeckAppTests", dependencies: ["CaptureDeck", "History", "EditorUI", "EditorEngine", "CoreModels", "Settings", "SettingsUI"]),
         .testTarget(name: "CoreModelsTests", dependencies: ["CoreModels"]),
         .testTarget(name: "DesignSystemTests", dependencies: ["DesignSystem"]),
         .testTarget(name: "CaptureEngineTests", dependencies: ["CaptureEngine", "CoreModels"]),

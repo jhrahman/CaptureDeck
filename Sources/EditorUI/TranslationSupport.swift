@@ -16,9 +16,9 @@ public enum TranslationEngine: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .automatic: "Automatic: on this Mac if the language is installed, otherwise online"
-        case .apple: "On this Mac only (Apple), private, may need a download"
-        case .online: "Online only (MyMemory), no download"
+        case .automatic: "Automatic"
+        case .apple: "This Mac only"
+        case .online: "Online only"
         }
     }
 }
